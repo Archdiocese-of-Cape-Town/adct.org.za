@@ -16,6 +16,6 @@ Design and knowledge for the ADCT parish intake plugin.
 | [Testing](testing.md) | Test layers, fixtures, PR previews, test sites, pre-launch check |
 | [Decisions (ADRs)](decisions/README.md) | Why things are built the way they are |
 | [Seed data](../data/seed/README.md) | Deaneries and parishes (124) for the directory import |
-| [Reviews](reviews/) | Plan and design reviews, e.g. [2026-09 initial plan review](reviews/2026-09-initial-plan-review.md) |
+| [Reviews](reviews/) | Plan and design reviews: [2026-09 initial plan review](reviews/2026-09-initial-plan-review.md), [2026-12 design and code review](reviews/2026-12-design-review.md) |
 
 When behaviour or design changes, update the matching document in the same PR. Record new decisions as an ADR.
