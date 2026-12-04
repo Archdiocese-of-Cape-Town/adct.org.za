@@ -4,12 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Core\Database;
 
-use ADCT\ParishIntake\Core\Database\CreateSchemaMigration;
-use ADCT\ParishIntake\Core\Database\MailboxSchemaMigration;
-use ADCT\ParishIntake\Core\Database\ProcessedMailboxOwnershipSchemaMigration;
 use ADCT\ParishIntake\Core\Database\SchemaDefinitions;
-use ADCT\ParishIntake\Core\Database\VenueSchemaMigration;
-use ADCT\ParishIntake\Core\Ports\SchemaInstallerInterface;
 use PHPUnit\Framework\TestCase;
 
 final class SchemaDefinitionsTest extends TestCase
@@ -30,11 +25,25 @@ final class SchemaDefinitionsTest extends TestCase
         'adct_pi_follow_ups',
         'adct_pi_audit_log',
         'adct_pi_mail_queue',
+        'adct_pi_mailboxes',
+        'adct_pi_processed_mail_ownership',
+        'adct_pi_action_token_rate_limits',
+        'adct_pi_approval_notices',
     ];
 
-    public function testSchemaVersionIsOne(): void
+    public function testSchemaVersionIsTheFoldedBaseline(): void
     {
-        self::assertSame(1, SchemaDefinitions::VERSION);
+        self::assertSame(12, SchemaDefinitions::VERSION);
+    }
+
+    public function testDataModelAnnouncesTheCurrentSchemaVersion(): void
+    {
+        $dataModel = (string) file_get_contents(dirname(__DIR__, 4) . '/docs/data-model.md');
+
+        self::assertStringContainsString(
+            '**Current schema version: ' . SchemaDefinitions::VERSION . '.**',
+            $dataModel
+        );
     }
 
     public function testEveryDocumentedCustomTableHasADefinition(): void
@@ -52,7 +61,7 @@ final class SchemaDefinitionsTest extends TestCase
             );
             self::assertStringEndsWith(') {charset_collate};', $sql, $table);
             self::assertSame(1, substr_count($sql, '{charset_collate}'), $table);
-            self::assertStringContainsString('    PRIMARY KEY  (id),', $sql, $table);
+            self::assertMatchesRegularExpression('/\n    PRIMARY KEY  \(\w+\),\n/', $sql, $table);
             self::assertSame(0, preg_match('/,\s*\)/', $sql), $table);
         }
     }
@@ -92,97 +101,27 @@ final class SchemaDefinitionsTest extends TestCase
         );
     }
 
-    public function testCreateSchemaMigrationInstallsEveryStatement(): void
+    public function testVenueDefinitionCarriesAliasesDefaultsAndOutstationLinks(): void
     {
-        $installer = new RecordingSchemaInstaller();
-        $migration = new CreateSchemaMigration($installer);
-
-        $migration->apply();
-
-        self::assertSame(SchemaDefinitions::VERSION, $migration->version());
-        self::assertSame(array_values(SchemaDefinitions::statements()), $installer->statements);
-    }
-
-    public function testVenueSchemaMigrationAddsVersionTwoColumnsWithoutChangingV1(): void
-    {
-        $installer = new RecordingSchemaInstaller();
-        $migration = new VenueSchemaMigration($installer);
-
-        $migration->apply();
-
-        self::assertSame(1, SchemaDefinitions::VERSION);
-        self::assertSame(2, $migration->version());
-        self::assertCount(1, $installer->statements);
+        $venues = SchemaDefinitions::statements()['adct_pi_venues'];
 
         foreach ([
-            'CREATE TABLE {table_prefix}adct_pi_venues',
-            'aliases longtext NULL',
-            'is_default tinyint(1) NOT NULL DEFAULT 0',
-            "status varchar(20) NOT NULL DEFAULT 'active'",
-            'source_parish_id bigint(20) unsigned NULL',
-            'UNIQUE KEY source_parish_id (source_parish_id)',
+            'source_parish_id bigint(20) unsigned NULL,',
+            'aliases longtext NULL,',
+            'is_default tinyint(1) NOT NULL DEFAULT 0,',
+            "status varchar(20) NOT NULL DEFAULT 'active',",
+            'UNIQUE KEY source_parish_id (source_parish_id),',
+            'KEY parish_status_default (parish_id,status,is_default)',
         ] as $fragment) {
-            self::assertStringContainsString($fragment, $installer->statements[0]);
+            self::assertStringContainsString($fragment, $venues);
         }
     }
 
-    public function testMailboxSchemaMigrationAddsVersionThreeTable(): void
+    public function testFollowUpsAllowAReminderWithoutAParish(): void
     {
-        $installer = new RecordingSchemaInstaller();
-        $migration = new MailboxSchemaMigration($installer);
-
-        $migration->apply();
-
-        self::assertSame(3, $migration->version());
-        self::assertCount(1, $installer->statements);
-
-        foreach ([
-            'CREATE TABLE {table_prefix}adct_pi_mailboxes',
-            'source_id bigint(20) unsigned NOT NULL',
-            "encryption varchar(20) NOT NULL DEFAULT 'ssl'",
-            "inbox_folder varchar(191) NOT NULL DEFAULT 'INBOX'",
-            "processed_folder varchar(191) NOT NULL DEFAULT 'Processed'",
-            'max_message_size_bytes bigint(20) unsigned NOT NULL DEFAULT 31457280',
-            'active tinyint(1) NOT NULL DEFAULT 1',
-            'UNIQUE KEY source_id (source_id)',
-        ] as $fragment) {
-            self::assertStringContainsString($fragment, $installer->statements[0]);
-        }
-    }
-
-    public function testProcessedMailboxOwnershipMigrationAddsVersionNineTable(): void
-    {
-        $installer = new RecordingSchemaInstaller();
-        $migration = new ProcessedMailboxOwnershipSchemaMigration($installer);
-
-        $migration->apply();
-
-        self::assertSame(9, $migration->version());
-        self::assertCount(1, $installer->statements);
-
-        foreach ([
-            'CREATE TABLE {table_prefix}adct_pi_processed_mail_ownership',
-            'mailbox_identity char(64) NOT NULL',
-            'processed_folder varchar(191) NOT NULL',
-            'uid_validity bigint(20) unsigned NOT NULL',
-            'internal_date datetime NOT NULL',
-            'UNIQUE KEY owned_message (source_id,mailbox_identity,uid_validity,uid)',
-            'KEY retention_lookup (source_id,mailbox_identity,uid_validity,internal_date,uid)',
-        ] as $fragment) {
-            self::assertStringContainsString($fragment, $installer->statements[0]);
-        }
-    }
-}
-
-final class RecordingSchemaInstaller implements SchemaInstallerInterface
-{
-    /**
-     * @var string[]
-     */
-    public array $statements = [];
-
-    public function install(string $sqlTemplate): void
-    {
-        $this->statements[] = $sqlTemplate;
+        self::assertStringContainsString(
+            'parish_id bigint(20) unsigned NULL,',
+            SchemaDefinitions::statements()['adct_pi_follow_ups']
+        );
     }
 }

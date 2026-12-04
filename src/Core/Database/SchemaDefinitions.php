@@ -6,7 +6,8 @@ namespace ADCT\ParishIntake\Core\Database;
 
 final class SchemaDefinitions
 {
-    public const VERSION = 1;
+    /** Versions 1-11 were the retired pre-release migration chain; 12 is the folded baseline (ADR 0026). */
+    public const VERSION = 12;
 
     /**
      * @return array<string, string> Map of table suffixes to dbDelta SQL templates.
@@ -83,16 +84,22 @@ SQL,
 CREATE TABLE {table_prefix}adct_pi_venues (
     id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
     parish_id bigint(20) unsigned NOT NULL,
+    source_parish_id bigint(20) unsigned NULL,
     name varchar(191) NOT NULL,
+    aliases longtext NULL,
     address text NULL,
     suburb varchar(191) NULL,
     latitude decimal(9,6) NULL,
     longitude decimal(9,6) NULL,
+    is_default tinyint(1) NOT NULL DEFAULT 0,
+    status varchar(20) NOT NULL DEFAULT 'active',
     created_at datetime NOT NULL,
     updated_at datetime NOT NULL,
     PRIMARY KEY  (id),
+    UNIQUE KEY source_parish_id (source_parish_id),
     KEY parish_id (parish_id),
-    KEY parish_name (parish_id,name)
+    KEY parish_name (parish_id,name),
+    KEY parish_status_default (parish_id,status,is_default)
 ) {charset_collate};
 SQL,
             'adct_pi_parish_contacts' => <<<'SQL'
@@ -336,6 +343,68 @@ CREATE TABLE {table_prefix}adct_pi_mail_queue (
     KEY group_key (group_key),
     UNIQUE KEY recipient_group (recipient,group_key),
     KEY sent_at (sent_at)
+) {charset_collate};
+SQL,
+            'adct_pi_mailboxes' => <<<'SQL'
+CREATE TABLE {table_prefix}adct_pi_mailboxes (
+    id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+    source_id bigint(20) unsigned NOT NULL,
+    label varchar(191) NOT NULL,
+    host varchar(253) NOT NULL,
+    port smallint(5) unsigned NOT NULL DEFAULT 993,
+    encryption varchar(20) NOT NULL DEFAULT 'ssl',
+    username varchar(191) NOT NULL,
+    inbox_folder varchar(191) NOT NULL DEFAULT 'INBOX',
+    processed_folder varchar(191) NOT NULL DEFAULT 'Processed',
+    max_message_size_bytes bigint(20) unsigned NOT NULL DEFAULT 31457280,
+    active tinyint(1) NOT NULL DEFAULT 1,
+    created_at datetime NOT NULL,
+    updated_at datetime NOT NULL,
+    PRIMARY KEY  (id),
+    UNIQUE KEY source_id (source_id),
+    KEY active (active)
+) {charset_collate};
+SQL,
+            'adct_pi_processed_mail_ownership' => <<<'SQL'
+CREATE TABLE {table_prefix}adct_pi_processed_mail_ownership (
+    id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+    source_id bigint(20) unsigned NOT NULL,
+    mailbox_identity char(64) NOT NULL,
+    processed_folder varchar(191) NOT NULL,
+    uid_validity bigint(20) unsigned NOT NULL,
+    uid bigint(20) unsigned NOT NULL,
+    internal_date datetime NOT NULL,
+    created_at datetime NOT NULL,
+    updated_at datetime NOT NULL,
+    PRIMARY KEY  (id),
+    UNIQUE KEY owned_message (source_id,mailbox_identity,uid_validity,uid),
+    KEY retention_lookup (source_id,mailbox_identity,uid_validity,internal_date,uid)
+) {charset_collate};
+SQL,
+            'adct_pi_action_token_rate_limits' => <<<'SQL'
+CREATE TABLE {table_prefix}adct_pi_action_token_rate_limits (
+    scope_hash char(64) NOT NULL,
+    window_started_at datetime NOT NULL,
+    hit_count int(10) unsigned NOT NULL DEFAULT 0,
+    created_at datetime NOT NULL,
+    updated_at datetime NOT NULL,
+    PRIMARY KEY  (scope_hash),
+    KEY window_started_at (window_started_at)
+) {charset_collate};
+SQL,
+            'adct_pi_approval_notices' => <<<'SQL'
+CREATE TABLE {table_prefix}adct_pi_approval_notices (
+    id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+    candidate_id bigint(20) unsigned NOT NULL,
+    recipient varchar(191) NOT NULL,
+    group_key varchar(191) NOT NULL,
+    notify_mode varchar(20) NOT NULL,
+    queued_at datetime NULL,
+    created_at datetime NOT NULL,
+    updated_at datetime NOT NULL,
+    PRIMARY KEY  (id),
+    UNIQUE KEY candidate_recipient (candidate_id,recipient),
+    KEY pending_group (queued_at,group_key)
 ) {charset_collate};
 SQL,
         ];

@@ -1,6 +1,6 @@
 # ADR 0016: Pre-release schema changes on disposable installations
 
-- Status: Accepted
+- Status: Points 1–3 superseded by [ADR 0026](0026-one-baseline-schema-before-first-release.md); point 4 accepted
 - Date: 2026-09-29
 - Refines: the activation/upgrade expectation in [ADR 0010](0010-scheduled-jobs-with-2-hour-cron-limit.md) for new pre-release schema changes
 

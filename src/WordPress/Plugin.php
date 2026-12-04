@@ -12,11 +12,6 @@ use ADCT\ParishIntake\Core\Auth\ActionTokenService;
 use ADCT\ParishIntake\Core\Auth\MagicLinkLoginService;
 use ADCT\ParishIntake\Core\Auth\RoleInstaller;
 use ADCT\ParishIntake\Core\Auth\VersionedRoleInstaller;
-use ADCT\ParishIntake\Core\Database\CreateSchemaMigration;
-use ADCT\ParishIntake\Core\Database\MailboxSchemaMigration;
-use ADCT\ParishIntake\Core\Database\MigrationRunner;
-use ADCT\ParishIntake\Core\Database\ProcessedMailboxOwnershipSchemaMigration;
-use ADCT\ParishIntake\Core\Database\VenueSchemaMigration;
 use ADCT\ParishIntake\Core\Events\EventValidator;
 use ADCT\ParishIntake\Core\Events\IcsCalendar;
 use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
@@ -117,15 +112,7 @@ use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRateLimitKeyProvider;
 use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRenewalDelivery;
 use ADCT\ParishIntake\WordPress\Auth\WordPressRoleCapabilityStore;
 use ADCT\ParishIntake\WordPress\Auth\WordPressRoleVersionStore;
-use ADCT\ParishIntake\WordPress\Database\ActionTokenRateLimitSchemaMigration;
-use ADCT\ParishIntake\WordPress\Database\ApprovalNoticesMigration;
-use ADCT\ParishIntake\WordPress\Database\ConfirmationEmailPreviewSchemaMigration;
-use ADCT\ParishIntake\WordPress\Database\DbDeltaSchemaInstaller;
-use ADCT\ParishIntake\WordPress\Database\FollowUpParishNullableMigration;
-use ADCT\ParishIntake\WordPress\Database\MailQueueGroupKeyMigration;
-use ADCT\ParishIntake\WordPress\Database\OccurrenceParishNullableMigration;
 use ADCT\ParishIntake\WordPress\Database\Repository\FollowUpRepository;
-use ADCT\ParishIntake\WordPress\Database\SenderSuggestionMigration;
 use ADCT\ParishIntake\WordPress\Attachments\ActionTokenImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
@@ -148,6 +135,7 @@ use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\Schema;
+use ADCT\ParishIntake\WordPress\Database\SchemaInstaller;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore;
 use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenStore;
@@ -155,8 +143,6 @@ use ADCT\ParishIntake\WordPress\Database\WordPressMailQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressInboundMessageStore;
 use ADCT\ParishIntake\WordPress\Database\WordPressProcessedMailboxMessageStore;
 use ADCT\ParishIntake\WordPress\Database\WordPressEventCandidateStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressMigrationLogger;
-use ADCT\ParishIntake\WordPress\Database\WordPressMigrationVersionStore;
 use ADCT\ParishIntake\WordPress\Directory\CachedDirectorySnapshotProvider;
 use ADCT\ParishIntake\WordPress\Export\StaticReportGenerator;
 use ADCT\ParishIntake\WordPress\Http\WordPressHttpClient;
@@ -1092,7 +1078,7 @@ private ?ReviewQueueRepository $reviewQueue = null;
 
         self::createRoleInstaller()->install();
         (new Schema())->install();
-        self::createMigrationRunner()->run();
+        self::createSchemaInstaller()->run();
         (new EventPostType())->activate();
     }
 
@@ -1114,7 +1100,7 @@ private ?ReviewQueueRepository $reviewQueue = null;
 
     public function maybeRunDatabaseMigrations(): void
     {
-        self::createMigrationRunner()->run();
+        self::createSchemaInstaller()->run();
     }
 
     public function maybeUpgradeRoles(): void
@@ -1174,7 +1160,7 @@ private ?ReviewQueueRepository $reviewQueue = null;
             return;
         }
 
-        $message = get_option('adct_pi_db_migration_error', '');
+        $message = get_option(SchemaInstaller::ERROR_OPTION, '');
 
         if (! is_string($message) || $message === '') {
             return;
@@ -1492,27 +1478,9 @@ private ?ReviewQueueRepository $reviewQueue = null;
         return (int) $days * DAY_IN_SECONDS;
     }
 
-    private static function createMigrationRunner(): MigrationRunner
+    private static function createSchemaInstaller(): SchemaInstaller
     {
-        $database = new WordPressDatabaseConnection();
-
-        return new MigrationRunner(
-            [
-                new CreateSchemaMigration(new DbDeltaSchemaInstaller($database)),
-                new VenueSchemaMigration(new DbDeltaSchemaInstaller($database)),
-                new MailboxSchemaMigration(new DbDeltaSchemaInstaller($database)),
-                new OccurrenceParishNullableMigration($database),
-                new MailQueueGroupKeyMigration($database),
-                new ActionTokenRateLimitSchemaMigration(new DbDeltaSchemaInstaller($database)),
-                new ConfirmationEmailPreviewSchemaMigration($database),
-                new ApprovalNoticesMigration(new DbDeltaSchemaInstaller($database)),
-                new ProcessedMailboxOwnershipSchemaMigration(new DbDeltaSchemaInstaller($database)),
-                new SenderSuggestionMigration(new DbDeltaSchemaInstaller($database)),
-                new FollowUpParishNullableMigration($database),
-            ],
-            new WordPressMigrationVersionStore(),
-            new WordPressMigrationLogger()
-        );
+        return new SchemaInstaller(new WordPressDatabaseConnection());
     }
 
     private static function mailQueueConfiguration(): MailQueueConfiguration
