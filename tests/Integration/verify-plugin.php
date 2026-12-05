@@ -694,7 +694,7 @@ $previewMail = new OutboundEmail(
     MailPriority::REMINDER_OR_DIGEST,
     'integration:test-mode:preview:' . $previewSuffix
 );
-$previewEnqueue = Plugin::mailer()->enqueue($previewMail);
+$previewEnqueue = Plugin::context()->mailer()->enqueue($previewMail);
 
 if ($previewEnqueue->status !== MailQueueStatus::SUPPRESSED) {
     $fail('A non-allow-listed queue recipient was not recorded as suppressed.');
@@ -3837,9 +3837,9 @@ if ($retryBatch === null || $retryBatch->messageId !== $confirmationMessageRowId
 }
 
 $retryPreviewService = new ConfirmationEmailPreviewService(
-    Plugin::actionTokenService(),
+    Plugin::context()->actionTokenService(),
     new WordPressConfirmationActionLinkProvider(),
-    Plugin::mailer(),
+    Plugin::context()->mailer(),
     new WordPressMailQueueRepository($database),
     new ConfirmationEmailRenderer()
 );
@@ -5128,7 +5128,7 @@ add_filter('pre_wp_mail', $mailQueueIntercept, 10, 2);
 
 try {
     for ($index = 1; $index <= 200; ++$index) {
-        $digestResult = Plugin::mailer()->enqueue(new OutboundEmail(
+        $digestResult = Plugin::context()->mailer()->enqueue(new OutboundEmail(
             sprintf('%s-%03d@example.test', $digestRecipientPrefix, $index),
             'A fictional digest fixture',
             '<p>Priority integration digest.</p>',
@@ -5141,8 +5141,8 @@ try {
         }
     }
 
-    $mailQueueResult = Plugin::mailer()->enqueue($mailQueueEmail);
-    $mailQueueDuplicate = Plugin::mailer()->enqueue($mailQueueEmail);
+    $mailQueueResult = Plugin::context()->mailer()->enqueue($mailQueueEmail);
+    $mailQueueDuplicate = Plugin::context()->mailer()->enqueue($mailQueueEmail);
 } finally {
     remove_filter('pre_wp_mail', $mailQueueIntercept, 10);
 }
@@ -5197,7 +5197,7 @@ $changedMailQueueEmail = new OutboundEmail(
 $changedPayloadRejected = false;
 
 try {
-    Plugin::mailer()->enqueue($changedMailQueueEmail);
+    Plugin::context()->mailer()->enqueue($changedMailQueueEmail);
 } catch (DomainException) {
     $changedPayloadRejected = true;
 }
@@ -5221,7 +5221,7 @@ if (
     $fail('The immediate mail sender did not persist its successful attempt in the mail queue.');
 }
 
-$mailQueueStats = Plugin::mailQueueStats();
+$mailQueueStats = Plugin::context()->mailer()->stats();
 
 if ($mailQueueStats->sentInLastHour < 1) {
     $fail('The mail queue status API did not count the safely intercepted test delivery.');
@@ -5297,7 +5297,7 @@ $toggleMail = new OutboundEmail(
     MailPriority::REMINDER_OR_DIGEST,
     'integration:test-mode:toggle:' . $toggleSuffix
 );
-$toggleEnqueue = Plugin::mailer()->enqueue($toggleMail);
+$toggleEnqueue = Plugin::context()->mailer()->enqueue($toggleMail);
 
 if ($toggleEnqueue->status !== MailQueueStatus::QUEUED) {
     $fail('A production-mode test recipient was not queued before the test-mode toggle.');
@@ -5335,7 +5335,7 @@ $toggleDispatcher = new MailQueueDispatcher(
     new SystemClock(),
     new MailQueueConfiguration()
 );
-$sentBeforeTestModeDispatch = Plugin::mailQueueStats()->sentInLastHour;
+$sentBeforeTestModeDispatch = Plugin::context()->mailer()->stats()->sentInLastHour;
 add_filter('pre_wp_mail', $testModeDispatchGuard, 10, 2);
 
 try {
@@ -5357,7 +5357,7 @@ if (
     || (int) ($toggleRow['attempts'] ?? -1) !== 0
     || ($toggleRow['sent_at'] ?? null) !== null
     || ($toggleRow['error'] ?? '') !== 'recipient_not_allowlisted'
-    || Plugin::mailQueueStats()->sentInLastHour !== $sentBeforeTestModeDispatch
+    || Plugin::context()->mailer()->stats()->sentInLastHour !== $sentBeforeTestModeDispatch
 ) {
     $fail('A queued non-allow-listed recipient was not suppressed at dispatch after test mode was enabled.');
 }
@@ -5431,6 +5431,8 @@ foreach (['administrator', 'editor'] as $roleName) {
 
 require WP_CONTENT_DIR . '/test-harness/EventsListingCheck.php';
 require WP_CONTENT_DIR . '/test-harness/HealthCheck.php';
+require_once __DIR__ . '/JourneyCheck.php';
+JourneyCheck::run($fail);
 
 if (! defined('WP_UNINSTALL_PLUGIN')) {
     define('WP_UNINSTALL_PLUGIN', $pluginBasename);

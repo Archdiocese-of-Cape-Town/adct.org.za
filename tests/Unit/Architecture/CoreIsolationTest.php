@@ -214,54 +214,6 @@ final class CoreIsolationTest extends TestCase
         );
     }
 
-    public function testPluginConstructorRunsWithoutWordPressLoaded(): void
-    {
-        $repositoryRoot = dirname(__DIR__, 3);
-
-        $probe = <<<'PHP'
-            <?php
-            // Mirrors scripts/check-release-bootstrap.php, minus the release-only
-            // vendor-prefixed autoloader, which does not exist in a dev checkout.
-            define('ABSPATH', __DIR__ . DIRECTORY_SEPARATOR);
-            require_once __DIR__ . '/vendor/autoload.php';
-            require_once __DIR__ . '/src/WordPress/Autoloader.php';
-            ADCT\ParishIntake\WordPress\Autoloader::register();
-            ADCT\ParishIntake\WordPress\Plugin::boot(__DIR__ . '/adct-parish-intake.php');
-            echo "constructed\n";
-            PHP;
-
-        $probePath = $repositoryRoot . DIRECTORY_SEPARATOR . 'bootstrap-probe.php';
-        file_put_contents($probePath, $probe);
-
-        try {
-            $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-            $process = proc_open(
-                [PHP_BINARY, $probePath],
-                $descriptors,
-                $pipes,
-                $repositoryRoot
-            );
-
-            self::assertIsResource($process, 'Unable to start the bootstrap probe.');
-
-            $output = (string) stream_get_contents($pipes[1]);
-            $errors = (string) stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            $exitCode = proc_close($process);
-        } finally {
-            @unlink($probePath);
-        }
-
-        self::assertSame(
-            0,
-            $exitCode,
-            "The plugin constructor called a WordPress function before WordPress was loaded."
-                . PHP_EOL . $output . $errors
-        );
-        self::assertStringContainsString('constructed', $output);
-    }
-
     public function testConstructorScannerIgnoresCallsOutsideConstructors(): void
     {
         $violations = self::findWordPressCallsInsideConstructors(
@@ -409,9 +361,9 @@ final class CoreIsolationTest extends TestCase
      * Reports WordPress functions used directly inside a `__construct()` body.
      *
      * `scripts/check-release-bootstrap.php` loads the plugin bootstrap under plain
-     * PHP, with no WordPress present, and doing so runs the plugin constructor.
-     * A WordPress call there is a fatal error, not a test-only failure, so the
-     * constructor must stay plain PHP. Anything that genuinely needs WordPress
+     * PHP, with no WordPress present, and builds every Context service, which runs
+     * the plugin's constructors. A WordPress call there is a fatal error, not a
+     * test-only failure, so constructors must stay plain PHP. Anything that genuinely needs WordPress
      * is resolved later, on first use.
      *
      * @return string[]

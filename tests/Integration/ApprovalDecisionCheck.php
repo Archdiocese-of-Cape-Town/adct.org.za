@@ -40,20 +40,20 @@ final class ApprovalDecisionCheck
         $tokens = new ActionTokenService(new WordPressActionTokenStore($db), $clock);
         $recipients = new ApprovalRecipients(new ApprovalRouteResolver(new ApprovalRouteRepository($db)));
         $queue = new WordPressMailQueueRepository($db);
-        $job = new ApprovalNoticeJob($db, $recipients, $tokens, Plugin::mailer(), $queue, $clock,
+        $job = new ApprovalNoticeJob($db, $recipients, $tokens, Plugin::context()->mailer(), $queue, $clock,
             new DeaneryApproverRepository($db));
         $approveHandler = new ApprovalDecisionHandler(ActionTokenPurpose::APPROVE_EVENT, $db, $recipients,
-            Plugin::candidatePublisher(), Plugin::mailer(), $clock);
+            Plugin::context()->candidatePublisher(), Plugin::context()->mailer(), $clock);
         $registry = new ActionTokenHandlerRegistry([
             $approveHandler,
             new ApprovalDecisionHandler(ActionTokenPurpose::REJECT_EVENT, $db, $recipients,
-                Plugin::candidatePublisher(), Plugin::mailer(), $clock),
+                Plugin::context()->candidatePublisher(), Plugin::context()->mailer(), $clock),
             new ApprovalEditHandler($db, $recipients, $clock),
         ]);
         $endpoint = new ActionTokenEndpoint($tokens, $registry,
             new ActionTokenRenewalService($tokens,
                 new ActionTokenRateLimiter(new WordPressActionTokenRateLimitStore($db), $clock, wp_salt('auth')),
-                new WordPressActionTokenRenewalDelivery(Plugin::mailer())
+                new WordPressActionTokenRenewalDelivery(Plugin::context()->mailer())
             )
         );
         $check = static function (bool $valid, string $message) use ($fail): void {

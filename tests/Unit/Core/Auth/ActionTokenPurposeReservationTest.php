@@ -78,7 +78,7 @@ final class ActionTokenPurposeReservationTest extends TestCase
             [],
             $orphans,
             'These purposes have neither a handler nor a reservation, so their tokens are dead links.'
-                . ' Register a handler in Plugin, or add the value to $RESERVATIONS with the owning issue.'
+                . ' Register a handler in Context::actionTokenHandlers(), or add the value to $RESERVATIONS with the owning issue.'
         );
     }
 
@@ -158,9 +158,8 @@ final class ActionTokenPurposeReservationTest extends TestCase
     }
 
     /**
-     * handledPurposes() mirrors the registration block in Plugin's constructor,
-     * and Plugin cannot be booted in a unit test because its constructor builds
-     * WordPress adapters. So the block is read as source and compared, which is
+     * handledPurposes() mirrors the registration block in Context::actionTokenHandlers(),
+     * which builds WordPress adapters. So the block is read as source and compared, which is
      * what stops the mirror from drifting.
      *
      * No setAccessible() call: it has been a no-op since PHP 8.1 and is
@@ -168,12 +167,12 @@ final class ActionTokenPurposeReservationTest extends TestCase
      */
     public function testPluginRegistersExactlyTheHandlersThisTestTreatsAsHandled(): void
     {
-        $source = self::read('src/WordPress/Plugin.php');
-        $start = strpos($source, '$this->actionTokenHandlers = new ActionTokenHandlerRegistry');
-        $end = $start === false ? false : strpos($source, '$this->actionTokenEndpointDependencies', $start);
+        $source = self::read('src/WordPress/Context.php');
+        $start = strpos($source, '// handler registration begins');
+        $end = $start === false ? false : strpos($source, '// handler registration ends', $start);
 
-        self::assertIsInt($start, 'The handler registration block was not found in Plugin.php.');
-        self::assertIsInt($end, 'The end of the handler registration block was not found in Plugin.php.');
+        self::assertIsInt($start, 'The handler registration block was not found in Context.php.');
+        self::assertIsInt($end, 'The end of the handler registration block was not found in Context.php.');
 
         preg_match_all('/ActionTokenPurpose::([A-Z_]+)/', substr($source, $start, $end - $start), $matches);
 
@@ -181,7 +180,7 @@ final class ActionTokenPurposeReservationTest extends TestCase
         foreach ($matches[1] as $case) {
             self::assertTrue(
                 defined(ActionTokenPurpose::class . '::' . $case),
-                'Plugin references ActionTokenPurpose::' . $case . ', which is not a case on the enum.'
+                'Context references ActionTokenPurpose::' . $case . ', which is not a case on the enum.'
             );
             $registered[] = constant(ActionTokenPurpose::class . '::' . $case)->value;
         }
@@ -202,7 +201,7 @@ final class ActionTokenPurposeReservationTest extends TestCase
         self::assertSame(
             $expected,
             $registered,
-            'Plugin no longer registers the handlers this test treats as handled, or registers another.'
+            'Context no longer registers the handlers this test treats as handled, or registers another.'
                 . ' Update this test, the enum comments and docs/data-model.md together.'
         );
     }

@@ -135,6 +135,9 @@ final class ReleaseBootstrapCheckTest extends TestCase
             . 'stdout: ' . $result['stdout'] . "\nstderr: " . $result['stderr']
         );
         self::assertStringContainsString('Plugin bootstrap loaded under plain PHP.', $result['stdout']);
+        // boot() builds nothing under plain PHP, so the check must build the
+        // Context services itself or the package's object graph goes unloaded.
+        self::assertMatchesRegularExpression('/Built ([5-9]\d|\d{3,}) Context services/', $result['stdout']);
         self::assertSame('', $result['stderr']);
     }
 

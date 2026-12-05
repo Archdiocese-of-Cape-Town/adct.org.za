@@ -39,7 +39,7 @@ final class ReviewQueuePage
     /**
      * The POST action and nonce names for the single-candidate editor.
      *
-     * They are public because the editor, the source panel and `Plugin.php` all
+     * They are public because the editor, the source panel and `LegacyModule.php` all
      * have to name the same action, and a mismatch would fail silently.
      */
     public const SAVE_ACTION = 'adct_pi_candidate_save';
@@ -173,11 +173,8 @@ final class ReviewQueuePage
             return null;
         }
 
-            // Accepts either a ready service or a factory for one. The factory is what
-            // `Plugin.php` passes, because the mail queue and token service are built
-            // after this page and no constructor may call a WordPress function; a ready
-            // instance is accepted too so a caller that already has one — a check
-            // harness, or a site wiring it by hand — is not forced to wrap it.
+            // Accepts a ready service or a factory for one. `Context` passes a factory
+            // so opening the queue does not build the mail stack.
 
             if ($this->resendConfirmation instanceof ConfirmationEmailResendService) {
                 return $this->resendConfirmation;
@@ -903,7 +900,7 @@ final class ReviewQueuePage
                 // so that this screen, the event screen and the parish screen cannot
                 // drift apart on what a row looks like or on how the details column
                 // escapes. The panel is optional so a caller that has not wired one
-                // still gets a page; only Plugin.php builds it, and without it the
+                // still gets a page; only Context.php builds it, and without it the
                 // candidate's own history renders exactly as it did before #58.
                 if ($this->auditPanel !== null) {
                     $this->auditPanel->render(

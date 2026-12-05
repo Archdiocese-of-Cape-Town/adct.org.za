@@ -221,7 +221,7 @@ See [ADR 0004](decisions/0004-trust-and-confirmation-model.md) (confirmation, sa
 
 ## Parish self-service
 
-Parish contacts are WordPress users with a custom `parish_contact` role, linked to one or more parishes. They log in with a **magic link** sent to their address. The auth cookie lifetime is extended (1 year, configurable with `ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS` in `wp-config.php`) for `parish_contact` and `deanery_approver` only, via `Plugin::authCookieExpiration()`; every other role keeps the WordPress default. The link itself is minted for `ActionTokenPurpose::LOGIN` at a 30-minute lifetime. Parish contact self-service &mdash; listing, editing, cancelling and duplicating their own events &mdash; is still future work; #72 delivers only the magic-link sign-in and the dean approval queue it unlocks. See [ADR 0007](decisions/0007-auth-with-wordpress-users-and-magic-links.md).
+Parish contacts are WordPress users with a custom `parish_contact` role, linked to one or more parishes. They log in with a **magic link** sent to their address. The auth cookie lifetime is extended (1 year, configurable with `ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS` in `wp-config.php`) for `parish_contact` and `deanery_approver` only, via `LegacyModule::authCookieExpiration()`; every other role keeps the WordPress default. The link itself is minted for `ActionTokenPurpose::LOGIN` at a 30-minute lifetime. Parish contact self-service &mdash; listing, editing, cancelling and duplicating their own events &mdash; is still future work; #72 delivers only the magic-link sign-in and the dean approval queue it unlocks. See [ADR 0007](decisions/0007-auth-with-wordpress-users-and-magic-links.md).
 
 ## Public output
 

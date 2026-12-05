@@ -38,7 +38,7 @@ final class AuditLogCheck
         global $wpdb;
 
         $audit = $wpdb->prefix . 'adct_pi_audit_log';
-        $repository = Plugin::auditLog();
+        $repository = Plugin::context()->auditLog();
         $page = new AuditLogPage($repository, new AuditCheckClock(), new DateTimeZone('Africa/Johannesburg'));
         $suffix = strtolower((string) random_int(100000, 999999));
         $stamp = 'audit-check-' . $suffix;

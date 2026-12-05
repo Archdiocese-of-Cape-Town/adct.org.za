@@ -40,6 +40,32 @@ function register_deactivation_hook($file, $callback): void
 
 require $pluginFile;
 
+// Services are built on first use and, with no add_action(), boot() registers no
+// hooks, so nothing has been constructed yet. Build every service the Context can
+// build without WordPress, so that each class in the object graph is autoloaded
+// from this package and its vendor-prefixed/ tree: a source file the build left
+// out, or a class that only resolves unprefixed, fails here rather than on the
+// live site. Context::NEEDS_WORDPRESS lists the getters that call plugins_url()
+// or use $wpdb, which only a hook reaches.
+$context = ADCT\ParishIntake\WordPress\Plugin::context();
+$builtServices = 0;
+
+foreach ((new ReflectionClass($context))->getMethods(ReflectionMethod::IS_PUBLIC) as $getter) {
+    if ($getter->isStatic() || $getter->isConstructor() || $getter->getNumberOfParameters() !== 0
+        || in_array($getter->getName(), ADCT\ParishIntake\WordPress\Context::NEEDS_WORDPRESS, true)
+    ) {
+        continue;
+    }
+
+    $getter->invoke($context);
+    $builtServices++;
+}
+
+if ($builtServices === 0) {
+    fwrite(STDERR, "The plugin Context exposed no services to build under plain PHP.\n");
+    exit(1);
+}
+
 if (! class_exists(ADCT\ParishIntake\WordPress\Autoloader::class, false)
     || ! class_exists(ADCT\ParishIntake\WordPress\Plugin::class, false)
     || ! class_exists(ADCT\ParishIntake\Core\Parsing\PipelineFactory::class)
@@ -145,6 +171,7 @@ if (trim((string) $pdfResult->text) === '') {
 }
 
 fwrite(STDOUT, "Plugin bootstrap loaded under plain PHP.\n");
+fwrite(STDOUT, "Built {$builtServices} Context services from the package under plain PHP.\n");
 fwrite(STDOUT, "Release PDF text extraction read the packaged fixture.\n");
 
 // The prefixing step rewrites the dependency packages under vendor-prefixed/ but

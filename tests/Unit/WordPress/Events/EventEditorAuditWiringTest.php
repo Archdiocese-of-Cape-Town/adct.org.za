@@ -7,11 +7,10 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Events;
 use ADCT\ParishIntake\Core\Audit\AuditAction;
 use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
 use ADCT\ParishIntake\WordPress\Events\EventEditor;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\WordPress\Context;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
 
 final class EventEditorAuditWiringTest extends TestCase
 {
@@ -28,16 +27,9 @@ final class EventEditorAuditWiringTest extends TestCase
         $GLOBALS['adct_test_post_caps'] = true;
         $GLOBALS['adct_test_meta_boxes'] = [];
 
-        // Use the real composition root, not a second hand-written EventEditor
-        // call. Reflection only opens its private constructor and reads the result;
-        // none of the collaborators are replaced after construction.
-        $reflection = new ReflectionClass(Plugin::class);
-        $plugin = $reflection->newInstanceWithoutConstructor();
-        $reflection->getConstructor()->invoke(
-            $plugin,
-            dirname(__DIR__, 4) . '/adct-parish-intake.php'
-        );
-        $editor = $reflection->getProperty('eventEditor')->getValue($plugin);
+        // Use the real composition root, not a second hand-written EventEditor call.
+        $context = new Context(dirname(__DIR__, 4) . '/adct-parish-intake.php');
+        $editor = $context->eventEditor();
         self::assertInstanceOf(EventEditor::class, $editor);
         self::assertSame([], $database->reads, 'Construction must not query WordPress.');
 
@@ -46,7 +38,7 @@ final class EventEditorAuditWiringTest extends TestCase
         self::assertArrayHasKey(
             'adct_event_audit',
             $GLOBALS['adct_test_meta_boxes'],
-            'Plugin must supply the optional audit panel to EventEditor.'
+            'Context must supply the optional audit panel to EventEditor.'
         );
         $box = $GLOBALS['adct_test_meta_boxes']['adct_event_audit'];
         self::assertSame('adct_event', $box['screen']);

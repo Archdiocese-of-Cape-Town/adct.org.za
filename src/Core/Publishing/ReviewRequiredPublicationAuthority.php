@@ -18,7 +18,7 @@ use ADCT\ParishIntake\Core\Ports\PublicationAuthorityInterface;
  * unanswered question about who may publish to the public is "nobody extra".
  *
  * Swapping in VerifiedContactPublicationAuthority is a one-argument change at the
- * construction site in Plugin::publisher(); nothing else in the system has to know
+ * construction site in Context::candidatePublisher(); nothing else in the system has to know
  * which policy is in force, and no fixture records which one was used.
  */
 final class ReviewRequiredPublicationAuthority implements PublicationAuthorityInterface

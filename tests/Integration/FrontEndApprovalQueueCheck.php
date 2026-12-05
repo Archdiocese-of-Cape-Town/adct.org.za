@@ -50,7 +50,7 @@ final class FrontEndApprovalQueueCheck
         $queue = new ReviewQueueRepository($database, new SystemClock(), new ReviewQueuePolicy(), 0.55);
         $page = new FrontEndApprovalQueue(
             $queue,
-            Plugin::candidatePublisher(),
+            Plugin::context()->candidatePublisher(),
             new ReviewQueuePolicy(),
             new CandidateEditValidator()
         );
@@ -211,7 +211,7 @@ final class FrontEndApprovalQueueCheck
                 && has_action('admin_post_' . FrontEndApprovalQueue::SAVE_ACTION) !== false
                 && has_action('admin_post_' . FrontEndApprovalQueue::REVERT_ACTION) !== false,
                 'the front-end queue POST handlers must be registered on the installed plugin.');
-            $check(Plugin::actionTokenHandlers()->forPurpose(
+            $check(Plugin::context()->actionTokenHandlers()->forPurpose(
                             \ADCT\ParishIntake\Core\Auth\ActionTokenPurpose::LOGIN
                         ) instanceof \ADCT\ParishIntake\WordPress\Auth\LoginHandler,
                             '#72 requires the LOGIN purpose to be handled by LoginHandler on the installed plugin.');
@@ -261,10 +261,10 @@ final class FrontEndApprovalQueueCheck
                     && str_contains($message, 'headers already sent');
             });
             $step('magic-link');
-            $tokens = Plugin::actionTokenService();
+            $tokens = Plugin::context()->actionTokenService();
             $endpoint = new ActionTokenEndpoint(
                 $tokens,
-                Plugin::actionTokenHandlers(),
+                Plugin::context()->actionTokenHandlers(),
                 new ActionTokenRenewalService(
                     $tokens,
                     new ActionTokenRateLimiter(
@@ -272,7 +272,7 @@ final class FrontEndApprovalQueueCheck
                         new SystemClock(),
                         wp_salt('auth')
                     ),
-                    new WordPressActionTokenRenewalDelivery(Plugin::mailer())
+                    new WordPressActionTokenRenewalDelivery(Plugin::context()->mailer())
                 )
             );
             $binding = new ActionTokenBinding(ActionTokenPurpose::LOGIN, 'user', $dean->ID, $dean->user_email);
@@ -731,7 +731,7 @@ final class FrontEndApprovalQueueCheck
                 'approved_at' => $stamp,
                 'approved_via' => 'dean',
             ], ['id' => $otherPending]);
-            $otherEvent = Plugin::candidatePublisher()->publish($otherPending);
+            $otherEvent = Plugin::context()->candidatePublisher()->publish($otherPending);
             $changeTwo = $insert('event_changes', [
                 'event_id' => $otherEvent, 'candidate_id' => $otherPending, 'actor' => $otherDean->user_email,
                 'kind' => 'update', 'before_payload' => '{}', 'after_payload' => '{}',

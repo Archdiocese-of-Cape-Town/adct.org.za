@@ -20,7 +20,7 @@ final class ReviewQueueCheck
         $prefix = $wpdb->prefix . 'adct_pi_';
         $db = new WordPressDatabaseConnection();
         $queue = new ReviewQueueRepository($db, new SystemClock(), new ReviewQueuePolicy(), 0.55);
-        $page = new ReviewQueuePage($queue, Plugin::candidatePublisher());
+        $page = new ReviewQueuePage($queue, Plugin::context()->candidatePublisher());
         $inserted = [];
         $users = [];
         $check = static function (bool $condition, string $message) use ($fail): void {
@@ -494,7 +494,7 @@ final class ReviewQueueCheck
             $check($queue->decide($normal, 'approve', $dean->ID, $dean->user_email, false)
                 === 'retry', 'only the original approver may retry publication after a decision.');
             wp_set_current_user($dean->ID);
-            Plugin::candidatePublisher()->publish($normal);
+            Plugin::context()->candidatePublisher()->publish($normal);
             $check($queue->decide($normal, 'approve', $dean->ID, $dean->user_email, false)
                 === 'already_decided', 'published candidates cannot receive another decision.');
             $audit = $wpdb->get_results($wpdb->prepare(
@@ -555,7 +555,7 @@ final class ReviewQueueCheck
             ]);
             $publicationFailed = false;
             try {
-                Plugin::candidatePublisher()->publish($emailLinkRetry);
+                Plugin::context()->candidatePublisher()->publish($emailLinkRetry);
             } catch (DomainException) {
                 $publicationFailed = true;
             }
@@ -608,7 +608,7 @@ final class ReviewQueueCheck
                 'the failed event must be repairable before its publication retry.');
             $check($queue->decide($emailLinkRetry, 'approve', $dean->ID, $dean->user_email, false) === 'retry',
                 'an approved candidate retry must not record a second decision.');
-            Plugin::candidatePublisher()->publish($emailLinkRetry);
+            Plugin::context()->candidatePublisher()->publish($emailLinkRetry);
             $check($wpdb->get_var($wpdb->prepare(
                 "SELECT status FROM {$prefix}event_candidates WHERE id = %d", $emailLinkRetry
             )) === 'published', 'the assigned dean must be able to publish after repairing the failed event.');

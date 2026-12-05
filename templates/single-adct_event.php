@@ -6,7 +6,7 @@ use ADCT\ParishIntake\WordPress\Plugin;
 
 get_header();
 
-$event = Plugin::publicEventPage()->viewCurrentPost();
+$event = Plugin::context()->publicEventPage()->viewCurrentPost();
 $poster = $event['poster'];
 $parish = $event['parish'];
 $venue = $event['venue'];

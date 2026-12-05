@@ -74,7 +74,7 @@ final class CandidateDetailCheck
         );
         $page = new ReviewQueuePage(
             $queue,
-            Plugin::candidatePublisher(),
+            Plugin::context()->candidatePublisher(),
             new ReviewQueuePolicy(),
             $messages,
             $attachments,
@@ -1425,7 +1425,7 @@ final class CandidateDetailCheck
             // would receive describes the candidate as it is today.
             $resendPage = new ReviewQueuePage(
                 $queue,
-                Plugin::candidatePublisher(),
+                Plugin::context()->candidatePublisher(),
                 new ReviewQueuePolicy(),
                 $messages,
                 $attachments,
@@ -1758,7 +1758,7 @@ final class CandidateDetailCheck
 
         return new ConfirmationEmailResendService(
             $clock,
-            Plugin::mailer(),
+            Plugin::context()->mailer(),
             new ConfirmationEmailComposer(
                 new ActionTokenService(new WordPressActionTokenStore($database), $clock),
                 new WordPressConfirmationActionLinkProvider(),

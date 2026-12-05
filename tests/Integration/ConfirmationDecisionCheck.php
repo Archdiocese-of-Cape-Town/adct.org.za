@@ -36,8 +36,8 @@ final class ConfirmationDecisionCheck
         $tokens = new ActionTokenService(new WordPressActionTokenStore($db), $clock);
         $route = new ApprovalRouteResolver(new ApprovalRouteRepository($db));
         $registry = new ActionTokenHandlerRegistry([
-            new ConfirmationDecisionHandler(ActionTokenPurpose::CONFIRM, $db, $route, Plugin::candidatePublisher(), $clock),
-            new ConfirmationDecisionHandler(ActionTokenPurpose::DENY, $db, $route, Plugin::candidatePublisher(), $clock),
+            new ConfirmationDecisionHandler(ActionTokenPurpose::CONFIRM, $db, $route, Plugin::context()->candidatePublisher(), $clock),
+            new ConfirmationDecisionHandler(ActionTokenPurpose::DENY, $db, $route, Plugin::context()->candidatePublisher(), $clock),
         ]);
         $endpoint = new ActionTokenEndpoint(
             $tokens,
@@ -45,7 +45,7 @@ final class ConfirmationDecisionCheck
             new ActionTokenRenewalService(
                 $tokens,
                 new ActionTokenRateLimiter(new WordPressActionTokenRateLimitStore($db), $clock, wp_salt('auth')),
-                new WordPressActionTokenRenewalDelivery(Plugin::mailer())
+                new WordPressActionTokenRenewalDelivery(Plugin::context()->mailer())
             )
         );
         $ids = ['messages' => [], 'candidates' => [], 'posts' => [], 'users' => [], 'parishes' => [], 'deaneries' => []];

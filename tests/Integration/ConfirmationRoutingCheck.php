@@ -69,7 +69,7 @@ final class ConfirmationRoutingCheck
             $db,
             $recipients,
             $tokens,
-            Plugin::mailer(),
+            Plugin::context()->mailer(),
             new WordPressMailQueueRepository($db),
             $clock,
             new DeaneryApproverRepository($db)
@@ -79,8 +79,8 @@ final class ConfirmationRoutingCheck
             $purpose,
             $db,
             $recipients,
-            Plugin::candidatePublisher(),
-            Plugin::mailer(),
+            Plugin::context()->candidatePublisher(),
+            Plugin::context()->mailer(),
             $clock
         );
         $confirmationHandler = static fn (ActionTokenPurpose $purpose): ConfirmationDecisionHandler
@@ -88,7 +88,7 @@ final class ConfirmationRoutingCheck
             $purpose,
             $db,
             $resolver,
-            Plugin::candidatePublisher(),
+            Plugin::context()->candidatePublisher(),
             $clock
         );
         $confirmHandler = $confirmationHandler(ActionTokenPurpose::CONFIRM);
@@ -111,7 +111,7 @@ final class ConfirmationRoutingCheck
                     $clock,
                     wp_salt('auth')
                 ),
-                new WordPressActionTokenRenewalDelivery(Plugin::mailer())
+                new WordPressActionTokenRenewalDelivery(Plugin::context()->mailer())
             )
         );
 

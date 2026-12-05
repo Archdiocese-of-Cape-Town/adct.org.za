@@ -15,7 +15,7 @@ final class PublicationCheck
         global $wpdb;
 
         $candidates = new EventCandidateRepository(new WordPressDatabaseConnection());
-        $publisher = Plugin::candidatePublisher();
+        $publisher = Plugin::context()->candidatePublisher();
         $generation = new EventListingGeneration();
         $initialGeneration = $generation->current();
         $date = (new DateTimeImmutable('tomorrow', new DateTimeZone('Africa/Johannesburg')))

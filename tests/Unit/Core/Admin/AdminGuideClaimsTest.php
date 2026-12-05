@@ -24,7 +24,7 @@ use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
 use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
 use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
 use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\WordPress\LegacyModule;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -231,7 +231,7 @@ final class AdminGuideClaimsTest extends TestCase
     ],
     [
     'signed-in duration',
-    Plugin::DEFAULT_AUTH_COOKIE_LIFETIME_DAYS,
+    LegacyModule::DEFAULT_AUTH_COOKIE_LIFETIME_DAYS,
     self::OPERATOR_GUIDE,
     'last **365 days**',
     '365',
@@ -997,7 +997,7 @@ final class AdminGuideClaimsTest extends TestCase
     );
     self::assertStringContainsString(
     'RevertChangeHandler',
-    self::source('src/WordPress/Plugin.php'),
+    self::source('src/WordPress/Context.php'),
     'RevertChangeHandler is no longer registered, so a minted token would act on nothing.'
     );
     self::assertStringContainsString(
@@ -1139,7 +1139,7 @@ final class AdminGuideClaimsTest extends TestCase
     self::guide(self::OPERATOR_GUIDE)
     );
 
-    $method = self::methodBody('src/WordPress/Plugin.php', 'public function authCookieExpiration');
+    $method = self::methodBody('src/WordPress/LegacyModule.php', 'public function authCookieExpiration');
 
     self::assertStringContainsString('! is_numeric($days)', $method, 'A non-numeric lifetime is no longer rejected.');
     self::assertStringContainsString(
