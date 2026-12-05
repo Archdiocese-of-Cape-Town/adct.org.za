@@ -40,6 +40,11 @@ final class WordPressInboundMessageStore implements
         return $this->messages->findDuplicate($sourceId, $externalId, $contentHash);
     }
 
+    public function hasExternalId(int $sourceId, string $externalId): bool
+    {
+        return $this->messages->hasExternalId($sourceId, $externalId);
+    }
+
     public function store(InboundMessageRecord $message, string $timestamp): InboundMessageStoreResult
     {
         $retentionDays = $this->retentionSettings === null
@@ -108,9 +113,9 @@ final class WordPressInboundMessageStore implements
         }
     }
 
-    public function findNextForProcessing(): ?InboundMessageProcessingRecord
+    public function findNextForProcessing(string $staleBefore): ?InboundMessageProcessingRecord
     {
-        $row = $this->messages->findNextForProcessing();
+        $row = $this->messages->findNextForProcessing($staleBefore);
 
         return $row === null ? null : $this->processingRecordFromRow($row);
     }
@@ -122,9 +127,9 @@ final class WordPressInboundMessageStore implements
         return $row === null ? null : $this->processingRecordFromRow($row);
     }
 
-    public function markExtracting(int $messageId, string $timestamp): bool
+    public function markExtracting(int $messageId, string $timestamp, string $staleBefore): bool
     {
-        return $this->messages->markExtracting($messageId, $timestamp);
+        return $this->messages->markExtracting($messageId, $timestamp, $staleBefore);
     }
 
     public function markParsed(int $messageId, string $bodyText, string $timestamp, ?string $operatorNote = null): bool
@@ -205,7 +210,8 @@ final class WordPressInboundMessageStore implements
             is_string($row['subject'] ?? null) ? $row['subject'] : '',
             $this->receivedAt($row['received_at'] ?? null),
             $this->nullableString($row['raw_path'] ?? null),
-            in_array($row['is_auto_reply'] ?? null, [1, '1', true], true)
+            in_array($row['is_auto_reply'] ?? null, [1, '1', true], true),
+            max(0, (int) ($row['attempts'] ?? 0))
         );
     }
 

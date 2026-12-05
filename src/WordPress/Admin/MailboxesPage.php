@@ -14,6 +14,7 @@ use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestService;
 use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestStatus;
 use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
 use ADCT\ParishIntake\Core\Ingestion\MailboxSettingsValidator;
+use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Sources\Source;
 use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
@@ -96,7 +97,7 @@ final class MailboxesPage extends AdminScreen
                 <div class="notice notice-success is-dismissible"><p>Mailbox settings saved.</p></div>
             <?php endif; ?>
 
-            <p>Each active mailbox is polled in bounded batches. Successfully stored messages move to the Processed folder; oversized messages move to Too large. Skipped messages and attachments are listed below.</p>
+            <p>Each active mailbox is polled in bounded batches. Successfully stored messages move to the Processed folder; oversized messages move to Too large; a message that cannot be read after <?php echo esc_html((string) MailboxPollingJob::MAX_MESSAGE_ATTEMPTS); ?> attempts moves to <?php echo esc_html(MailboxPollingJob::FAILED_FOLDER); ?>. Skipped messages and attachments are listed below.</p>
 
             <table class="widefat striped">
                 <thead>
@@ -158,7 +159,8 @@ final class MailboxesPage extends AdminScreen
             $source = $this->saveSourceForMailbox($settings, $current);
             $settings = $settings->withIdentity($current?->id ?? 0, $source->id);
             $saved = $this->mailboxes->saveMailbox($settings, self::utcTimestamp($this->clock));
-            $this->savePassword($saved, $password, isset($_POST['remove_password']));
+            $this->saveSharedPasswordApproval($saved, $current);
+            $this->savePassword($saved, $current, $password, isset($_POST['remove_password']));
         } catch (DomainException | InvalidArgumentException $failure) {
             wp_die(esc_html($failure->getMessage()), esc_html__('Mailbox update failed', 'adct-parish-intake'), [
                 'response' => 400,
@@ -192,7 +194,7 @@ final class MailboxesPage extends AdminScreen
             ]);
         }
 
-        $password = $this->secrets->resolve(Secrets::IMAP_PASSWORD, $settings->secretScope());
+        $password = $this->secrets->resolveMailboxPassword($settings->secretScope(), $settings->accountFingerprint());
         $result = $createProcessedFolder
             ? $this->connectionTest->createProcessedFolder($settings, $password)
             : $this->connectionTest->test($settings, $password);
@@ -252,7 +254,7 @@ final class MailboxesPage extends AdminScreen
                 <?php endif; ?>
                 <?php if ($skippedMessages !== []) : ?>
                     <div class="notice notice-warning inline">
-                        <p><strong>Skipped oversized messages</strong></p>
+                        <p><strong>Skipped messages (too large or unreadable)</strong></p>
                         <ul>
                             <?php foreach ($skippedMessages as $message) : ?>
                                 <li>
@@ -464,12 +466,18 @@ final class MailboxesPage extends AdminScreen
         $prefix = 'mailbox-' . ($mailboxId > 0 ? (string) $mailboxId : 'new');
         $encryption = $settings?->encryption ?? MailboxEncryption::SSL;
         $scope = $settings?->secretScope();
-        $constantName = $this->secrets->configuredConstantName(Secrets::IMAP_PASSWORD, $scope);
+        $constantName = $scope === null
+            ? null
+            : $this->secrets->mailboxConstantName($scope, $settings->accountFingerprint());
         $mailboxConstantName = $scope === null
             ? null
             : Secrets::constantName(Secrets::IMAP_PASSWORD, $scope);
         $hasStoredPassword = $scope !== null
             && $this->secrets->hasStoredOption(Secrets::IMAP_PASSWORD, $scope);
+        $sharedDefined = $this->secrets->isSharedMailboxPasswordDefined();
+        $sharedApproved = $scope !== null
+            && $this->secrets->isSharedMailboxPasswordApproved($scope, $settings->accountFingerprint());
+        $canApproveShared = current_user_can('manage_options');
         ?>
         <div class="wrap">
             <h1><?php echo $settings === null ? 'Add mailbox' : 'Edit mailbox'; ?></h1>
@@ -531,6 +539,13 @@ final class MailboxesPage extends AdminScreen
                                     <p class="description">Enter a password, or save the mailbox and configure its password constant before testing.</p>
                                 <?php endif; ?>
                             <?php endif; ?>
+                            <?php if ($sharedDefined && $canApproveShared) : ?>
+                                <label><input type="checkbox" name="approve_shared_password" value="1" <?php checked($sharedApproved); ?> /> Use the shared <code><?php echo esc_html(Secrets::constantName(Secrets::IMAP_PASSWORD)); ?></code> password for this host and username</label>
+                                <p class="description">Approval is tied to the host and username: changing either withdraws it.</p>
+                            <?php elseif ($sharedDefined && ! $sharedApproved) : ?>
+                                <p class="description">The shared <code><?php echo esc_html(Secrets::constantName(Secrets::IMAP_PASSWORD)); ?></code> password is only used after an administrator approves this host and username.</p>
+                            <?php endif; ?>
+                            <p class="description">Changing the host or username removes the saved password; enter it again.</p>
                             <p class="description">Database passwords are not encrypted by this plugin. Prefer a wp-config.php constant where practical.</p>
                         </td>
                     </tr>
@@ -614,22 +629,47 @@ final class MailboxesPage extends AdminScreen
         ));
     }
 
-    private function savePassword(
-        MailboxSettings $settings,
-        string $password,
-        bool $removePassword
-    ): void {
+    /**
+     * Only an administrator may allow the shared constant, and only for the saved host and username.
+     * A non-administrator's save leaves the approval alone; a changed host or username no longer matches it.
+     */
+    private function saveSharedPasswordApproval(MailboxSettings $settings, ?MailboxSettings $current): void
+    {
         $scope = $settings->secretScope();
-        $optionName = Secrets::optionName(Secrets::IMAP_PASSWORD, $scope);
+        $accountChanged = $current !== null && $current->accountFingerprint() !== $settings->accountFingerprint();
 
-        if ($this->secrets->configuredConstantName(Secrets::IMAP_PASSWORD, $scope) !== null) {
-            $this->deleteSavedPassword($optionName);
+        if (current_user_can('manage_options') && isset($_POST['approve_shared_password'])) {
+            if (! $this->secrets->approveSharedMailboxPassword($scope, $settings->accountFingerprint())) {
+                throw new RuntimeException('The shared mailbox password approval could not be saved.');
+            }
 
             return;
         }
 
-        if ($removePassword) {
-            $this->deleteSavedPassword($optionName);
+        if (
+            (current_user_can('manage_options') || $accountChanged)
+            && ! $this->secrets->revokeSharedMailboxPassword($scope)
+        ) {
+            throw new RuntimeException('The shared mailbox password approval could not be removed.');
+        }
+    }
+
+    private function savePassword(
+        MailboxSettings $settings,
+        ?MailboxSettings $current,
+        string $password,
+        bool $removePassword
+    ): void {
+        $scope = $settings->secretScope();
+        // A password must never follow a mailbox to another server or account.
+        $accountChanged = $current !== null && $current->accountFingerprint() !== $settings->accountFingerprint();
+
+        if (
+            $this->secrets->mailboxConstantName($scope, $settings->accountFingerprint()) !== null
+            || $removePassword
+            || ($accountChanged && trim($password) === '')
+        ) {
+            $this->deleteSavedPassword($scope);
 
             return;
         }
@@ -643,11 +683,9 @@ final class MailboxesPage extends AdminScreen
         }
     }
 
-    private function deleteSavedPassword(string $optionName): void
+    private function deleteSavedPassword(string $scope): void
     {
-        delete_option($optionName);
-
-        if (get_option($optionName, false) !== false) {
+        if (! $this->secrets->forgetMailboxPassword($scope)) {
             throw new RuntimeException('The saved mailbox password could not be removed.');
         }
     }

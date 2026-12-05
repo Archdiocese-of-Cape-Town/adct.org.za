@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Integration\Imap;
 
 use ADCT\ParishIntake\Core\Ingestion\Imap\ConnectionFailed;
-use ADCT\ParishIntake\Core\Ingestion\Imap\ImapMailbox;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
 use ADCT\ParishIntake\Core\Ingestion\Imap\Timeout;
@@ -19,18 +18,23 @@ use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
 use ADCT\ParishIntake\Core\Sources\SourceHealthState;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Support\SystemClock;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
 #[Group('greenmail')]
 final class GreenMailConnectionTestServiceTest extends TestCase
 {
-    public function testConnectionServiceConnectsToGreenMailAndRecordsSuccess(): void
+    use GreenMailClients;
+
+    #[DataProvider('clients')]
+    public function testConnectionServiceConnectsToGreenMailAndRecordsSuccess(string $client): void
     {
+        $this->useClient($client);
         $this->deliverTestMessage();
         $this->waitForGreenMail();
         $settings = $this->settings('Processed-Connection-Test');
-        $setupMailbox = new ImapMailbox($this->config());
+        $setupMailbox = $this->openMailbox($this->config());
 
         try {
             $setupMailbox->ensureFolder($settings->processedFolder);
@@ -50,8 +54,10 @@ final class GreenMailConnectionTestServiceTest extends TestCase
         self::assertNull($health->state->lastError);
     }
 
-    public function testConnectionServiceMapsWrongPasswordFromGreenMail(): void
+    #[DataProvider('clients')]
+    public function testConnectionServiceMapsWrongPasswordFromGreenMail(string $client): void
     {
+        $this->useClient($client);
         $this->deliverTestMessage();
         $this->waitForGreenMail();
         $health = new GreenMailConnectionHealthStore();
@@ -69,8 +75,10 @@ final class GreenMailConnectionTestServiceTest extends TestCase
         );
     }
 
-    public function testConnectionServiceReportsMissingProcessedFolderFromGreenMail(): void
+    #[DataProvider('clients')]
+    public function testConnectionServiceReportsMissingProcessedFolderFromGreenMail(string $client): void
     {
+        $this->useClient($client);
         $this->deliverTestMessage();
         $this->waitForGreenMail();
         $folder = 'Processed-Missing-' . bin2hex(random_bytes(6));
@@ -90,7 +98,7 @@ final class GreenMailConnectionTestServiceTest extends TestCase
     {
         return new MailboxConnectionTestService(
             new SourceHealthRecorder($health, new SystemClock()),
-            static fn (MailboxConnectionConfig $config): MailboxInterface => new ImapMailbox($config),
+            fn (MailboxConnectionConfig $config): MailboxInterface => $this->openMailbox($config),
             true
         );
     }
@@ -132,7 +140,7 @@ final class GreenMailConnectionTestServiceTest extends TestCase
 
         do {
             try {
-                $mailbox = new ImapMailbox($this->config());
+                $mailbox = $this->openMailbox($this->config());
                 $mailbox->close();
 
                 return;

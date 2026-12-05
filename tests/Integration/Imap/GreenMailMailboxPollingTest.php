@@ -7,7 +7,6 @@ namespace ADCT\ParishIntake\Tests\Integration\Imap;
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
 use ADCT\ParishIntake\Core\Ingestion\Imap\ConnectionFailed;
-use ADCT\ParishIntake\Core\Ingestion\Imap\ImapMailbox;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
 use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
@@ -34,6 +33,7 @@ use ADCT\ParishIntake\Infra\Jobs\JobLock;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\Infra\Jobs\JobRunStatus;
 use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
@@ -42,12 +42,16 @@ require_once __DIR__ . '/../../Support/WordPressOptionsStubs.php';
 #[Group('greenmail')]
 final class GreenMailMailboxPollingTest extends TestCase
 {
+    use GreenMailClients;
+
     private const MAX_MESSAGE_SIZE_BYTES = 1024;
     private const ARCHIVE_FOLDER = 'Polling integration archive';
     public const SOURCE_ID = 23;
 
-    public function testPollingResumesDeduplicatesAndMovesOversizedMailWithoutBlocking(): void
+    #[DataProvider('clients')]
+    public function testPollingResumesDeduplicatesAndMovesOversizedMailWithoutBlocking(string $client): void
     {
+        $this->useClient($client);
         $this->waitForGreenMail();
         $this->prepareMailbox();
         $processedFolder = 'Processed-Polling-' . bin2hex(random_bytes(4));
@@ -109,7 +113,7 @@ final class GreenMailMailboxPollingTest extends TestCase
         self::assertSame($laterBatchUids[1], $checkpoints->checkpoints[self::SOURCE_ID]->lastUid);
         self::assertCount(3, $files->files);
 
-        $processed = new ImapMailbox($this->config($processedFolder));
+        $processed = $this->openMailbox($this->config($processedFolder));
 
         try {
             self::assertCount(3, $processed->search(MailboxSearchCriteria::all()));
@@ -117,7 +121,7 @@ final class GreenMailMailboxPollingTest extends TestCase
             $processed->close();
         }
 
-        $tooLarge = new ImapMailbox($this->config(MailboxPollingJob::TOO_LARGE_FOLDER));
+        $tooLarge = $this->openMailbox($this->config(MailboxPollingJob::TOO_LARGE_FOLDER));
 
         try {
             self::assertCount(1, $tooLarge->search(MailboxSearchCriteria::all()));
@@ -126,8 +130,10 @@ final class GreenMailMailboxPollingTest extends TestCase
         }
     }
 
-    public function testPollingStoresAutomationFlagsAndUntrustedAuthenticationVerdicts(): void
+    #[DataProvider('clients')]
+    public function testPollingStoresAutomationFlagsAndUntrustedAuthenticationVerdicts(string $client): void
     {
+        $this->useClient($client);
         $this->waitForGreenMail();
         $this->prepareMailbox();
         $processedFolder = 'Processed-Screening-' . bin2hex(random_bytes(4));
@@ -155,9 +161,82 @@ final class GreenMailMailboxPollingTest extends TestCase
         self::assertFalse($messages->records[0]->authResults?->checksFor('dmarc')[0]->trusted);
     }
 
+    #[DataProvider('clients')]
+    public function testPollingRestartsTheCheckpointWhenUidValidityChanges(string $client): void
+    {
+        $this->useClient($client);
+        $this->waitForGreenMail();
+        $this->prepareMailbox();
+        $folder = 'Validity-Polling-' . bin2hex(random_bytes(4));
+        $settings = $this->settings('Processed-Validity-' . bin2hex(random_bytes(4)), $folder);
+        $messages = new GreenMailPollingMessageStore();
+        $checkpoints = new GreenMailPollingCheckpointStore();
+        $job = $this->job($settings, $messages, $checkpoints, new GreenMailPollingHealthStore(), new GreenMailPollingFileStorage());
+        $inbox = $this->openMailbox($this->config());
+
+        try {
+            $inbox->ensureFolder($folder);
+        } finally {
+            $inbox->close();
+        }
+
+        $this->deliverIntoFolder($folder, $this->plainMessage('validity-one-' . bin2hex(random_bytes(4)) . '@example.test', 'First notice.'));
+        $first = $this->runner()->run($job, true, 60, 100);
+
+        self::assertSame(JobRunStatus::COMPLETED, $first->status);
+        self::assertCount(1, $messages->records);
+        $firstValidity = $checkpoints->checkpoints[self::SOURCE_ID]->uidValidity;
+
+        // GreenMail may derive UIDVALIDITY from the clock; make sure the new folder gets another value.
+        sleep(2);
+        $this->rawImap($this->host(), $this->port(), $this->username(), $this->password(), [
+            'DELETE "' . $folder . '"',
+            'CREATE "' . $folder . '"',
+        ]);
+        $this->deliverIntoFolder($folder, $this->plainMessage('validity-two-' . bin2hex(random_bytes(4)) . '@example.test', 'Second notice.'));
+        $recreated = $this->openMailbox($this->config($folder));
+
+        try {
+            $newUids = $recreated->search(MailboxSearchCriteria::all());
+            $newValidity = $recreated->uidValidity();
+        } finally {
+            $recreated->close();
+        }
+
+        self::assertCount(1, $newUids);
+        self::assertNotSame($firstValidity, $newValidity);
+
+        $second = $this->runner()->run($job, true, 60, 100);
+
+        self::assertSame(JobRunStatus::COMPLETED, $second->status);
+        self::assertCount(2, $messages->records);
+        self::assertSame($newValidity, $checkpoints->checkpoints[self::SOURCE_ID]->uidValidity);
+        self::assertSame($newUids[0], $checkpoints->checkpoints[self::SOURCE_ID]->lastUid);
+    }
+
+    private function runner(): JobRunner
+    {
+        return new JobRunner(new JobLock(new_options_database()), new JobStateStore(), new SystemClock());
+    }
+
+    /** SMTP only reaches INBOX, so the message is moved into the folder afterwards. */
+    private function deliverIntoFolder(string $folder, string $message): void
+    {
+        $this->deliverMessage($message);
+        $inbox = $this->openMailbox($this->config());
+
+        try {
+            $uids = $inbox->search(MailboxSearchCriteria::all());
+            self::assertNotSame([], $uids);
+            $inbox->move(max($uids), $folder);
+        } finally {
+            $inbox->close();
+        }
+    }
+
     private function prepareMailbox(): void
     {
-        $inbox = new ImapMailbox($this->config());
+        $inbox = $this->openMailbox($this->config());
 
         try {
             $inbox->ensureFolder('Processed');
@@ -168,7 +247,7 @@ final class GreenMailMailboxPollingTest extends TestCase
         }
 
         foreach (['INBOX', 'Processed', MailboxPollingJob::TOO_LARGE_FOLDER] as $folder) {
-            $mailbox = new ImapMailbox($this->config($folder));
+            $mailbox = $this->openMailbox($this->config($folder));
 
             try {
                 foreach ($mailbox->search(MailboxSearchCriteria::all()) as $uid) {
@@ -185,7 +264,7 @@ final class GreenMailMailboxPollingTest extends TestCase
      */
     private function inboxUids(): array
     {
-        $mailbox = new ImapMailbox($this->config());
+        $mailbox = $this->openMailbox($this->config());
 
         try {
             $uids = $mailbox->search(MailboxSearchCriteria::all());
@@ -217,7 +296,7 @@ final class GreenMailMailboxPollingTest extends TestCase
             new SystemClock(),
             fn (MailboxSettings $mailboxSettings): string => $this->password(),
             fn (MailboxSettings $mailboxSettings, string $password): MailboxInterface =>
-                new ImapMailbox(new MailboxConnectionConfig(
+                $this->openMailbox(new MailboxConnectionConfig(
                     host: $this->host(),
                     port: $this->port(),
                     encryption: MailboxEncryption::NONE,
@@ -235,7 +314,7 @@ final class GreenMailMailboxPollingTest extends TestCase
         );
     }
 
-    private function settings(string $processedFolder): MailboxSettings
+    private function settings(string $processedFolder, string $inboxFolder = 'INBOX'): MailboxSettings
     {
         return new MailboxSettings(
             'GreenMail poller test mailbox',
@@ -243,7 +322,7 @@ final class GreenMailMailboxPollingTest extends TestCase
             $this->port(),
             MailboxEncryption::NONE,
             $this->username(),
-            'INBOX',
+            $inboxFolder,
             $processedFolder,
             self::MAX_MESSAGE_SIZE_BYTES,
             true,
@@ -274,7 +353,7 @@ final class GreenMailMailboxPollingTest extends TestCase
 
         do {
             try {
-                $mailbox = new ImapMailbox($this->config());
+                $mailbox = $this->openMailbox($this->config());
                 $mailbox->close();
 
                 return;
@@ -488,16 +567,24 @@ final class GreenMailPollingMessageStore implements InboundMessageStoreInterface
         foreach ($this->records as $index => $record) {
             if (
                 $record->sourceId === $sourceId
-                && (
-                    $record->externalId === $externalId
-                    || ($contentHash !== null && $record->contentHash === $contentHash)
-                )
+                && ($contentHash === null ? $record->externalId === $externalId : $record->contentHash === $contentHash)
             ) {
                 return $index + 1;
             }
         }
 
         return null;
+    }
+
+    public function hasExternalId(int $sourceId, string $externalId): bool
+    {
+        foreach ($this->records as $record) {
+            if ($record->sourceId === $sourceId && $record->externalId === $externalId) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function store(InboundMessageRecord $message, string $timestamp): InboundMessageStoreResult

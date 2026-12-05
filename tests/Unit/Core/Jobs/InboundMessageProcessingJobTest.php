@@ -81,11 +81,13 @@ final class InboundMessageProcessingJobTest extends TestCase
 
         // An interrupted retry refreshes the warning without duplicating drafts.
         $fixture['messages']->statuses[self::MESSAGE_ID] = 'extracting';
+        $fixture['messages']->startedAt[self::MESSAGE_ID] = null; // an abandoned claim
         $fixture['job']->processNext(null);
         self::assertCount($mixed ? 1 : 0, $fixture['candidates']->candidates[self::MESSAGE_ID] ?? []);
         self::assertSame($expectedNote, $fixture['messages']->errors[self::MESSAGE_ID]);
 
         $fixture['messages']->statuses[self::MESSAGE_ID] = 'extracting';
+        $fixture['messages']->startedAt[self::MESSAGE_ID] = null; // an abandoned claim
         $fixture['storage']->files['private-message.eml'] = $this->validEmail();
         $fixture['job']->processNext(null);
         self::assertNull($fixture['messages']->errors[self::MESSAGE_ID]);
@@ -124,6 +126,84 @@ final class InboundMessageProcessingJobTest extends TestCase
             json_encode($fixture['failureLogger']->failures, JSON_THROW_ON_ERROR)
         );
         self::assertSame([], $fixture['candidates']->candidates[self::MESSAGE_ID]);
+    }
+
+    public function testAClaimCountsTheAttemptAndStampsWhenItStarted(): void
+    {
+        $fixture = $this->fixture(new DirectorySnapshot([], [], []));
+        $fixture['messages']->add($this->message());
+        $fixture['storage']->files['private-message.eml'] = $this->validEmail();
+
+        $fixture['job']->processNext(null);
+
+        self::assertSame('parsed', $fixture['messages']->statuses[self::MESSAGE_ID]);
+        self::assertSame(1, $fixture['messages']->attempts[self::MESSAGE_ID]);
+        self::assertSame('2026-09-25 03:00:00', $fixture['messages']->startedAt[self::MESSAGE_ID]);
+    }
+
+    public function testARecentClaimIsLeftToItsRunAndTheQueueMovesOn(): void
+    {
+        $fixture = $this->fixture(new DirectorySnapshot([], [], []));
+        $fixture['messages']->add($this->message());
+        $fixture['messages']->statuses[self::MESSAGE_ID] = 'extracting';
+        $fixture['messages']->attempts[self::MESSAGE_ID] = 1;
+        $fixture['messages']->startedAt[self::MESSAGE_ID] = '2026-09-25 02:55:00';
+        $fixture['messages']->add($this->message(id: 42, rawPath: 'later-message.eml'));
+        $fixture['storage']->files['later-message.eml'] = $this->validEmail();
+
+        $fixture['job']->processNext(null);
+
+        self::assertSame('extracting', $fixture['messages']->statuses[self::MESSAGE_ID]);
+        self::assertSame(1, $fixture['messages']->attempts[self::MESSAGE_ID]);
+        self::assertSame('parsed', $fixture['messages']->statuses[42]);
+    }
+
+    public function testAnAbandonedClaimIsRetriedThenMarkedFailedOnceTheAttemptLimitIsReached(): void
+    {
+        $fixture = $this->fixture(new DirectorySnapshot([], [], []));
+        $fixture['messages']->add($this->message());
+        $fixture['messages']->add($this->message(id: 42, rawPath: 'later-message.eml'));
+        $fixture['storage']->files['private-message.eml'] = $this->validEmail();
+        $fixture['storage']->files['later-message.eml'] = $this->validEmail();
+
+        // Two earlier runs died mid-message; the claim is older than the stale cutoff.
+        $fixture['messages']->statuses[self::MESSAGE_ID] = 'extracting';
+        $fixture['messages']->attempts[self::MESSAGE_ID] = 2;
+        $fixture['messages']->startedAt[self::MESSAGE_ID] = '2026-09-25 02:49:59';
+        $fixture['job']->processNext(null);
+
+        self::assertSame('parsed', $fixture['messages']->statuses[self::MESSAGE_ID]);
+        self::assertSame(3, $fixture['messages']->attempts[self::MESSAGE_ID]);
+
+        // A third death: the next run fails it instead of retrying, then reaches the next message.
+        $fixture['messages']->statuses[self::MESSAGE_ID] = 'extracting';
+        $fixture['messages']->startedAt[self::MESSAGE_ID] = '2026-09-25 02:00:00';
+        $fixture['job']->processNext(null);
+
+        self::assertSame('failed', $fixture['messages']->statuses[self::MESSAGE_ID]);
+        self::assertSame(3, $fixture['messages']->attempts[self::MESSAGE_ID]);
+        self::assertStringStartsWith(
+            'Processing stopped before finishing 3 times',
+            (string) $fixture['messages']->errors[self::MESSAGE_ID]
+        );
+        self::assertSame(
+            [[
+                'message_id' => self::MESSAGE_ID,
+                'context' => InboundMessageProcessingFailure::CONTEXT_ABANDONED,
+                'failure_class' => RuntimeException::class,
+            ]],
+            $fixture['failureLogger']->failures
+        );
+        self::assertSame('received', $fixture['messages']->statuses[42]);
+
+        $fixture['job']->processNext(null);
+        self::assertSame('parsed', $fixture['messages']->statuses[42]);
+
+        // An administrator's reprocess starts the count again.
+        self::assertSame([self::MESSAGE_ID], $fixture['messages']->requeueFailedMessages([self::MESSAGE_ID], 'now'));
+        $fixture['job']->processNext(null);
+        self::assertSame('parsed', $fixture['messages']->statuses[self::MESSAGE_ID]);
+        self::assertSame(1, $fixture['messages']->attempts[self::MESSAGE_ID]);
     }
 
     public function testFailedMessageCanBeReprocessedFromTheSameStoredFile(): void
@@ -170,6 +250,7 @@ final class InboundMessageProcessingJobTest extends TestCase
         self::assertCount(1, $fixture['candidates']->candidates[self::MESSAGE_ID]);
 
         $fixture['messages']->statuses[self::MESSAGE_ID] = 'extracting';
+        $fixture['messages']->startedAt[self::MESSAGE_ID] = null; // an abandoned claim
         $fixture['job']->prioritizeMessageIds([self::MESSAGE_ID]);
         $fixture['job']->beginRun();
         $fixture['job']->processNext(null);
@@ -777,17 +858,19 @@ final class InboundMessageProcessingJobTest extends TestCase
 
     private function message(
         ?string $senderEmail = 'notices@example.test',
-        bool $isAutoReply = false
+        bool $isAutoReply = false,
+        int $id = self::MESSAGE_ID,
+        string $rawPath = 'private-message.eml'
     ): InboundMessageProcessingRecord {
         return new InboundMessageProcessingRecord(
-            self::MESSAGE_ID,
+            $id,
             17,
-            '<processing-test@example.test>',
+            $id === self::MESSAGE_ID ? '<processing-test@example.test>' : '<processing-test-' . $id . '@example.test>',
             $senderEmail,
             'Example Notices',
             'Example Parish community supper',
             new DateTimeImmutable('2026-09-25T04:00:00+00:00'),
-            'private-message.eml',
+            $rawPath,
             $isAutoReply
         );
     }
@@ -841,6 +924,12 @@ final class ProcessingMessageStore implements InboundMessageProcessingStoreInter
     /** @var array<int, string> */
     public array $bodies = [];
 
+    /** @var array<int, int> */
+    public array $attempts = [];
+
+    /** @var array<int, string|null> */
+    public array $startedAt = [];
+
     public function add(InboundMessageProcessingRecord $message): void
     {
         $this->records[$message->id] = $message;
@@ -848,13 +937,13 @@ final class ProcessingMessageStore implements InboundMessageProcessingStoreInter
         $this->errors[$message->id] = null;
     }
 
-    public function findNextForProcessing(): ?InboundMessageProcessingRecord
+    public function findNextForProcessing(string $staleBefore): ?InboundMessageProcessingRecord
     {
         ksort($this->records);
 
-        foreach ($this->records as $id => $message) {
-            if (in_array($this->statuses[$id], ['received', 'extracting'], true)) {
-                return $message;
+        foreach (array_keys($this->records) as $id) {
+            if ($this->claimable($id, $staleBefore)) {
+                return $this->withAttempts($id);
             }
         }
 
@@ -865,20 +954,50 @@ final class ProcessingMessageStore implements InboundMessageProcessingStoreInter
     {
         return isset($this->records[$messageId])
             && in_array($this->statuses[$messageId], ['received', 'extracting'], true)
-                ? $this->records[$messageId]
+                ? $this->withAttempts($messageId)
                 : null;
     }
 
-    public function markExtracting(int $messageId, string $timestamp): bool
+    public function markExtracting(int $messageId, string $timestamp, string $staleBefore): bool
     {
-        if ($this->findForProcessingById($messageId) === null) {
+        if (! isset($this->records[$messageId]) || ! $this->claimable($messageId, $staleBefore)) {
             return false;
         }
 
         $this->statuses[$messageId] = 'extracting';
         $this->errors[$messageId] = null;
+        $this->attempts[$messageId] = ($this->attempts[$messageId] ?? 0) + 1;
+        $this->startedAt[$messageId] = $timestamp;
 
         return true;
+    }
+
+    /** Mirrors the repository: received, or extracting with a missing or stale start time. */
+    private function claimable(int $id, string $staleBefore): bool
+    {
+        return $this->statuses[$id] === 'received'
+            || (
+                $this->statuses[$id] === 'extracting'
+                && (($this->startedAt[$id] ?? null) === null || $this->startedAt[$id] < $staleBefore)
+            );
+    }
+
+    private function withAttempts(int $id): InboundMessageProcessingRecord
+    {
+        $record = $this->records[$id];
+
+        return new InboundMessageProcessingRecord(
+            $record->id,
+            $record->sourceId,
+            $record->externalId,
+            $record->senderEmail,
+            $record->senderName,
+            $record->subject,
+            $record->receivedAt,
+            $record->rawPath,
+            $record->isAutoReply,
+            $this->attempts[$id] ?? 0
+        );
     }
 
     public function markIgnored(int $messageId, string $reason, string $timestamp): bool
@@ -933,6 +1052,8 @@ final class ProcessingMessageStore implements InboundMessageProcessingStoreInter
 
             $this->statuses[$messageId] = 'received';
             $this->errors[$messageId] = null;
+            $this->attempts[$messageId] = 0;
+            $this->startedAt[$messageId] = null;
             $requeued[] = $messageId;
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Ai;
 
 use ADCT\ParishIntake\Core\Parsing\Ai\AiRequestFailure;
+use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Parsing\ParseContext;
 use ADCT\ParishIntake\Core\Parsing\ParseResult;
@@ -12,6 +13,7 @@ use ADCT\ParishIntake\Core\Parsing\Stages\AiEnrichmentStage;
 use ADCT\ParishIntake\Core\Ports\AiCallGateInterface;
 use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
 use ADCT\ParishIntake\Core\Ports\HttpResponse;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\WordPress\Ai\OpenAiCompatibleProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -99,14 +101,58 @@ final class OpenAiCompatibleProviderTest extends TestCase
         (new AiEnrichmentStage($this->provider($timeout, $gate)))->process($this->message(), $result, $context);
         self::assertSame('Rules title', $result->getField('title'));
         self::assertStringNotContainsString('secret-do-not-print', implode(' ', $context->errors()));
+        self::assertStringContainsString('failed or timed out', implode(' ', $context->errors()));
         self::assertSame(20, $timeout->timeout);
+        // A timeout backs off like a server error.
+        self::assertSame([300], $gate->backoffs);
 
         $http = new FakeAiHttp(new HttpResponse(429, '{"error":"secret"}'));
         $context = new ParseContext(['ai_enabled' => true]);
         (new AiEnrichmentStage($this->provider($http, $gate)))->process($this->message(), $result, $context);
-        self::assertSame([600], $gate->backoffs);
+        self::assertSame([300, 600], $gate->backoffs);
         self::assertStringContainsString('HTTP 429', implode(' ', $context->errors()));
         self::assertSame('Rules title', $result->getField('title'));
+    }
+
+    public function testAMessageStopsCallingTheAiOnceItsTimeBudgetIsSpent(): void
+    {
+        $clock = new FakeAiClock();
+        $budget = new AiTimeBudget($clock->now(...));
+        $http = new FakeAiHttp($this->response(['venue' => 'Hall']));
+        $http->onPost = static function () use ($clock): void {
+            $clock->seconds += 19.5;
+        };
+        $stage = new AiEnrichmentStage($this->provider($http, new FakeAiGate()), $budget);
+
+        $context = new ParseContext(['ai_enabled' => true]);
+        for ($block = 0; $block < 5; ++$block) {
+            $stage->process($this->message(), new ParseResult(), $context);
+        }
+
+        // 60 s per message: after three slow calls (58.5 s) a fourth could run past 60 s at its 20 s timeout.
+        self::assertSame(3, $http->posts);
+        self::assertStringContainsString('AI time budget used up', implode(' ', $context->errors()));
+    }
+
+    public function testTheRunBudgetIsSharedAcrossMessagesAndStaysBelowTheJobLock(): void
+    {
+        self::assertLessThan(JobRunner::DEFAULT_LOCK_TTL_SECONDS, AiTimeBudget::PER_RUN_SECONDS);
+
+        $clock = new FakeAiClock();
+        $budget = new AiTimeBudget($clock->now(...));
+        $http = new FakeAiHttp($this->response(['venue' => 'Hall']));
+        $http->onPost = static function () use ($clock): void {
+            $clock->seconds += 20.0;
+        };
+
+        // A fresh stage per message, as the processing job builds a pipeline per message.
+        for ($message = 0; $message < 10; ++$message) {
+            (new AiEnrichmentStage($this->provider($http, new FakeAiGate()), $budget))
+                ->process($this->message(), new ParseResult(), new ParseContext(['ai_enabled' => true]));
+        }
+
+        self::assertSame(6, $http->posts);
+        self::assertFalse($budget->allowsRequest(0.0));
     }
 
     public function testDailyCapPreventsHttpCallAndFailedRequestsConsumeReservations(): void
@@ -163,6 +209,8 @@ final class FakeAiHttp implements HttpClientInterface
     public ?string $body = null;
     public ?int $timeout = null;
     public bool $available = true;
+    public int $posts = 0;
+    public ?\Closure $onPost = null;
 
     public function __construct(private HttpResponse|RuntimeException $response)
     {
@@ -179,6 +227,10 @@ final class FakeAiHttp implements HttpClientInterface
         $this->headers = $headers;
         $this->body = $body;
         $this->timeout = $timeout;
+        ++$this->posts;
+        if ($this->onPost !== null) {
+            ($this->onPost)();
+        }
         if ($this->response instanceof RuntimeException) {
             throw $this->response;
         }
@@ -201,5 +253,15 @@ final class FakeAiGate implements AiCallGateInterface
     public function backOff(int $seconds): void
     {
         $this->backoffs[] = $seconds;
+    }
+}
+
+final class FakeAiClock
+{
+    public float $seconds = 1000.0;
+
+    public function now(): float
+    {
+        return $this->seconds;
     }
 }

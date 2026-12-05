@@ -474,13 +474,18 @@ final class ImapMailbox implements
 
     private function copyUidReceipt(ImapCommandResult $result, int $sourceUid): ?MailboxMoveReceipt
     {
-        if (
-            preg_match(
-                '/\[COPYUID\s+([0-9]+)\s+([0-9:,]+)\s+([0-9:,]+)\]/i',
-                $result->completion,
-                $matches
-            ) !== 1
-        ) {
+        $matches = [];
+
+        // Tagged after UID COPY; untagged before the EXPUNGE after UID MOVE (RFC 6851, e.g. Dovecot).
+        foreach ([$result->completion, ...$result->responses] as $line) {
+            if (preg_match('/^(?:\S+\s+)?OK\s+\[COPYUID\s+([0-9]+)\s+([0-9:,]+)\s+([0-9:,]+)\]/i', $line, $matches) === 1) {
+                break;
+            }
+
+            $matches = [];
+        }
+
+        if ($matches === []) {
             return null;
         }
 

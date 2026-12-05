@@ -4,6 +4,7 @@ namespace ADCT\ParishIntake\WordPress\Ai;
 
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Parsing\Ai\AiRequestFailure;
+use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
 use ADCT\ParishIntake\Core\Parsing\ParseResult;
 use ADCT\ParishIntake\Core\Ports\AiCallGateInterface;
 use ADCT\ParishIntake\Core\Ports\AiProviderInterface;
@@ -94,15 +95,21 @@ final class OpenAiCompatibleProvider implements AiProviderInterface, AiProvenanc
                 ],
             ],
         ];
-        $response = $this->httpClient->post(
-            rtrim($this->baseUrl, '/') . '/chat/completions',
-            [
-                'Authorization' => 'Bearer ' . $this->apiKey,
-                'Content-Type' => 'application/json',
-            ],
-            json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR),
-            20
-        );
+        try {
+            $response = $this->httpClient->post(
+                rtrim($this->baseUrl, '/') . '/chat/completions',
+                [
+                    'Authorization' => 'Bearer ' . $this->apiKey,
+                    'Content-Type' => 'application/json',
+                ],
+                json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR),
+                AiTimeBudget::REQUEST_TIMEOUT_SECONDS
+            );
+        } catch (\RuntimeException $failure) {
+            // A timeout or unreachable provider backs off like a 5xx, so the next block does not wait again.
+            $this->gate->backOff(300);
+            throw new AiRequestFailure('AI provider request failed or timed out; local parsing retained.', 0, $failure);
+        }
 
         if ($response->status === 429 || $response->status >= 500) {
             $this->gate->backOff($response->status === 429 ? 600 : 300);

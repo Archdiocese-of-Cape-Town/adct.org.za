@@ -3945,7 +3945,7 @@ if (
     || strpos($mailboxesListHtml, 'Secondary integration mailbox') === false
     || strpos($mailboxesListHtml, 'Source status') === false
     || strpos($mailboxesListHtml, 'Last success') === false
-    || strpos($mailboxesListHtml, 'Skipped oversized messages') === false
+    || strpos($mailboxesListHtml, 'Skipped messages (too large or unreadable)') === false
     || strpos($mailboxesListHtml, 'Message size 16000001 bytes') === false
     || strpos($mailboxesListHtml, 'Skipped attachments') === false
     || strpos($mailboxesListHtml, 'unsupported MIME type') === false
@@ -4224,11 +4224,12 @@ if ($candidatePostLinks !== 0) {
     $fail('Inbound reprocessing published an event from a draft candidate.');
 }
 
+// An abandoned claim: its started_at is older than the stale cutoff, so the next run reclaims it.
 $reprocessStatusUpdate = $wpdb->update(
     $inboundTable,
-    ['status' => 'extracting'],
+    ['status' => 'extracting', 'started_at' => '2000-01-01 00:00:00'],
     ['id' => $reprocessMessageId],
-    ['%s'],
+    ['%s', '%s'],
     ['%d']
 );
 

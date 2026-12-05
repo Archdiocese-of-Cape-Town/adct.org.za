@@ -7,6 +7,7 @@ use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
+use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
 use ADCT\ParishIntake\Core\Parsing\Ai\NullAiProvider;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Parsing\Pipeline;
@@ -116,6 +117,8 @@ final class ParserPage
             true
         );
     }
+
+    private ?AiTimeBudget $aiTimeBudget = null;
 
     public function __construct(
         Schema $schema,
@@ -306,6 +309,8 @@ final class ParserPage
             'ai_enabled' => $allowAi && $settings['ai_enabled'],
             'ai_threshold' => $settings['ai_threshold'],
             'ai_provider' => $allowAi ? $this->buildAiProvider() : new NullAiProvider(),
+            // One budget per request, shared by every pipeline (message) in the run.
+            'ai_time_budget' => $this->aiTimeBudget ??= new AiTimeBudget(),
             'section_keywords' => $settings['section_keywords'],
             'confidence_threshold' => $settings['confidence_threshold'],
             'field_confidence_threshold' => $settings['field_confidence_threshold'],

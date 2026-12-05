@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Unit\Core\Jobs;
 
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
+use ADCT\ParishIntake\Core\Ingestion\Imap\ConnectionFailed;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MessageTooLarge;
 use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
@@ -360,20 +361,123 @@ final class MailboxPollingJobTest extends TestCase
         self::assertSame(0, $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->lastUid);
         self::assertArrayHasKey(1, $server->inbox);
         self::assertSame([2], $server->movedTo['Processed']);
-        self::assertSame(1, $fixture['health']->state?->consecutiveFailures);
+        // The message failed, not the mailbox.
+        self::assertSame(0, $fixture['health']->state?->consecutiveFailures);
+        self::assertSame(1, $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->failedAttempts(1));
+        self::assertSame('RuntimeException', $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->lastFailure(1));
 
         $resumed = $this->fixture(
             $server,
             $fixture['messages'],
             $fixture['checkpoints'],
             $fixture['health'],
-            $this->settings(lastCheckedAt: '2026-09-25 02:50:00', consecutiveFailures: 1)
+            $this->settings(lastCheckedAt: '2026-09-25 02:50:00')
         );
         $this->finish($resumed['job']);
 
         self::assertCount(2, $fixture['messages']->records);
         self::assertSame(1, $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->lastUid);
+        self::assertSame([], $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->messageFailures);
         self::assertSame([], $server->inbox);
+    }
+
+    public function testAMessageThatFailsEveryReadIsMovedToFailedWithoutMarkingTheMailboxUnreliable(): void
+    {
+        $server = new PollingMailboxServer();
+        $server->inbox[1] = $this->rawMessage('poison@example.test', 'Fails on every read.');
+        $server->failingFetchUids[1] = true;
+        $fixture = $this->fixture($server);
+
+        for ($run = 1; $run <= MailboxPollingJob::MAX_MESSAGE_ATTEMPTS; ++$run) {
+            $server->inbox[$run + 1] = $this->rawMessage('good-' . $run . '@example.test', 'Good notice ' . $run . '.');
+            $this->finish($this->fixture(
+                $server,
+                $fixture['messages'],
+                $fixture['checkpoints'],
+                $fixture['health']
+            )['job']);
+
+            self::assertArrayHasKey(1, $server->inbox);
+            self::assertSame($run, $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->failedAttempts(1));
+            self::assertSame(0, $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->lastUid);
+            self::assertSame(SourceStatus::ACTIVE, $fixture['health']->state?->status);
+            self::assertSame(0, $fixture['health']->state?->consecutiveFailures);
+        }
+
+        self::assertSame([2, 3, 4], $server->movedTo['Processed']);
+        $fetchesBefore = $server->fetchCount;
+
+        $this->finish($this->fixture($server, $fixture['messages'], $fixture['checkpoints'], $fixture['health'])['job']);
+
+        self::assertSame($fetchesBefore, $server->fetchCount, 'A quarantined message is moved without another read.');
+        self::assertSame([1], $server->movedTo[MailboxPollingJob::FAILED_FOLDER]);
+        self::assertContains(MailboxPollingJob::FAILED_FOLDER, $server->folders);
+        self::assertSame([], $server->inbox);
+        self::assertSame(1, $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->lastUid);
+        self::assertSame([], $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->messageFailures);
+        $recorded = end($fixture['messages']->records);
+        self::assertNotFalse($recorded);
+        self::assertSame('imap:12345:1', $recorded->externalId);
+        self::assertSame(InboundMessageRecord::STATUS_SKIPPED, $recorded->status);
+        self::assertSame(
+            'Message could not be read after 3 attempts (last failure: RuntimeException). It was moved to the Failed folder.',
+            $recorded->error
+        );
+        self::assertSame(SourceStatus::ACTIVE, $fixture['health']->state?->status);
+    }
+
+    public function testTheAttemptIsSavedBeforeTheMessageIsReadSoAFatalErrorStillCounts(): void
+    {
+        $server = new PollingMailboxServer();
+        $server->inbox[1] = $this->rawMessage('fatal@example.test', 'Would exhaust memory.');
+        $fixture = $this->fixture($server);
+        $seen = null;
+        $server->beforeFetch = static function () use ($fixture, &$seen): void {
+            $seen = $fixture['checkpoints']->checkpoints[MailboxPollingJobTest::SOURCE_ID];
+        };
+
+        $this->finish($fixture['job']);
+
+        self::assertInstanceOf(MailboxCheckpoint::class, $seen);
+        self::assertSame(1, $seen->failedAttempts(1));
+        self::assertSame('Processing stopped before it finished', $seen->lastFailure(1));
+        self::assertSame([], $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->messageFailures);
+    }
+
+    public function testAConnectionFailureDuringAMessageCountsAgainstTheMailboxAndEndsItsRun(): void
+    {
+        $server = new PollingMailboxServer();
+        $server->inbox[1] = $this->rawMessage('drop@example.test', 'The connection drops here.');
+        $server->inbox[2] = $this->rawMessage('later@example.test', 'Not reached in this run.');
+        $server->failingFetchUids[1] = new ConnectionFailed();
+        $fixture = $this->fixture($server);
+
+        $this->finish($fixture['job']);
+
+        self::assertSame(1, $fixture['health']->state?->consecutiveFailures);
+        self::assertSame(1, $server->fetchCount);
+        self::assertSame([], $fixture['messages']->records);
+        self::assertSame(1, $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->failedAttempts(1));
+        self::assertSame('ConnectionFailed', $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->lastFailure(1));
+    }
+
+    public function testAReusedMessageIdWithDifferentContentIsStoredAsANewMessage(): void
+    {
+        $server = new PollingMailboxServer();
+        $server->inbox[1] = $this->rawMessage('reused@example.test', 'The first notice.');
+        $server->inbox[2] = $this->rawMessage('reused@example.test', 'A different notice.');
+        $server->inbox[3] = $this->rawMessage('reused@example.test', "The first\n notice.");
+        $fixture = $this->fixture($server);
+
+        $this->finish($fixture['job']);
+
+        self::assertCount(2, $fixture['messages']->records);
+        self::assertSame('<reused@example.test>', $fixture['messages']->records[0]->externalId);
+        self::assertSame(
+            '<reused@example.test>#' . substr((string) $fixture['messages']->records[1]->contentHash, 0, 16),
+            $fixture['messages']->records[1]->externalId
+        );
+        self::assertSame([1, 2, 3], $server->movedTo['Processed']);
     }
 
     public function testStoredMessageIsNotDuplicatedWhenItsMoveMustBeRetried(): void
@@ -571,6 +675,10 @@ final class PollingMailboxServer
     public bool $failNextMove = false;
     public bool $oversizedFetchConnectionUsable = true;
     public bool $failNextSearch = false;
+    public int $fetchCount = 0;
+    /** @var array<int, true|\Throwable> UIDs whose fetch always throws (true: a RuntimeException). */
+    public array $failingFetchUids = [];
+    public ?\Closure $beforeFetch = null;
 }
 
 final class PollingMailbox implements MailboxInterface, MailboxMoveReceiptProviderInterface
@@ -635,6 +743,18 @@ final class PollingMailbox implements MailboxInterface, MailboxMoveReceiptProvid
 
     public function fetch(int $uid): RawMailMessage
     {
+        ++$this->server->fetchCount;
+
+        if ($this->server->beforeFetch !== null) {
+            ($this->server->beforeFetch)();
+        }
+
+        $failure = $this->server->failingFetchUids[$uid] ?? null;
+
+        if ($failure !== null) {
+            throw $failure instanceof \Throwable ? $failure : new RuntimeException('The scripted message cannot be read.');
+        }
+
         $raw = $this->server->inbox[$uid] ?? null;
 
         if (! is_string($raw)) {
@@ -785,16 +905,24 @@ final class PollingMessageStore implements InboundMessageStoreInterface
         foreach ($this->records as $index => $record) {
             if (
                 $record->sourceId === $sourceId
-                && (
-                    $record->externalId === $externalId
-                    || ($contentHash !== null && $record->contentHash === $contentHash)
-                )
+                && ($contentHash === null ? $record->externalId === $externalId : $record->contentHash === $contentHash)
             ) {
                 return $index + 1;
             }
         }
 
         return null;
+    }
+
+    public function hasExternalId(int $sourceId, string $externalId): bool
+    {
+        foreach ($this->records as $record) {
+            if ($record->sourceId === $sourceId && $record->externalId === $externalId) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function store(InboundMessageRecord $message, string $timestamp): InboundMessageStoreResult

@@ -80,9 +80,19 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Database {
             self::assertSame([], $GLOBALS['adct_schema_sql']);
         }
 
-        public function testTheLastRetiredChainVersionIsReappliedAndRestamped(): void
+        /** @return iterable<string, array{int}> */
+        public static function reappliedVersions(): iterable
         {
-            $GLOBALS['adct_schema_options'][SchemaInstaller::VERSION_OPTION] = 11;
+            for ($version = 11; $version < SchemaDefinitions::VERSION; ++$version) {
+                yield 'version ' . $version => [$version];
+            }
+        }
+
+        /** The last chain version and every earlier baseline get dbDelta re-applied (dev sites). */
+        #[\PHPUnit\Framework\Attributes\DataProvider('reappliedVersions')]
+        public function testTheLastChainVersionAndEarlierBaselinesAreReappliedAndRestamped(int $version): void
+        {
+            $GLOBALS['adct_schema_options'][SchemaInstaller::VERSION_OPTION] = $version;
             $GLOBALS['adct_schema_options'][SchemaInstaller::ERROR_OPTION] = 'stale';
 
             self::assertTrue($this->installer()->run());
@@ -102,6 +112,26 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Database {
                 'schema version 7',
                 $GLOBALS['adct_schema_options'][SchemaInstaller::ERROR_OPTION]
             );
+        }
+
+        public function testAVersionNewerThanThisBuildIsReportedAndNeverTouched(): void
+        {
+            $GLOBALS['adct_schema_options'][SchemaInstaller::VERSION_OPTION] = SchemaDefinitions::VERSION + 1;
+
+            self::assertFalse($this->installer()->run());
+            self::assertSame([], $GLOBALS['adct_schema_sql']);
+            self::assertSame(
+                SchemaDefinitions::VERSION + 1,
+                $GLOBALS['adct_schema_options'][SchemaInstaller::VERSION_OPTION]
+            );
+        }
+
+        public function testInboundMessagesCarryProcessingAttemptsAndStartTime(): void
+        {
+            $sql = SchemaDefinitions::statements()['adct_pi_inbound_messages'];
+
+            self::assertStringContainsString('attempts smallint(5) unsigned NOT NULL DEFAULT 0,', $sql);
+            self::assertStringContainsString('started_at datetime NULL,', $sql);
         }
 
         public function testADbDeltaErrorLeavesTheVersionUnrecordedAndRaisesANotice(): void

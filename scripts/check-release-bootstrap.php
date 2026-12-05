@@ -79,6 +79,8 @@ if (! class_exists(ADCT\ParishIntake\WordPress\Autoloader::class, false)
     || ! class_exists(ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint::class)
     || ! class_exists(ADCT\ParishIntake\Infra\Tokens\ActionTokenService::class)
     || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\ImapMailbox::class)
+    || ! class_exists(ADCT\ParishIntake\Infra\Imap\ImapEngineMailbox::class)
+    || ! class_exists(ADCT\ParishIntake\Infra\Imap\ImapClients::class)
     || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\ImapProtocolClient::class)
     || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig::class)
     || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\StreamTransport::class)
@@ -95,6 +97,9 @@ foreach ([
     'Laravel\\SerializableClosure\\SerializableClosure' => 'ADCT\\ParishIntake\\Dependencies\\Laravel\\SerializableClosure\\SerializableClosure',
     'GuzzleHttp\\Psr7\\Request' => 'ADCT\\ParishIntake\\Dependencies\\GuzzleHttp\\Psr7\\Request',
     'ZBateson\\MailMimeParser\\MailMimeParser' => 'ADCT\\ParishIntake\\Dependencies\\ZBateson\\MailMimeParser\\MailMimeParser',
+    'DirectoryTree\\ImapEngine\\Connection\\ImapConnection' => 'ADCT\\ParishIntake\\Dependencies\\DirectoryTree\\ImapEngine\\Connection\\ImapConnection',
+    'Illuminate\\Support\\Collection' => 'ADCT\\ParishIntake\\Dependencies\\Illuminate\\Support\\Collection',
+    'Carbon\\Carbon' => 'ADCT\\ParishIntake\\Dependencies\\Carbon\\Carbon',
 ] as $unprefixedClass => $prefixedClass) {
     if (class_exists($unprefixedClass)) {
         fwrite(STDERR, "Unprefixed dependency class loaded from the release: {$unprefixedClass}\n");
@@ -172,9 +177,82 @@ if (trim((string) $pdfResult->text) === '') {
     exit(1);
 }
 
+// The IMAP adapter extends and implements prefixed ImapEngine classes through local aliases
+// (ADR 0027), so a scripted IMAP exchange is the only proof that it can reach them.
+$imapRaw = "Subject: Release IMAP check\r\n\r\nBody.\r\n";
+$imapScript = "* OK ready\r\nTAG1 OK login\r\n* CAPABILITY IMAP4rev1 UIDPLUS MOVE\r\nTAG2 OK caps\r\n"
+    . "* OK [UIDVALIDITY 7] valid\r\nTAG3 OK select\r\n"
+    . sprintf("* 1 FETCH (UID 5 RFC822.SIZE %d INTERNALDATE \"01-Oct-2026 09:00:00 +0200\" FLAGS ())\r\nTAG4 OK fetch\r\n", strlen($imapRaw))
+    . sprintf("* 1 FETCH (UID 5 RFC822.SIZE %1\$d INTERNALDATE \"01-Oct-2026 09:00:00 +0200\" FLAGS () BODY[] {%1\$d}\r\n", strlen($imapRaw))
+    . $imapRaw . ")\r\nTAG5 OK fetch\r\n"
+    . "* OK [COPYUID 9 5 41] moved\r\nTAG6 OK move\r\n";
+$imapTransport = new class ($imapScript) implements ADCT\ParishIntake\Core\Ingestion\Imap\TransportInterface {
+    public function __construct(private string $incoming)
+    {
+    }
+
+    public function connect(ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig $config): void
+    {
+    }
+
+    public function enableTls(): void
+    {
+    }
+
+    public function write(string $data): void
+    {
+    }
+
+    public function readLine(): string
+    {
+        $end = strpos($this->incoming, "\n");
+        $line = $end === false ? $this->incoming : substr($this->incoming, 0, $end + 1);
+        $this->incoming = (string) substr($this->incoming, strlen($line));
+
+        return $line;
+    }
+
+    public function readBytes(int $length): string
+    {
+        $bytes = substr($this->incoming, 0, $length);
+        $this->incoming = (string) substr($this->incoming, $length);
+
+        return $bytes;
+    }
+
+    public function close(): void
+    {
+    }
+};
+
+try {
+    $imapMailbox = new ADCT\ParishIntake\Infra\Imap\ImapEngineMailbox(
+        new ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig(
+            host: 'imap.example.test',
+            port: 993,
+            encryption: ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption::SSL,
+            username: 'release-check@example.test',
+            password: 'release-check'
+        ),
+        $imapTransport
+    );
+    $imapMessage = $imapMailbox->fetch(5);
+    $imapReceipt = $imapMailbox->moveWithReceipt(5, 'Processed');
+} catch (Throwable $imapFailure) {
+    fwrite(STDERR, 'Release IMAP adapter failed: ' . $imapFailure::class . ': ' . $imapFailure->getMessage() . "\n");
+    fwrite(STDERR, "The prefixed ImapEngine classes must stay reachable; see src/Infra/Imap/ImapEngine.php.\n");
+    exit(1);
+}
+
+if ($imapMessage->raw !== $imapRaw || $imapReceipt?->destinationUid !== 41) {
+    fwrite(STDERR, "Release IMAP adapter did not read the scripted message and move receipt.\n");
+    exit(1);
+}
+
 fwrite(STDOUT, "Plugin bootstrap loaded under plain PHP.\n");
 fwrite(STDOUT, "Built {$builtServices} Context services from the package under plain PHP.\n");
 fwrite(STDOUT, "Release PDF text extraction read the packaged fixture.\n");
+fwrite(STDOUT, "Release IMAP adapter read a scripted message through the prefixed ImapEngine.\n");
 
 // The prefixing step rewrites the dependency packages under vendor-prefixed/ but
 // never rewrites `use` statements inside our own src/, so a hard import of a vendor
@@ -194,6 +272,9 @@ fwrite(STDOUT, "Release PDF text extraction read the packaged fixture.\n");
 $vendorNamespaces = [
     'PrinsFrank\\',
     'ZBateson\\',
+    'DirectoryTree\\',
+    'Illuminate\\',
+    'Carbon\\',
 ];
 
 $nameTokens = [T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED];

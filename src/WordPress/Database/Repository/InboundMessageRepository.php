@@ -14,6 +14,9 @@ final class InboundMessageRepository extends AbstractRepository
 {
     protected const TABLE_SUFFIX = 'adct_pi_inbound_messages';
 
+    private const PROCESSING_COLUMNS = 'id, source_id, external_id, sender_email, sender_name, subject, received_at,'
+        . ' raw_path, is_auto_reply, attempts';
+
     protected const FIELD_FORMATS = [
         'source_id' => '%d',
         'external_id' => '%s',
@@ -28,6 +31,8 @@ final class InboundMessageRepository extends AbstractRepository
         'is_auto_reply' => '%d',
         'status' => '%s',
         'error' => '%s',
+        'attempts' => '%d',
+        'started_at' => '%s',
         'retention_until' => '%s',
         'created_at' => '%s',
         'updated_at' => '%s',
@@ -57,40 +62,55 @@ final class InboundMessageRepository extends AbstractRepository
         ));
     }
 
+    /**
+     * The stored copy of a message: same content hash, or same external ID when there is no hash.
+     *
+     * A reused Message-ID with different content is not a duplicate (the sender controls that header).
+     */
     public function findDuplicate(int $sourceId, string $externalId, ?string $contentHash): ?int
     {
         if ($sourceId < 1 || $externalId === '') {
             throw new InvalidArgumentException('A duplicate lookup needs a source and external ID.');
         }
 
-        $conditions = ['source_id = %d', 'external_id = %s'];
-        $arguments = [$sourceId, $externalId];
-
-        if ($contentHash !== null) {
-            $conditions[1] = '(external_id = %s OR content_hash = %s)';
-            $arguments[] = $contentHash;
-        }
-
-        $arguments[] = $externalId;
-        $query = 'SELECT id FROM ' . $this->tableName()
-            . ' WHERE ' . $conditions[0] . ' AND ' . $conditions[1]
-            . ' ORDER BY CASE WHEN external_id = %s THEN 0 ELSE 1 END, id ASC LIMIT 1';
-        $row = $this->fetchRow($this->database->prepare($query, ...$arguments));
+        $row = $this->fetchRow($this->database->prepare(
+            'SELECT id FROM ' . $this->tableName()
+            . ' WHERE source_id = %d AND ' . ($contentHash === null ? 'external_id' : 'content_hash') . ' = %s'
+            . ' ORDER BY id ASC LIMIT 1',
+            $sourceId,
+            $contentHash ?? $externalId
+        ));
 
         return $row === null ? null : (int) ($row['id'] ?? 0);
     }
 
+    public function hasExternalId(int $sourceId, string $externalId): bool
+    {
+        if ($sourceId < 1 || $externalId === '') {
+            throw new InvalidArgumentException('An external ID lookup needs a source and external ID.');
+        }
+
+        return $this->fetchRow($this->database->prepare(
+            'SELECT id FROM ' . $this->tableName() . ' WHERE source_id = %d AND external_id = %s LIMIT 1',
+            $sourceId,
+            $externalId
+        )) !== null;
+    }
+
     /**
+     * The oldest received row, or an extracting row whose claim started before $staleBefore (abandoned).
+     *
      * @return array<string, mixed>|null
      */
-    public function findNextForProcessing(): ?array
+    public function findNextForProcessing(string $staleBefore): ?array
     {
         return $this->fetchRow($this->database->prepare(
-            'SELECT id, source_id, external_id, sender_email, sender_name, subject, received_at, raw_path, is_auto_reply '
-            . 'FROM ' . $this->tableName()
-            . ' WHERE status IN (%s, %s) ORDER BY id ASC LIMIT 1',
+            'SELECT ' . self::PROCESSING_COLUMNS . ' FROM ' . $this->tableName()
+            . ' WHERE status = %s OR (status = %s AND (started_at IS NULL OR started_at < %s))'
+            . ' ORDER BY id ASC LIMIT 1',
             InboundMessageRecord::STATUS_RECEIVED,
-            InboundMessageRecord::STATUS_EXTRACTING
+            InboundMessageRecord::STATUS_EXTRACTING,
+            $staleBefore
         ));
     }
 
@@ -104,8 +124,7 @@ final class InboundMessageRepository extends AbstractRepository
         }
 
         return $this->fetchRow($this->database->prepare(
-            'SELECT id, source_id, external_id, sender_email, sender_name, subject, received_at, raw_path, is_auto_reply '
-            . 'FROM ' . $this->tableName()
+            'SELECT ' . self::PROCESSING_COLUMNS . ' FROM ' . $this->tableName()
             . ' WHERE id = %d AND status IN (%s, %s) LIMIT 1',
             $messageId,
             InboundMessageRecord::STATUS_RECEIVED,
@@ -224,7 +243,7 @@ final class InboundMessageRepository extends AbstractRepository
             $eligiblePlaceholders = implode(', ', array_fill(0, count($eligibleIds), '%d'));
             $updated = $this->executeWrite($this->database->prepare(
                 'UPDATE ' . $this->tableName()
-                . ' SET status = %s, error = NULL, updated_at = %s'
+                . ' SET status = %s, error = NULL, attempts = 0, started_at = NULL, updated_at = %s'
                 . ' WHERE status = %s AND id IN (' . $eligiblePlaceholders . ')',
                 InboundMessageRecord::STATUS_RECEIVED,
                 $timestamp,
@@ -245,16 +264,29 @@ final class InboundMessageRepository extends AbstractRepository
         }
     }
 
-    public function markExtracting(int $messageId, string $timestamp): bool
+    /**
+     * Claims a row for processing: counts the attempt and stamps started_at.
+     *
+     * Only a received row, or an extracting row abandoned before $staleBefore, can be claimed.
+     */
+    public function markExtracting(int $messageId, string $timestamp, string $staleBefore): bool
     {
-        return $this->transitionStatus(
-            $messageId,
-            [InboundMessageRecord::STATUS_RECEIVED, InboundMessageRecord::STATUS_EXTRACTING],
+        if ($messageId < 1) {
+            throw new InvalidArgumentException('An inbound message ID must be positive.');
+        }
+
+        return $this->executeWrite($this->database->prepare(
+            'UPDATE ' . $this->tableName()
+            . ' SET status = %s, error = NULL, attempts = attempts + 1, started_at = %s, updated_at = %s'
+            . ' WHERE id = %d AND (status = %s OR (status = %s AND (started_at IS NULL OR started_at < %s)))',
             InboundMessageRecord::STATUS_EXTRACTING,
-            null,
-            null,
-            $timestamp
-        );
+            $timestamp,
+            $timestamp,
+            $messageId,
+            InboundMessageRecord::STATUS_RECEIVED,
+            InboundMessageRecord::STATUS_EXTRACTING,
+            $staleBefore
+        )) === 1;
     }
 
     public function markParsed(int $messageId, string $bodyText, string $timestamp, ?string $operatorNote = null): bool

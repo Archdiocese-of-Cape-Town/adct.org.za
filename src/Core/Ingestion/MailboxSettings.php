@@ -103,6 +103,12 @@ final readonly class MailboxSettings
         return 'mailbox-' . $this->id;
     }
 
+    /** Where a password is sent: the host (case and trailing dot ignored) and the username. */
+    public function accountFingerprint(): string
+    {
+        return hash('sha256', strtolower(rtrim(trim($this->host), '.')) . "\0" . $this->username);
+    }
+
     public function processedFolderIdentity(): string
     {
         return hash('sha256', implode("\0", [

@@ -35,6 +35,10 @@ final class InboundMessageProcessingJob extends Job
 {
     public const DEFAULT_INTERVAL_SECONDS = 600;
     public const MAX_REPROCESS_BATCH = InboundMessageProcessingStoreInterface::MAX_REPROCESS_BATCH;
+    /** A message whose processing was claimed this often without finishing is marked failed. */
+    public const MAX_PROCESSING_ATTEMPTS = 3;
+    /** An extracting claim older than this is treated as abandoned (PHP died mid-message). */
+    public const STALE_CLAIM_SECONDS = 600;
 
     /** @var Closure(): Pipeline */
     private Closure $pipelineFactory;
@@ -115,6 +119,21 @@ final class InboundMessageProcessingJob extends Job
             return null;
         }
 
+        if ($message->attempts >= self::MAX_PROCESSING_ATTEMPTS) {
+            $this->logFailure(
+                $message->id,
+                InboundMessageProcessingFailure::CONTEXT_ABANDONED,
+                new RuntimeException('Processing stopped before finishing on every attempt.')
+            );
+            $this->markFailed($message, sprintf(
+                'Processing stopped before finishing %d times (the server may have run out of memory or time). '
+                . 'Check the original email, then reprocess it.',
+                $message->attempts
+            ));
+
+            return JobStepResult::continueAt($checkpoint);
+        }
+
         try {
             $senderIsBlocked = $this->senderIsBlocked($message);
         } catch (Throwable $failure) {
@@ -159,7 +178,7 @@ final class InboundMessageProcessingJob extends Job
             }
         }
 
-        if (! $this->messages->markExtracting($message->id, $this->timestamp())) {
+        if (! $this->messages->markExtracting($message->id, $this->timestamp(), $this->staleBefore())) {
             return JobStepResult::continueAt($checkpoint);
         }
 
@@ -333,7 +352,7 @@ final class InboundMessageProcessingJob extends Job
     private function nextMessage(): ?InboundMessageProcessingRecord
     {
         if ($this->prioritizedMessageIds === []) {
-            return $this->messages->findNextForProcessing();
+            return $this->messages->findNextForProcessing($this->staleBefore());
         }
 
         while ($this->nextPrioritizedMessage < count($this->prioritizedMessageIds)) {
@@ -464,6 +483,15 @@ final class InboundMessageProcessingJob extends Job
         if (! $changed) {
             throw new RuntimeException('The inbound message could not be moved to the ' . $status . ' state.');
         }
+    }
+
+    private function staleBefore(): string
+    {
+        return $this->clock
+            ->now()
+            ->setTimezone(new DateTimeZone('UTC'))
+            ->modify('-' . self::STALE_CLAIM_SECONDS . ' seconds')
+            ->format('Y-m-d H:i:s');
     }
 
     private function timestamp(): string

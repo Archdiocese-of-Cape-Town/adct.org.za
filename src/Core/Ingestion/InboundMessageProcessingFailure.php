@@ -25,6 +25,8 @@ final class InboundMessageProcessingFailure extends RuntimeException
     public const CONTEXT_PIPELINE_PARSE = 'pipeline_parse';
     public const CONTEXT_CANDIDATE_STORAGE = 'candidate_storage';
     public const CONTEXT_PROCESSING = 'processing';
+    /** Earlier claims never finished (PHP died), so the message was marked failed. */
+    public const CONTEXT_ABANDONED = 'abandoned';
 
     public function __construct(
         public readonly string $operatorMessage,

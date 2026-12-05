@@ -11,6 +11,7 @@ use Throwable;
 /**
  * Installs the one canonical schema (ADR 0026). There is no migration chain
  * before the first release: an older pre-release database is reported, never altered.
+ * Versions from the last chain version up to the previous baseline get dbDelta re-applied.
  */
 final class SchemaInstaller
 {
@@ -32,7 +33,10 @@ final class SchemaInstaller
             return true;
         }
 
-        if ($stored !== 0 && $stored !== self::LAST_CHAIN_VERSION) {
+        if (
+            $stored !== 0
+            && ($stored < self::LAST_CHAIN_VERSION || $stored > SchemaDefinitions::VERSION)
+        ) {
             $this->reportFailure(sprintf(
                 'This database was created by an older pre-release build of Parish Intake (schema version %d). '
                 . 'Install the plugin on a fresh database; pre-release databases are not upgraded (ADR 0026).',

@@ -16,11 +16,11 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0010](0010-scheduled-jobs-with-2-hour-cron-limit.md) | Scheduled jobs with a 2-hour cron limit: WP-Cron + 2-hourly backstop + optional external pinger | Accepted |
 | [0011](0011-outbound-email-queue-with-hourly-cap.md) | Outbound email queue with an hourly cap and priorities | Accepted |
 | [0012](0012-pure-php-mime-parser.md) | Pure-PHP MIME parsing with a prefixed Composer dependency | Accepted; version line superseded by 0014, HTML tokenizer choice by 0017 |
-| [0013](0013-built-in-pure-php-imap-client.md) | Built-in pure-PHP IMAP client | Superseded by 0017 |
+| [0013](0013-built-in-pure-php-imap-client.md) | Built-in pure-PHP IMAP client | Superseded by 0017; client choice by 0027 |
 | [0014](0014-mail-mime-parser-4-x.md) | MIME parser 4.x to keep wide transitive constraints | Accepted |
 | [0015](0015-pure-php-pdf-text-extraction.md) | Pure-PHP PDF text extraction with hard limits | Accepted |
 | [0016](0016-pre-release-schema-changes.md) | Pre-release schema changes on disposable installations; migrations after first release | Points 1–3 superseded by 0026; point 4 accepted |
-| [0017](0017-library-first-protocol-and-format-handling.md) | Library-first protocol and format handling | Accepted |
+| [0017](0017-library-first-protocol-and-format-handling.md) | Library-first protocol and format handling | Accepted; IMAP part carried out by 0027, HTML tokenizer not yet replaced |
 | [0018](0018-client-side-ocr-for-image-posters.md) | Opt-in client-side OCR for image posters; server-side OCR still out of scope | Accepted |
 | [0019](0019-handwritten-ics-feed-renderer.md) | Handwritten ICS feed renderer, validated by a test-only library (ADR 0017 exception) | Proposed |
 | [0020](0020-opt-in-geolocation-near-me-sort.md) | Opt-in geolocation "Near me" sort with a suburb fallback | Accepted |
@@ -30,6 +30,7 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0024](0024-runtime-resolution-of-prefixed-dependency-classes.md) | Resolve prefixed dependency classes by name at runtime; release checks must exercise behaviour | Proposed |
 | [0025](0025-promotion-is-explicit-and-the-media-library-copy-is-the-source-material.md) | Promotion is explicit and human; the media-library copy is the source material | Proposed |
 | [0026](0026-one-baseline-schema-before-first-release.md) | One baseline schema until the first release; no pre-release migration chain | Accepted |
+| [0027](0027-imap-client-library.md) | IMAP client library: directorytree/imapengine, with measured cost and Strauss mitigations | Accepted |
 
 Template:
 

@@ -79,7 +79,7 @@ final class InboundMessageRepositoryTest extends TestCase
         $requeued = $repository->requeueFailedMessages([41, 42, 43], '2026-09-25 04:10:00');
 
         self::assertSame([41, 43], $requeued);
-        self::assertSame(['START TRANSACTION', 'UPDATE wp_adct_pi_inbound_messages SET status = %s, error = NULL, updated_at = %s WHERE status = %s AND id IN (%d, %d)', 'COMMIT'], $database->queries);
+        self::assertSame(['START TRANSACTION', 'UPDATE wp_adct_pi_inbound_messages SET status = %s, error = NULL, attempts = 0, started_at = NULL, updated_at = %s WHERE status = %s AND id IN (%d, %d)', 'COMMIT'], $database->queries);
         self::assertStringContainsString('status = %s AND id IN (%d, %d, %d)', $database->prepared[0]['query']);
         self::assertStringContainsString('ORDER BY id ASC FOR UPDATE', $database->prepared[0]['query']);
         self::assertStringContainsString('AND raw_path IS NOT NULL', $database->prepared[0]['query']);
@@ -123,6 +123,42 @@ final class InboundMessageRepositoryTest extends TestCase
         }
 
         self::assertSame([], $database->queries);
+    }
+
+    public function testNextForProcessingSkipsRecentClaimsButReturnsAbandonedOnes(): void
+    {
+        $database = new InboundMessageRepositoryDatabase();
+
+        (new InboundMessageRepository($database))->findNextForProcessing('2026-09-25 02:50:00');
+
+        self::assertStringContainsString(
+            'WHERE status = %s OR (status = %s AND (started_at IS NULL OR started_at < %s)) ORDER BY id ASC LIMIT 1',
+            $database->prepared[0]['query']
+        );
+        self::assertStringContainsString('is_auto_reply, attempts FROM', $database->prepared[0]['query']);
+        self::assertSame(['received', 'extracting', '2026-09-25 02:50:00'], $database->prepared[0]['arguments']);
+    }
+
+    public function testAClaimCountsTheAttemptAndOnlySucceedsForAClaimableRow(): void
+    {
+        $database = new InboundMessageRepositoryDatabase();
+        $database->queryResults = [1, 0];
+        $repository = new InboundMessageRepository($database);
+
+        self::assertTrue($repository->markExtracting(41, '2026-09-25 03:00:00', '2026-09-25 02:50:00'));
+        self::assertFalse($repository->markExtracting(41, '2026-09-25 03:00:00', '2026-09-25 02:50:00'));
+
+        self::assertStringContainsString(
+            'SET status = %s, error = NULL, attempts = attempts + 1, started_at = %s, updated_at = %s'
+            . ' WHERE id = %d AND (status = %s OR (status = %s AND (started_at IS NULL OR started_at < %s)))',
+            $database->prepared[0]['query']
+        );
+        self::assertSame(
+            ['extracting', '2026-09-25 03:00:00', '2026-09-25 03:00:00', 41, 'received', 'extracting', '2026-09-25 02:50:00'],
+            $database->prepared[0]['arguments']
+        );
+        // A refused claim is not mistaken for success by re-reading the status.
+        self::assertCount(2, $database->prepared);
     }
 
     public function testInboxRejectsAnUnknownStatusFilter(): void

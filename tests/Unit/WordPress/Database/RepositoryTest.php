@@ -659,22 +659,35 @@ final class RepositoryTest extends TestCase
         self::assertSame(2, $settings->consecutiveFailures);
     }
 
-    public function testInboundDuplicateLookupChecksMessageIdAndContentHashWithinSource(): void
+    public function testInboundDuplicateLookupMatchesTheContentHashWithinTheSource(): void
     {
         $database = new FakeDatabaseConnection();
         $database->rowResult = ['id' => '31'];
         $repository = new InboundMessageRepository($database);
 
         self::assertSame(31, $repository->findDuplicate(7, '<example@example.test>', str_repeat('a', 64)));
-        self::assertSame(
-            [7, '<example@example.test>', str_repeat('a', 64), '<example@example.test>'],
-            $database->preparedQueries[0]['arguments']
-        );
-        self::assertStringContainsString('source_id = %d', $database->preparedQueries[0]['query']);
+        self::assertSame([7, str_repeat('a', 64)], $database->preparedQueries[0]['arguments']);
         self::assertStringContainsString(
-            'external_id = %s OR content_hash = %s',
+            'WHERE source_id = %d AND content_hash = %s',
             $database->preparedQueries[0]['query']
         );
+        self::assertStringNotContainsString('external_id', $database->preparedQueries[0]['query']);
+    }
+
+    public function testInboundDuplicateLookupWithoutAHashMatchesTheExternalId(): void
+    {
+        $database = new FakeDatabaseConnection();
+        $database->rowResult = ['id' => '32'];
+        $repository = new InboundMessageRepository($database);
+
+        self::assertSame(32, $repository->findDuplicate(7, 'imap:12345:9', null));
+        self::assertTrue($repository->hasExternalId(7, '<example@example.test>'));
+        self::assertSame([7, 'imap:12345:9'], $database->preparedQueries[0]['arguments']);
+        self::assertStringContainsString(
+            'WHERE source_id = %d AND external_id = %s',
+            $database->preparedQueries[0]['query']
+        );
+        self::assertSame([7, '<example@example.test>'], $database->preparedQueries[1]['arguments']);
     }
 
     public function testSourceAdminQueriesFilterWithPreparedValuesAndStablePagination(): void

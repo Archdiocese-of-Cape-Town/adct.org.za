@@ -2,33 +2,52 @@
 
 declare(strict_types=1);
 
-namespace ADCT\ParishIntake\Tests\Unit\Core\Ingestion\Imap;
+namespace ADCT\ParishIntake\Tests\Unit\Infra\Imap;
 
 use ADCT\ParishIntake\Core\Ingestion\Imap\AuthenticationFailed;
 use ADCT\ParishIntake\Core\Ingestion\Imap\ConnectionFailed;
-use ADCT\ParishIntake\Core\Ingestion\Imap\ImapMailbox;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MessageTooLarge;
 use ADCT\ParishIntake\Core\Ingestion\Imap\ProtocolError;
 use ADCT\ParishIntake\Core\Ingestion\Imap\TlsFailed;
 use ADCT\ParishIntake\Core\Ingestion\Imap\Timeout;
+use ADCT\ParishIntake\Core\Ingestion\Imap\TransportInterface;
 use ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria;
+use ADCT\ParishIntake\Core\Ports\MailboxInterface;
+use ADCT\ParishIntake\Core\Ports\MailboxMoveReceiptProviderInterface;
+use ADCT\ParishIntake\Core\Ports\ProcessedMailRetentionInterface;
+use ADCT\ParishIntake\Infra\Imap\ImapClients;
+use ADCT\ParishIntake\Infra\Imap\ImapEngineMailbox;
+use ADCT\ParishIntake\Tests\Unit\Core\Ingestion\Imap\ScriptedTransport;
 use DateTimeImmutable;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Throwable;
 
-final class ImapMailboxTest extends TestCase
+/** Every scripted IMAP conversation runs against both clients (ADR 0027): ImapEngine and legacy. */
+final class ImapClientParityTest extends TestCase
 {
-    public function testProcessedCleanupUsesOnlyServerSideUidsAndTargetedExpunge(): void
+    /** @return array<string, array{string}> */
+    public static function clients(): array
     {
-        $transport = new ScriptedTransport(
+        return [
+            ImapClients::IMAPENGINE => [ImapClients::IMAPENGINE],
+            ImapClients::LEGACY => [ImapClients::LEGACY],
+        ];
+    }
+
+    #[DataProvider('clients')]
+    public function testProcessedCleanupUsesOnlyServerSideUidsAndTargetedExpunge(string $client): void
+    {
+        $transport = $this->scripted($client,
             $this->successfulHandshake('UIDPLUS')
             . "* OK [UIDVALIDITY 123] valid\r\nA0003 OK SELECT completed\r\n"
             . "* SEARCH 42 17\r\nA0004 OK SEARCH completed\r\n"
             . "A0005 OK STORE completed\r\nA0006 OK EXPUNGE completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
         self::assertSame(
             ['validity' => 123, 'uid' => 17],
             $mailbox->nextOldProcessedUid(new DateTimeImmutable('2026-09-01 UTC'), 0)
@@ -40,13 +59,14 @@ final class ImapMailboxTest extends TestCase
         self::assertSame("A0006 UID EXPUNGE 17\r\n", $transport->writes[5]);
     }
 
-    public function testProcessedCleanupRefusesMailboxWideExpungeWithoutUidplus(): void
+    #[DataProvider('clients')]
+    public function testProcessedCleanupRefusesMailboxWideExpungeWithoutUidplus(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             "* OK ready\r\nA0001 OK login\r\n* CAPABILITY IMAP4rev1\r\nA0002 OK capabilities\r\n"
             . "* OK [UIDVALIDITY 123] valid\r\nA0003 OK SELECT completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
         $this->expectException(ProtocolError::class);
         try {
             $mailbox->deleteOldProcessedUid(17, 123);
@@ -55,13 +75,14 @@ final class ImapMailboxTest extends TestCase
         }
     }
 
-    public function testProcessedCleanupRefusesAChangedUidValidity(): void
+    #[DataProvider('clients')]
+    public function testProcessedCleanupRefusesAChangedUidValidity(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake('UIDPLUS')
             . "* OK [UIDVALIDITY 456] valid\r\nA0003 OK SELECT completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
         $this->expectException(ProtocolError::class);
         try {
             $mailbox->deleteOldProcessedUid(17, 123);
@@ -70,16 +91,17 @@ final class ImapMailboxTest extends TestCase
         }
     }
 
-    public function testSearchParsesUntaggedResultsAndBuildsSupportedCriteria(): void
+    #[DataProvider('clients')]
+    public function testSearchParsesUntaggedResultsAndBuildsSupportedCriteria(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "* 2 EXISTS\r\nA0003 OK SELECT completed\r\n"
             . "* SEARCH 7 9\r\nA0004 OK SEARCH completed\r\n"
             . "* SEARCH\r\nA0005 OK SEARCH completed\r\n"
             . "* SEARCH 7 9\r\nA0006 OK SEARCH completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         self::assertSame(
             [7, 9],
@@ -94,29 +116,31 @@ final class ImapMailboxTest extends TestCase
         self::assertSame("A0005 UID SEARCH ALL\r\n", $transport->writes[4]);
     }
 
-    public function testSearchAfterUidUsesAnExclusiveLowerBoundAndSortsTheResults(): void
+    #[DataProvider('clients')]
+    public function testSearchAfterUidUsesAnExclusiveLowerBoundAndSortsTheResults(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "* OK [UIDVALIDITY 55771] UIDs valid\r\n"
             . "A0003 OK SELECT completed\r\n"
             . "* SEARCH 12 9 10\r\nA0004 OK SEARCH completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         self::assertSame([9, 10, 12], $mailbox->search(MailboxSearchCriteria::afterUid(8)));
         self::assertSame("A0004 UID SEARCH UID 9:*\r\n", $transport->writes[3]);
     }
 
-    public function testSearchUsesAnUpperUidBoundWhenProvided(): void
+    #[DataProvider('clients')]
+    public function testSearchUsesAnUpperUidBoundWhenProvided(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "* OK [UIDVALIDITY 55771] UIDs valid\r\n"
             . "A0003 OK SELECT completed\r\n"
             . "* SEARCH 11 12 15\r\nA0004 OK SEARCH completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         self::assertSame(
             [11, 12, 15],
@@ -125,69 +149,74 @@ final class ImapMailboxTest extends TestCase
         self::assertSame("A0004 UID SEARCH UID 11:15\r\n", $transport->writes[3]);
     }
 
-    public function testReturnsUidValidityFromTheSelectedInbox(): void
+    #[DataProvider('clients')]
+    public function testReturnsUidValidityFromTheSelectedInbox(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "* OK [UIDVALIDITY 55771] UIDs valid\r\n"
             . "A0003 OK SELECT completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         self::assertSame(55771, $mailbox->uidValidity());
         self::assertSame("A0003 SELECT \"INBOX\"\r\n", $transport->writes[2]);
     }
 
-    public function testUidValidityRequiresTheServerSelectResponse(): void
+    #[DataProvider('clients')]
+    public function testUidValidityRequiresTheServerSelectResponse(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake() . "A0003 OK SELECT completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         $this->expectException(ProtocolError::class);
         $mailbox->uidValidity();
     }
 
-    public function testListsFoldersAndCreatesAMissingFolder(): void
+    #[DataProvider('clients')]
+    public function testListsFoldersAndCreatesAMissingFolder(string $client): void
     {
-        $listTransport = new ScriptedTransport(
+        $listTransport = $this->scripted($client,
             $this->successfulHandshake()
             . "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n"
             . "* LIST (\\HasNoChildren) \"/\" \"Parish Inbox\"\r\n"
             . "A0003 OK LIST completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $listTransport);
+        $mailbox = $this->open($client, $this->config(), $listTransport);
 
         self::assertSame(['INBOX', 'Parish Inbox'], $mailbox->listFolders());
         self::assertSame("A0003 LIST \"\" \"*\"\r\n", $listTransport->writes[2]);
 
-        $createTransport = new ScriptedTransport(
+        $createTransport = $this->scripted($client,
             $this->successfulHandshake()
             . "A0003 OK LIST completed\r\n"
             . "A0004 OK CREATE completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $createTransport);
+        $mailbox = $this->open($client, $this->config(), $createTransport);
         $mailbox->ensureFolder('Processed');
 
         self::assertSame("A0004 CREATE \"Processed\"\r\n", $createTransport->writes[3]);
     }
 
-    public function testEmptyFolderNamesAreRejected(): void
+    #[DataProvider('clients')]
+    public function testEmptyFolderNamesAreRejected(string $client): void
     {
-        $mailbox = new ImapMailbox(
+        $mailbox = $this->open($client,
             $this->config(),
-            new ScriptedTransport($this->successfulHandshake())
+            $this->scripted($client, $this->successfulHandshake())
         );
 
         $this->expectException(InvalidArgumentException::class);
         $mailbox->ensureFolder(' ');
     }
 
-    public function testEscapesQuotesAndBackslashesInLoginCredentials(): void
+    #[DataProvider('clients')]
+    public function testEscapesQuotesAndBackslashesInLoginCredentials(string $client): void
     {
-        $transport = new ScriptedTransport($this->successfulHandshake());
-        $mailbox = new ImapMailbox(
+        $transport = $this->scripted($client, $this->successfulHandshake());
+        $mailbox = $this->open($client,
             $this->config(username: 'user"\\name', password: 'pa"\\ss'),
             $transport
         );
@@ -196,14 +225,15 @@ final class ImapMailboxTest extends TestCase
         self::assertNotNull($mailbox);
     }
 
-    public function testAuthenticationFailureDoesNotExposeThePassword(): void
+    #[DataProvider('clients')]
+    public function testAuthenticationFailureDoesNotExposeThePassword(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             "* OK ready\r\nA0001 NO [AUTHENTICATIONFAILED] credentials rejected\r\n"
         );
 
         try {
-            new ImapMailbox($this->config(password: 'secret-not-for-logs'), $transport);
+            $this->open($client, $this->config(password: 'secret-not-for-logs'), $transport);
             self::fail('Expected invalid mailbox credentials to fail.');
         } catch (AuthenticationFailed $exception) {
             self::assertStringNotContainsString('secret-not-for-logs', $exception->getMessage());
@@ -225,13 +255,14 @@ final class ImapMailboxTest extends TestCase
         self::assertStringContainsString('[redacted]', $debugOutput);
     }
 
-    public function testBadCommandStatusBecomesPlainLanguageProtocolError(): void
+    #[DataProvider('clients')]
+    public function testBadCommandStatusBecomesPlainLanguageProtocolError(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "A0003 BAD unsupported LIST\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         try {
             $mailbox->listFolders();
@@ -242,19 +273,21 @@ final class ImapMailboxTest extends TestCase
         }
     }
 
-    public function testNoCommandStatusBecomesProtocolError(): void
+    #[DataProvider('clients')]
+    public function testNoCommandStatusBecomesProtocolError(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "A0003 NO [NOPERM] not allowed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         $this->expectException(ProtocolError::class);
         $mailbox->listFolders();
     }
 
-    public function testFetchReadsACompleteRawLiteralAndMetadata(): void
+    #[DataProvider('clients')]
+    public function testFetchReadsACompleteRawLiteralAndMetadata(string $client): void
     {
         $raw = "From: notices@example.test\r\nSubject: Scripted event\r\n\r\nA raw body.\r\n";
         $size = strlen($raw);
@@ -267,13 +300,13 @@ final class ImapMailboxTest extends TestCase
             $size,
             $size
         ) . "\r\n" . $raw . ")\r\n";
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "A0003 OK SELECT completed\r\n"
             . $metadata . "\r\nA0004 OK FETCH metadata completed\r\n"
             . $body . "A0005 OK FETCH body completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         $message = $mailbox->fetch(42);
 
@@ -289,15 +322,16 @@ final class ImapMailboxTest extends TestCase
         );
     }
 
-    public function testOversizedMessageIsRejectedBeforeItsBodyIsFetched(): void
+    #[DataProvider('clients')]
+    public function testOversizedMessageIsRejectedBeforeItsBodyIsFetched(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "A0003 OK SELECT completed\r\n"
             . "* 1 FETCH (UID 43 RFC822.SIZE 21 INTERNALDATE \"07-Oct-2026 09:30:00 +0200\" FLAGS ())\r\n"
             . "A0004 OK FETCH metadata completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(maxMessageSizeBytes: 20), $transport);
+        $mailbox = $this->open($client, $this->config(maxMessageSizeBytes: 20), $transport);
 
         try {
             $mailbox->fetch(43);
@@ -312,9 +346,10 @@ final class ImapMailboxTest extends TestCase
         self::assertStringNotContainsString('BODY.PEEK[]', implode('', $transport->writes));
     }
 
-    public function testOversizedLiteralClosesTheDesynchronizedConnection(): void
+    #[DataProvider('clients')]
+    public function testOversizedLiteralClosesTheDesynchronizedConnection(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "A0003 OK SELECT completed\r\n"
             . "* 1 FETCH (UID 44 RFC822.SIZE 20 INTERNALDATE \"07-Oct-2026 09:30:00 +0200\" FLAGS ())\r\n"
@@ -323,7 +358,7 @@ final class ImapMailboxTest extends TestCase
             . str_repeat('x', 21)
             . ")\r\nA0005 OK FETCH body completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(maxMessageSizeBytes: 20), $transport);
+        $mailbox = $this->open($client, $this->config(maxMessageSizeBytes: 20), $transport);
 
         try {
             $mailbox->fetch(44);
@@ -334,27 +369,29 @@ final class ImapMailboxTest extends TestCase
         }
     }
 
-    public function testUsesUidMoveWhenServerAdvertisesMove(): void
+    #[DataProvider('clients')]
+    public function testUsesUidMoveWhenServerAdvertisesMove(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake('UIDPLUS MOVE')
             . "A0003 OK SELECT completed\r\nA0004 OK MOVE completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
         $mailbox->move(77, 'Processed');
 
         self::assertSame("A0004 UID MOVE 77 \"Processed\"\r\n", $transport->writes[3]);
         self::assertStringNotContainsString('UID COPY', implode('', $transport->writes));
     }
 
-    public function testMoveWithReceiptReturnsTheDestinationUidValidityAndUid(): void
+    #[DataProvider('clients')]
+    public function testMoveWithReceiptReturnsTheDestinationUidValidityAndUid(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake('UIDPLUS MOVE')
             . "A0003 OK SELECT completed\r\n"
             . "A0004 OK [COPYUID 99 77 150] MOVE completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         $receipt = $mailbox->moveWithReceipt(77, 'Processed');
 
@@ -363,27 +400,29 @@ final class ImapMailboxTest extends TestCase
         self::assertSame(150, $receipt->destinationUid);
     }
 
-    public function testMoveWithReceiptDoesNotClaimOwnershipWithoutCopyUid(): void
+    #[DataProvider('clients')]
+    public function testMoveWithReceiptDoesNotClaimOwnershipWithoutCopyUid(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake('UIDPLUS MOVE')
             . "A0003 OK SELECT completed\r\nA0004 OK MOVE completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         self::assertNull($mailbox->moveWithReceipt(77, 'Processed'));
     }
 
-    public function testCopyFallbackReturnsItsExactDestinationUidMapping(): void
+    #[DataProvider('clients')]
+    public function testCopyFallbackReturnsItsExactDestinationUidMapping(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake('UIDPLUS')
             . "A0003 OK SELECT completed\r\n"
             . "A0004 OK [COPYUID 99 77 150] COPY completed\r\n"
             . "A0005 OK STORE completed\r\n"
             . "A0006 OK EXPUNGE completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         $receipt = $mailbox->moveWithReceipt(77, 'Processed');
 
@@ -392,29 +431,31 @@ final class ImapMailboxTest extends TestCase
         self::assertSame(150, $receipt->destinationUid);
     }
 
-    public function testMoveWithReceiptRejectsACopyUidForAnotherSourceMessage(): void
+    #[DataProvider('clients')]
+    public function testMoveWithReceiptRejectsACopyUidForAnotherSourceMessage(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake('UIDPLUS MOVE')
             . "A0003 OK SELECT completed\r\n"
             . "A0004 OK [COPYUID 99 78 150] MOVE completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         $this->expectException(ProtocolError::class);
         $mailbox->moveWithReceipt(77, 'Processed');
     }
 
-    public function testUsesUidExpungeFallbackWhenMoveIsUnavailableButUidplusExists(): void
+    #[DataProvider('clients')]
+    public function testUsesUidExpungeFallbackWhenMoveIsUnavailableButUidplusExists(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake('UIDPLUS')
             . "A0003 OK SELECT completed\r\n"
             . "A0004 OK COPY completed\r\n"
             . "A0005 OK STORE completed\r\n"
             . "A0006 OK EXPUNGE completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
         $mailbox->move(77, 'Processed');
 
         self::assertSame("A0004 UID COPY 77 \"Processed\"\r\n", $transport->writes[3]);
@@ -422,28 +463,30 @@ final class ImapMailboxTest extends TestCase
         self::assertSame("A0006 UID EXPUNGE 77\r\n", $transport->writes[5]);
     }
 
-    public function testUsesMailboxExpungeOnlyWhenUidplusIsUnavailable(): void
+    #[DataProvider('clients')]
+    public function testUsesMailboxExpungeOnlyWhenUidplusIsUnavailable(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "A0003 OK SELECT completed\r\n"
             . "A0004 OK COPY completed\r\n"
             . "A0005 OK STORE completed\r\n"
             . "A0006 OK EXPUNGE completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
         $mailbox->move(77, 'Processed');
 
         self::assertSame("A0006 EXPUNGE\r\n", $transport->writes[5]);
     }
 
-    public function testDeleteRequiresUidplusToAvoidAnUnsafeMailboxExpungeFallback(): void
+    #[DataProvider('clients')]
+    public function testDeleteRequiresUidplusToAvoidAnUnsafeMailboxExpungeFallback(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "A0003 OK SELECT completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         try {
             $mailbox->delete(77, 'Processed');
@@ -457,41 +500,44 @@ final class ImapMailboxTest extends TestCase
         self::assertStringNotContainsString('UID STORE', implode('', $transport->writes));
     }
 
-    public function testUidNextReadsTheFolderHighWatermark(): void
+    #[DataProvider('clients')]
+    public function testUidNextReadsTheFolderHighWatermark(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "* STATUS \"Processed\" (UIDNEXT 901)\r\n"
             . "A0003 OK STATUS completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
 
         self::assertSame(901, $mailbox->uidNext('Processed'));
         self::assertSame("A0003 STATUS \"Processed\" (UIDNEXT)\r\n", $transport->writes[2]);
     }
 
-    public function testMarksMessageSeen(): void
+    #[DataProvider('clients')]
+    public function testMarksMessageSeen(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             $this->successfulHandshake()
             . "A0003 OK SELECT completed\r\nA0004 OK STORE completed\r\n"
         );
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $mailbox = $this->open($client, $this->config(), $transport);
         $mailbox->markSeen(5);
 
         self::assertSame("A0004 UID STORE 5 +FLAGS.SILENT (\\Seen)\r\n", $transport->writes[3]);
     }
 
-    public function testStartTlsIsRequiredAndPeerVerificationStaysEnabled(): void
+    #[DataProvider('clients')]
+    public function testStartTlsIsRequiredAndPeerVerificationStaysEnabled(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             "* OK ready\r\n"
             . "* CAPABILITY IMAP4rev1 STARTTLS\r\nA0001 OK capabilities\r\n"
             . "A0002 OK TLS started\r\n"
             . "A0003 OK login\r\n"
             . "* CAPABILITY IMAP4rev1\r\nA0004 OK capabilities\r\n"
         );
-        $mailbox = new ImapMailbox(
+        $mailbox = $this->open($client,
             $this->config(encryption: MailboxEncryption::STARTTLS),
             $transport
         );
@@ -502,14 +548,15 @@ final class ImapMailboxTest extends TestCase
         self::assertNotNull($mailbox);
     }
 
-    public function testStartTlsFailsWhenTheServerDoesNotAdvertiseIt(): void
+    #[DataProvider('clients')]
+    public function testStartTlsFailsWhenTheServerDoesNotAdvertiseIt(string $client): void
     {
-        $transport = new ScriptedTransport(
+        $transport = $this->scripted($client,
             "* OK ready\r\n* CAPABILITY IMAP4rev1\r\nA0001 OK capabilities\r\n"
         );
 
         try {
-            new ImapMailbox($this->config(encryption: MailboxEncryption::STARTTLS), $transport);
+            $this->open($client, $this->config(encryption: MailboxEncryption::STARTTLS), $transport);
             self::fail('Expected the mailbox to require STARTTLS.');
         } catch (TlsFailed $exception) {
             self::assertStringContainsString('secure', strtolower($exception->getMessage()));
@@ -517,12 +564,13 @@ final class ImapMailboxTest extends TestCase
         }
     }
 
-    public function testConnectionFailureRemainsTypedAndClosesTheTransport(): void
+    #[DataProvider('clients')]
+    public function testConnectionFailureRemainsTypedAndClosesTheTransport(string $client): void
     {
-        $transport = new ScriptedTransport('', connectFailure: new ConnectionFailed());
+        $transport = $this->scripted($client, '', connectFailure: new ConnectionFailed());
 
         try {
-            new ImapMailbox($this->config(), $transport);
+            $this->open($client, $this->config(), $transport);
             self::fail('Expected the connection attempt to fail.');
         } catch (ConnectionFailed $exception) {
             self::assertStringContainsString('connect', strtolower($exception->getMessage()));
@@ -530,10 +578,11 @@ final class ImapMailboxTest extends TestCase
         }
     }
 
-    public function testCloseLogsOutAndClosesTheTransport(): void
+    #[DataProvider('clients')]
+    public function testCloseLogsOutAndClosesTheTransport(string $client): void
     {
-        $transport = new ScriptedTransport($this->successfulHandshake() . "A0003 OK logout completed\r\n");
-        $mailbox = new ImapMailbox($this->config(), $transport);
+        $transport = $this->scripted($client, $this->successfulHandshake() . "A0003 OK logout completed\r\n");
+        $mailbox = $this->open($client, $this->config(), $transport);
         $mailbox->close();
 
         self::assertSame("A0003 LOGOUT\r\n", $transport->writes[2]);
@@ -553,13 +602,138 @@ final class ImapMailboxTest extends TestCase
         );
     }
 
-    public function testTransportTimeoutRemainsTyped(): void
+    #[DataProvider('clients')]
+    public function testTransportTimeoutRemainsTyped(string $client): void
     {
-        $transport = new ScriptedTransport('', new Timeout());
+        $transport = $this->scripted($client, '', new Timeout());
 
         $this->expectException(Timeout::class);
 
-        new ImapMailbox($this->config(), $transport);
+        $this->open($client, $this->config(), $transport);
+    }
+
+    #[DataProvider('clients')]
+    public function testMoveReceiptIsReadFromAnUntaggedCopyUidAsDovecotSendsIt(string $client): void
+    {
+        $transport = $this->scripted($client,
+            $this->successfulHandshake('UIDPLUS MOVE')
+            . "A0003 OK SELECT completed\r\n"
+            . "* OK [COPYUID 99 77 150] Moved UIDs.\r\n"
+            . "* 3 EXPUNGE\r\n"
+            . "A0004 OK Move completed.\r\n"
+        );
+        $mailbox = $this->open($client, $this->config(), $transport);
+
+        $receipt = $mailbox->moveWithReceipt(77, 'Processed');
+
+        self::assertNotNull($receipt);
+        self::assertSame(99, $receipt->destinationUidValidity);
+        self::assertSame(150, $receipt->destinationUid);
+    }
+
+    #[DataProvider('clients')]
+    public function testFetchSkipsUnsolicitedFetchResponsesForOtherMessages(string $client): void
+    {
+        $raw = "Subject: Two\r\n\r\nBody.\r\n";
+        $size = strlen($raw);
+        $transport = $this->scripted($client,
+            $this->successfulHandshake()
+            . "A0003 OK SELECT completed\r\n"
+            . "* 1 FETCH (FLAGS (\\Seen) UID 41)\r\n"
+            . sprintf('* 2 FETCH (UID 42 RFC822.SIZE %d INTERNALDATE "07-Oct-2026 09:30:00 +0200" FLAGS ())', $size)
+            . "\r\nA0004 OK FETCH completed\r\n"
+            . sprintf('* 2 FETCH (UID 42 RFC822.SIZE %d INTERNALDATE "07-Oct-2026 09:30:00 +0200" FLAGS () BODY[] {%d}', $size, $size)
+            . "\r\n" . $raw . ")\r\nA0005 OK FETCH completed\r\n"
+        );
+        $mailbox = $this->open($client, $this->config(), $transport);
+
+        $message = $mailbox->fetch(42);
+
+        self::assertSame($raw, $message->raw);
+        self::assertSame([], $message->flags);
+    }
+
+    #[DataProvider('clients')]
+    public function testListAcceptsANilHierarchyDelimiter(string $client): void
+    {
+        $transport = $this->scripted($client,
+            $this->successfulHandshake()
+            . "* LIST (\\HasNoChildren) NIL \"INBOX\"\r\n"
+            . "* LIST (\\HasNoChildren) \"/\" \"Too large\"\r\n"
+            . "A0003 OK LIST completed\r\n"
+        );
+        $mailbox = $this->open($client, $this->config(), $transport);
+
+        self::assertSame(['INBOX', 'Too large'], $mailbox->listFolders());
+    }
+
+    #[DataProvider('clients')]
+    public function testPreauthenticatedGreetingSkipsLogin(string $client): void
+    {
+        $transport = $this->scripted($client,
+            "* PREAUTH ready\r\n* CAPABILITY IMAP4rev1 UIDPLUS\r\nA0001 OK capability completed\r\n"
+        );
+        $this->open($client, $this->config(), $transport);
+
+        self::assertSame(["A0001 CAPABILITY\r\n"], $transport->writes);
+    }
+
+    #[DataProvider('clients')]
+    public function testUnexpectedGreetingIsAProtocolErrorAndClosesTheTransport(string $client): void
+    {
+        $transport = $this->scripted($client, "* BYE too busy\r\n");
+
+        try {
+            $this->open($client, $this->config(), $transport);
+            self::fail('Expected the greeting to be refused.');
+        } catch (ProtocolError) {
+            self::assertTrue($transport->closed);
+            self::assertSame([], $transport->writes);
+        }
+    }
+
+    #[DataProvider('clients')]
+    public function testCloseAfterAnOversizedLiteralDoesNotWriteToTheClosedConnection(string $client): void
+    {
+        $transport = $this->scripted($client,
+            $this->successfulHandshake()
+            . "* LIST () \"/\" {21}\r\n" . str_repeat('x', 21) . "\r\nA0003 OK LIST completed\r\n"
+        );
+        $mailbox = $this->open($client, $this->config(maxMessageSizeBytes: 20), $transport);
+
+        try {
+            $mailbox->listFolders();
+            self::fail('Expected the oversized literal to be refused.');
+        } catch (MessageTooLarge $exception) {
+            self::assertFalse($exception->connectionUsable);
+        }
+
+        $mailbox->close();
+        self::assertCount(3, $transport->writes);
+        self::assertTrue($transport->closed);
+    }
+
+    private function scripted(
+        string $client,
+        string $incoming,
+        ?Throwable $readFailure = null,
+        ?Throwable $connectFailure = null,
+    ): ScriptedTransport {
+        return new ScriptedTransport($incoming, $readFailure, $connectFailure, $client === ImapClients::IMAPENGINE);
+    }
+
+    private function open(
+        string $client,
+        MailboxConnectionConfig $config,
+        TransportInterface $transport,
+    ): MailboxInterface&MailboxMoveReceiptProviderInterface&ProcessedMailRetentionInterface {
+        $mailbox = ImapClients::open($config, $client, $transport);
+
+        if ($client === ImapClients::IMAPENGINE) {
+            self::assertInstanceOf(ImapEngineMailbox::class, $mailbox);
+        }
+
+        return $mailbox;
     }
 
     private function successfulHandshake(string $capabilities = ''): string

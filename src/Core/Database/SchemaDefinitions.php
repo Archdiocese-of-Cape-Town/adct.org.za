@@ -6,8 +6,11 @@ namespace ADCT\ParishIntake\Core\Database;
 
 final class SchemaDefinitions
 {
-    /** Versions 1-11 were the retired pre-release migration chain; 12 is the folded baseline (ADR 0026). */
-    public const VERSION = 12;
+    /**
+     * Versions 1-11 were the retired pre-release migration chain; 12 is the folded baseline (ADR 0026).
+     * 13 adds inbound_messages.attempts and started_at (processing retry limit).
+     */
+    public const VERSION = 13;
 
     /**
      * @return array<string, string> Map of table suffixes to dbDelta SQL templates.
@@ -162,6 +165,8 @@ CREATE TABLE {table_prefix}adct_pi_inbound_messages (
     is_auto_reply tinyint(1) NOT NULL DEFAULT 0,
     status varchar(20) NOT NULL DEFAULT 'received',
     error text NULL,
+    attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+    started_at datetime NULL,
     retention_until datetime NULL,
     confirmation_status varchar(16) NULL,
     confirmation_reason varchar(64) NULL,

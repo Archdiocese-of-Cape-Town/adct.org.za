@@ -23,7 +23,6 @@ use ADCT\ParishIntake\Core\Events\RRuleValidator;
 use ADCT\ParishIntake\Core\Events\SuburbResolver;
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResultsParser;
-use ADCT\ParishIntake\Core\Ingestion\Imap\ImapMailbox;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
 use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
 use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestService;
@@ -54,6 +53,7 @@ use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Audit\ActorResolver;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
+use ADCT\ParishIntake\Infra\Imap\ImapClients;
 use ADCT\ParishIntake\Infra\Jobs\FrameworkHeartbeatJob;
 use ADCT\ParishIntake\Infra\Jobs\JobLock;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
@@ -501,7 +501,7 @@ final class Context
             new MailboxSettingsValidator(),
             new MailboxConnectionTestService(
                 $this->sourceHealth(),
-                static fn (MailboxConnectionConfig $config): MailboxInterface => new ImapMailbox($config)
+                static fn (MailboxConnectionConfig $config): MailboxInterface => ImapClients::open($config)
             ),
             $this->secrets(),
             $this->clock()
@@ -511,18 +511,18 @@ final class Context
     /** Resolves a mailbox's IMAP password; shared by polling and retention. */
     private function mailboxPassword(): Closure
     {
-        return $this->once(__FUNCTION__, fn () => fn (MailboxSettings $settings): string => $this->secrets()->resolve(
-            Secrets::IMAP_PASSWORD,
-            $settings->secretScope()
+        return $this->once(__FUNCTION__, fn () => fn (MailboxSettings $settings): string => $this->secrets()->resolveMailboxPassword(
+            $settings->secretScope(),
+            $settings->accountFingerprint()
         ));
     }
 
-    /** Opens a mailbox from its settings; shared by polling and retention. */
+    /** Opens a mailbox from its settings; shared by polling and retention. ADCT_PI_IMAP_CLIENT picks the client. */
     private function mailboxFactory(): Closure
     {
         return $this->once(
             __FUNCTION__,
-            static fn () => static fn (MailboxSettings $settings, string $password): MailboxInterface => new ImapMailbox(
+            static fn () => static fn (MailboxSettings $settings, string $password): MailboxInterface => ImapClients::open(
                 new MailboxConnectionConfig(
                     host: $settings->host,
                     port: $settings->port,

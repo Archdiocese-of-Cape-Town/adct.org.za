@@ -149,15 +149,70 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Settings {
             self::assertSame('ADCT_PI_IMAP_PASSWORD_MAILBOX_4', $secrets->configuredConstantName(Secrets::IMAP_PASSWORD, 'mailbox-4'));
         }
 
-        public function testDefaultMailboxConstantTakesPrecedenceOverAStoredMailboxPassword(): void
+        public function testTheSharedMailboxConstantIsIgnoredUntilAnAdministratorApprovesTheAccount(): void
+        {
+            $fingerprint = hash('sha256', 'imap.example.test' . "\0" . 'intake@example.test');
+            $options = ['adct_parish_intake_imap_password_mailbox_4' => 'stored-password'];
+            $secrets = $this->secrets(['ADCT_PI_IMAP_PASSWORD' => 'default-constant'], $options);
+
+            self::assertTrue($secrets->isSharedMailboxPasswordDefined());
+            self::assertSame('stored-password', $secrets->resolveMailboxPassword('mailbox-4', $fingerprint));
+            self::assertNull($secrets->mailboxConstantName('mailbox-4', $fingerprint));
+            // The generic lookup never falls back to the shared constant for a mailbox.
+            self::assertSame('stored-password', $secrets->resolve(Secrets::IMAP_PASSWORD, 'mailbox-4'));
+            self::assertNull($secrets->configuredConstantName(Secrets::IMAP_PASSWORD, 'mailbox-4'));
+
+            $options['adct_parish_intake_imap_shared_approval_mailbox_4'] = $fingerprint;
+            $approved = $this->secrets(['ADCT_PI_IMAP_PASSWORD' => 'default-constant'], $options);
+
+            self::assertSame('default-constant', $approved->resolveMailboxPassword('mailbox-4', $fingerprint));
+            self::assertSame('ADCT_PI_IMAP_PASSWORD', $approved->mailboxConstantName('mailbox-4', $fingerprint));
+
+            $otherHost = hash('sha256', 'imap.other.test' . "\0" . 'intake@example.test');
+            self::assertSame('stored-password', $approved->resolveMailboxPassword('mailbox-4', $otherHost));
+        }
+
+        public function testAMailboxsOwnConstantNeedsNoApproval(): void
         {
             $secrets = $this->secrets(
-                ['ADCT_PI_IMAP_PASSWORD' => 'default-constant'],
-                ['adct_parish_intake_imap_password_mailbox_4' => 'stored-password']
+                ['ADCT_PI_IMAP_PASSWORD_MAILBOX_4' => 'mailbox-constant', 'ADCT_PI_IMAP_PASSWORD' => 'default-constant'],
+                []
             );
 
-            self::assertSame('default-constant', $secrets->resolve(Secrets::IMAP_PASSWORD, 'mailbox-4'));
-            self::assertSame('ADCT_PI_IMAP_PASSWORD', $secrets->configuredConstantName(Secrets::IMAP_PASSWORD, 'mailbox-4'));
+            self::assertSame('mailbox-constant', $secrets->resolveMailboxPassword('mailbox-4', str_repeat('a', 64)));
+        }
+
+        public function testApprovalAndForgettingWriteTheMailboxScopedOptions(): void
+        {
+            $writes = [];
+            $deletes = [];
+            $secrets = new Secrets(
+                null,
+                null,
+                static function (string $option, string $value) use (&$writes): bool {
+                    $writes[$option] = $value;
+
+                    return true;
+                },
+                static function (string $option) use (&$deletes): bool {
+                    $deletes[] = $option;
+
+                    return true;
+                }
+            );
+
+            self::assertTrue($secrets->approveSharedMailboxPassword('mailbox-4', str_repeat('b', 64)));
+            self::assertTrue($secrets->revokeSharedMailboxPassword('mailbox-4'));
+            self::assertTrue($secrets->forgetMailboxPassword('mailbox-4'));
+
+            self::assertSame(['adct_parish_intake_imap_shared_approval_mailbox_4' => str_repeat('b', 64)], $writes);
+            self::assertSame([
+                'adct_parish_intake_imap_shared_approval_mailbox_4',
+                'adct_parish_intake_imap_password_mailbox_4',
+            ], $deletes);
+
+            $this->expectException(InvalidArgumentException::class);
+            $secrets->approveSharedMailboxPassword('mailbox-4', 'not-a-fingerprint');
         }
 
         public function testStoredMailboxPasswordIsUsedWhenNoConstantIsConfigured(): void

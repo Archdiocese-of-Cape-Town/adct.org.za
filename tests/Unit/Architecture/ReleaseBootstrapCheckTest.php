@@ -191,6 +191,14 @@ final class ReleaseBootstrapCheckTest extends TestCase
                 'GuzzleHttp\\Psr7\\Request',
                 self::DEPENDENCIES_PREFIX . 'GuzzleHttp\\Psr7\\Request',
             ],
+            'imapengine connection' => [
+                'DirectoryTree\\ImapEngine\\Connection\\ImapConnection',
+                self::DEPENDENCIES_PREFIX . 'DirectoryTree\\ImapEngine\\Connection\\ImapConnection',
+            ],
+            'laravel collection' => [
+                'Illuminate\\Support\\Collection',
+                self::DEPENDENCIES_PREFIX . 'Illuminate\\Support\\Collection',
+            ],
         ];
     }
 
@@ -336,6 +344,22 @@ final class ReleaseBootstrapCheckTest extends TestCase
             $result['stderr'],
             'The check must report the adapter failing, which is the defect #239 shipped.'
         );
+    }
+
+    /** The IMAP adapter reaches ImapEngine by name (ADR 0024/0027); losing the prefixed name must fail. */
+    public function testItFailsWhenTheImapAdapterCannotReachThePrefixedLibrary(): void
+    {
+        $fixture = $this->createPrefixedFixture();
+        $resolver = $fixture . '/src/Infra/Imap/ImapEngine.php';
+        $contents = (string) file_get_contents($resolver);
+        $mutated = str_replace("        'ADCT\\\\ParishIntake\\\\Dependencies\\\\DirectoryTree\\\\ImapEngine\\\\',\n", '', $contents);
+        self::assertNotSame($contents, $mutated, 'The fixture must drop the prefixed ImapEngine namespace.');
+        file_put_contents($resolver, $mutated);
+
+        $result = $this->runCheck($fixture);
+
+        self::assertSame(1, $result['exit'], 'stdout: ' . $result['stdout'] . "\nstderr: " . $result['stderr']);
+        self::assertStringContainsString('Release IMAP adapter failed', $result['stderr']);
     }
 
     /**
@@ -629,6 +653,9 @@ final class ReleaseBootstrapCheckTest extends TestCase
             if (! is_array($composer)) {
                 continue;
             }
+
+            // Copy every package, including files-only ones such as symfony/deprecation-contracts.
+            $this->packages[$name] ??= [];
 
             foreach ((array) ($composer['autoload']['psr-4'] ?? []) as $namespace => $directories) {
                 // The autoload-dev block of a dependency adds a second namespace for

@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Core\Jobs;
 
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
+use ADCT\ParishIntake\Core\Ingestion\Imap\AuthenticationFailed;
+use ADCT\ParishIntake\Core\Ingestion\Imap\ConnectionFailed;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MessageTooLarge;
+use ADCT\ParishIntake\Core\Ingestion\Imap\Timeout;
+use ADCT\ParishIntake\Core\Ingestion\Imap\TlsFailed;
 use ADCT\ParishIntake\Core\Ingestion\InboundAttachmentRecord;
 use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
 use ADCT\ParishIntake\Core\Ingestion\InspectedInboundMail;
@@ -39,6 +43,10 @@ final class MailboxPollingJob extends Job
 {
     public const DEFAULT_INTERVAL_SECONDS = 600;
     public const TOO_LARGE_FOLDER = 'Too large';
+    public const FAILED_FOLDER = 'Failed';
+    /** A message whose read fails this many times is moved to FAILED_FOLDER instead of being retried. */
+    public const MAX_MESSAGE_ATTEMPTS = 3;
+    private const INTERRUPTED = 'Processing stopped before it finished';
     public const FAILURE_RETRY_BASE_MINUTES = 10;
     public const FAILURE_RETRY_MAX_MINUTES = 360;
 
@@ -227,22 +235,25 @@ final class MailboxPollingJob extends Job
                 $checkedWithoutWork = true;
 
                 if (($this->failedUids[$this->mailboxKey($settings->sourceId, $mailboxCheckpoint->uidValidity)] ?? []) === []) {
-                    $this->saveCheckpoint($settings->sourceId, $mailboxCheckpoint->completeScan());
+                    $this->saveCheckpoint($settings->sourceId, $this->currentCheckpoint($settings->sourceId)->completeScan());
                 }
 
                 $this->stoppedSources[$settings->sourceId] = true;
             } else {
                 $messageUid = $uid;
                 $didWork = true;
+                $current = $this->currentCheckpoint($settings->sourceId);
+                $quarantine = $current->failedAttempts($uid) >= self::MAX_MESSAGE_ATTEMPTS;
+
+                if (! $quarantine) {
+                    // Counted before the read, so a fatal error mid-message still counts as an attempt.
+                    $this->saveCheckpoint($settings->sourceId, $current->withAttemptStarted($uid, self::INTERRUPTED));
+                }
 
                 try {
-                    $itemAt = $this->processMessage(
-                        $settings,
-                        $mailbox,
-                        $mailboxCheckpoint,
-                        $uidValidity,
-                        $uid
-                    );
+                    $itemAt = $quarantine
+                        ? $this->quarantineMessage($settings, $mailbox, $uidValidity, $uid)
+                        : $this->processMessage($settings, $mailbox, $mailboxCheckpoint, $uidValidity, $uid);
                 } catch (Throwable $caughtFailure) {
                     $messageFailure = $caughtFailure;
                     $failure = $caughtFailure;
@@ -260,21 +271,37 @@ final class MailboxPollingJob extends Job
             }
         }
 
-        if ($failure !== null) {
-            if ($messageFailure !== null && $messageUid !== null && $uidValidity !== null) {
-                $this->rememberFailedUid($settings->sourceId, $uidValidity, $messageUid);
-            } elseif ($messageUid === null) {
-                $this->stoppedSources[$settings->sourceId] = true;
+        if ($failure === null) {
+            if ($didWork || $checkedWithoutWork) {
+                $this->recordSuccessfulPoll($settings->sourceId, $itemAt);
             }
-
-            $this->recordFailure($settings->sourceId, $messageUid, $failure);
 
             return $didWork;
         }
 
-        if ($didWork || $checkedWithoutWork) {
-            $this->recordSuccessfulPoll($settings->sourceId, $itemAt);
+        if ($messageFailure !== null && $messageUid !== null && $uidValidity !== null) {
+            $this->rememberFailedUid($settings->sourceId, $uidValidity, $messageUid);
+
+            try {
+                $this->saveCheckpoint(
+                    $settings->sourceId,
+                    $this->currentCheckpoint($settings->sourceId)
+                        ->withFailureReason($messageUid, $this->shortClassName($messageFailure))
+                );
+            } catch (Throwable $saveFailure) {
+                $failure = $saveFailure;
+            }
+
+            // A message that fails to read is counted against that message, not the mailbox.
+            if ($failure === $messageFailure && ! $this->isConnectionFailure($messageFailure)) {
+                $this->recordSuccessfulPoll($settings->sourceId, null);
+
+                return $didWork;
+            }
         }
+
+        $this->stoppedSources[$settings->sourceId] = true;
+        $this->recordFailure($settings->sourceId, $messageUid, $failure);
 
         return $didWork;
     }
@@ -426,6 +453,11 @@ final class MailboxPollingJob extends Job
             return null;
         }
 
+        // Same Message-ID, different content: store it as a new message.
+        if ($this->messages->hasExternalId($settings->sourceId, $externalId)) {
+            $externalId = MessageIdentifier::withContentHash($externalId, $contentHash);
+        }
+
         return $this->storeAndMoveMessage(
             $settings,
             $mailbox,
@@ -529,6 +561,40 @@ final class MailboxPollingJob extends Job
         }
     }
 
+    /** Records a message that failed MAX_MESSAGE_ATTEMPTS reads and moves it to FAILED_FOLDER unread. */
+    private function quarantineMessage(
+        MailboxSettings $settings,
+        MailboxInterface $mailbox,
+        int $uidValidity,
+        int $uid
+    ): DateTimeImmutable {
+        $this->attemptedUids[$this->uidKey($settings->sourceId, $uidValidity, $uid)] = true;
+        $checkpoint = $this->currentCheckpoint($settings->sourceId);
+        $this->messages->store(new InboundMessageRecord(
+            $settings->sourceId,
+            MessageIdentifier::fromMessageId(null, $uidValidity, $uid),
+            null,
+            null,
+            null,
+            'Unreadable message',
+            $this->clock->now(),
+            null,
+            [],
+            InboundMessageRecord::STATUS_SKIPPED,
+            sprintf(
+                'Message could not be read after %d attempts (last failure: %s). It was moved to the %s folder.',
+                $checkpoint->failedAttempts($uid),
+                $checkpoint->lastFailure($uid) ?? 'unknown',
+                self::FAILED_FOLDER
+            )
+        ), $this->timestamp());
+        $mailbox->ensureFolder(self::FAILED_FOLDER);
+        $mailbox->move($uid, self::FAILED_FOLDER);
+        $this->advanceCheckpoint($settings->sourceId, $checkpoint, $uid);
+
+        return $this->clock->now();
+    }
+
     private function moveToProcessedFolder(
         MailboxSettings $settings,
         MailboxInterface $mailbox,
@@ -588,11 +654,48 @@ final class MailboxPollingJob extends Job
 
     private function advanceCheckpoint(int $sourceId, MailboxCheckpoint $checkpoint, int $uid): void
     {
-        if ($this->hasEarlierFailedUid($sourceId, $checkpoint->uidValidity, $uid)) {
-            return;
+        $current = $this->currentCheckpoint($sourceId);
+
+        if ($current->uidValidity !== $checkpoint->uidValidity) {
+            $current = $checkpoint;
         }
 
-        $this->saveCheckpoint($sourceId, $checkpoint->advanceTo($uid));
+        $current = $current->withoutFailure($uid);
+
+        if (! $this->hasEarlierFailedUid($sourceId, $checkpoint->uidValidity, $uid)) {
+            $current = $current->advanceTo($uid);
+        }
+
+        $this->saveCheckpoint($sourceId, $current);
+    }
+
+    /** The latest checkpoint saved or read this run. */
+    private function currentCheckpoint(int $sourceId): MailboxCheckpoint
+    {
+        $checkpoint = $this->findCheckpointForRun($sourceId);
+
+        if ($checkpoint === null) {
+            throw new RuntimeException('The mailbox checkpoint is missing.');
+        }
+
+        return $checkpoint;
+    }
+
+    /** Failures of the connection itself count against the source; anything else against the message. */
+    private function isConnectionFailure(Throwable $failure): bool
+    {
+        return $failure instanceof ConnectionFailed
+            || $failure instanceof Timeout
+            || $failure instanceof TlsFailed
+            || $failure instanceof AuthenticationFailed;
+    }
+
+    private function shortClassName(Throwable $failure): string
+    {
+        $class = get_class($failure);
+        $separator = strrpos($class, '\\');
+
+        return $separator === false ? $class : substr($class, $separator + 1);
     }
 
     private function saveCheckpoint(int $sourceId, MailboxCheckpoint $checkpoint): void

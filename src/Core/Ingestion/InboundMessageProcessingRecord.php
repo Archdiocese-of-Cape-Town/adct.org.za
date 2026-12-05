@@ -18,13 +18,15 @@ final readonly class InboundMessageProcessingRecord
         public string $subject,
         public ?DateTimeImmutable $receivedAt,
         public ?string $rawPath,
-        public bool $isAutoReply
+        public bool $isAutoReply,
+        public int $attempts = 0
     ) {
         if (
             $id < 1
             || $sourceId < 1
             || $externalId === ''
             || strlen($externalId) > 191
+            || $attempts < 0
         ) {
             throw new InvalidArgumentException('An inbound message processing record has invalid identity data.');
         }

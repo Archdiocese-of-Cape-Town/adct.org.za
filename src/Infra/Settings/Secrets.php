@@ -9,6 +9,8 @@ use InvalidArgumentException;
 
 /**
  * API keys and mailbox passwords: a non-empty wp-config.php constant wins over the stored option.
+ * The shared ADCT_PI_IMAP_PASSWORD constant is only used for a mailbox whose host and username an
+ * administrator approved, so editing a mailbox cannot send it to another server.
  *
  * Values are never exposed through debug output; stored options are written exactly as typed
  * (surrounding whitespace trimmed) and never autoloaded.
@@ -18,6 +20,9 @@ final class Secrets
     public const AI_API_KEY = 'ai_api_key';
     public const IMAP_PASSWORD = 'imap_password';
     public const OCR_API_KEY = 'ocr_api_key';
+
+    /** Per-mailbox option holding the host+username fingerprint an administrator approved for the shared constant. */
+    private const SHARED_APPROVAL_OPTION = 'adct_parish_intake_imap_shared_approval';
 
     /** Set once keys saved before secrets were non-autoloaded have been switched off autoload. */
     public const AUTOLOAD_UPGRADE_OPTION = 'adct_pi_secrets_autoload_off';
@@ -47,21 +52,27 @@ final class Secrets
     /** @var Closure(string, string): bool */
     private Closure $optionWriter;
 
+    /** @var Closure(string): bool */
+    private Closure $optionDeleter;
+
     /**
      * @param (Closure(string): mixed)|null        $constantReader Reads a constant by name; null reads PHP constants.
      * @param (Closure(string): mixed)|null        $optionReader   Reads an option by name; null uses get_option().
      * @param (Closure(string, string): bool)|null $optionWriter   Stores an option; null uses update_option() without autoload.
+     * @param (Closure(string): bool)|null         $optionDeleter  Deletes an option; null uses delete_option().
      */
     public function __construct(
         ?Closure $constantReader = null,
         ?Closure $optionReader = null,
-        ?Closure $optionWriter = null
+        ?Closure $optionWriter = null,
+        ?Closure $optionDeleter = null
     ) {
         $this->constantReader = $constantReader
             ?? static fn (string $name): mixed => defined($name) ? constant($name) : null;
         $this->optionReader = $optionReader
             ?? static fn (string $name): mixed => function_exists('get_option') ? get_option($name, '') : null;
         $this->optionWriter = $optionWriter ?? self::writeOption(...);
+        $this->optionDeleter = $optionDeleter ?? self::deleteOption(...);
     }
 
     public static function constantName(string $secretId, ?string $scope = null): string
@@ -107,7 +118,7 @@ final class Secrets
     /**
      * The secret's value: the constant when defined, else the stored option, else ''.
      *
-     * A mailbox password falls back from its own constant to the shared ADCT_PI_IMAP_PASSWORD constant.
+     * A scoped mailbox password never falls back to the shared constant here; use resolveMailboxPassword().
      */
     public function resolve(string $secretId, ?string $scope = null): string
     {
@@ -125,19 +136,70 @@ final class Secrets
 
     public function configuredConstantName(string $secretId, ?string $scope = null): ?string
     {
-        $candidates = [self::constantName($secretId, $scope)];
+        $constant = self::constantName($secretId, $scope);
 
-        if ($secretId === self::IMAP_PASSWORD && $scope !== null) {
-            $candidates[] = self::constantName($secretId);
+        return $this->read($this->constantReader, $constant) !== null ? $constant : null;
+    }
+
+    /**
+     * A mailbox's password: its own constant, else the shared ADCT_PI_IMAP_PASSWORD constant when an
+     * administrator approved this host and username, else its stored option, else ''.
+     */
+    public function resolveMailboxPassword(string $scope, string $accountFingerprint): string
+    {
+        $constant = $this->mailboxConstantName($scope, $accountFingerprint);
+
+        return $constant !== null
+            ? (string) $this->read($this->constantReader, $constant)
+            : ($this->read($this->optionReader, self::optionName(self::IMAP_PASSWORD, $scope)) ?? '');
+    }
+
+    /** The constant resolveMailboxPassword() would use, or null when it uses the stored option. */
+    public function mailboxConstantName(string $scope, string $accountFingerprint): ?string
+    {
+        $own = $this->configuredConstantName(self::IMAP_PASSWORD, $scope);
+
+        if ($own !== null) {
+            return $own;
         }
 
-        foreach ($candidates as $constant) {
-            if ($this->read($this->constantReader, $constant) !== null) {
-                return $constant;
-            }
+        return $this->isSharedMailboxPasswordDefined()
+            && $this->isSharedMailboxPasswordApproved($scope, $accountFingerprint)
+                ? self::constantName(self::IMAP_PASSWORD)
+                : null;
+    }
+
+    public function isSharedMailboxPasswordDefined(): bool
+    {
+        return $this->configuredConstantName(self::IMAP_PASSWORD) !== null;
+    }
+
+    public function isSharedMailboxPasswordApproved(string $scope, string $accountFingerprint): bool
+    {
+        $approved = $this->read($this->optionReader, self::sharedApprovalOption($scope));
+
+        return $approved !== null && $accountFingerprint !== '' && hash_equals($approved, $accountFingerprint);
+    }
+
+    /** Records that an administrator allows the shared constant for this host and username. */
+    public function approveSharedMailboxPassword(string $scope, string $accountFingerprint): bool
+    {
+        if (preg_match('/\A[a-f0-9]{64}\z/', $accountFingerprint) !== 1) {
+            throw new InvalidArgumentException('A mailbox account fingerprint must be a SHA-256 value.');
         }
 
-        return null;
+        return ($this->optionWriter)(self::sharedApprovalOption($scope), $accountFingerprint);
+    }
+
+    public function revokeSharedMailboxPassword(string $scope): bool
+    {
+        return ($this->optionDeleter)(self::sharedApprovalOption($scope));
+    }
+
+    /** Deletes a mailbox's stored password. */
+    public function forgetMailboxPassword(string $scope): bool
+    {
+        return ($this->optionDeleter)(self::optionName(self::IMAP_PASSWORD, $scope));
     }
 
     public function hasStoredOption(string $secretId, ?string $scope = null): bool
@@ -207,6 +269,21 @@ final class Secrets
         }
 
         return $updated || get_option($option, false) === $value;
+    }
+
+    /** @return bool Whether the option is now absent. */
+    private static function deleteOption(string $option): bool
+    {
+        delete_option($option);
+
+        return get_option($option, false) === false;
+    }
+
+    private static function sharedApprovalOption(string $scope): string
+    {
+        self::assertScoped(self::IMAP_PASSWORD);
+
+        return self::SHARED_APPROVAL_OPTION . '_' . strtolower(self::mailboxSuffix($scope));
     }
 
     private function read(Closure $reader, string $name): ?string

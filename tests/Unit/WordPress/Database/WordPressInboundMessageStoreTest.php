@@ -178,6 +178,7 @@ final class WordPressInboundMessageStoreTest extends TestCase
             'received_at' => '2026-09-25 04:00:00',
             'raw_path' => 'a1b2c3.eml',
             'is_auto_reply' => '1',
+            'attempts' => '2',
         ];
         $store = new WordPressInboundMessageStore(
             $database,
@@ -193,6 +194,7 @@ final class WordPressInboundMessageStoreTest extends TestCase
         self::assertSame('<processing@example.test>', $message->externalId);
         self::assertSame('a1b2c3.eml', $message->rawPath);
         self::assertTrue($message->isAutoReply);
+        self::assertSame(2, $message->attempts);
         self::assertSame(
             '2026-09-25 04:00:00',
             $message->receivedAt?->format('Y-m-d H:i:s')

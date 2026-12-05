@@ -4,6 +4,7 @@
     "type": "wordpress-plugin",
     "require": {
         "php": ">=8.2",
+        "directorytree/imapengine": "^1.27",
         "prinsfrank/pdfparser": "^3.4",
         "zbateson/mail-mime-parser": "^4.0"
     },
@@ -41,6 +42,20 @@
             "exclude_from_copy": {
                 "file_patterns": [
                     "~(^|/)(?:\\.github|docs)(/|$)~"
+                ]
+            },
+            "exclude_constants": {
+                "packages": [
+                    "symfony/polyfill-iconv",
+                    "symfony/polyfill-intl-idn",
+                    "symfony/polyfill-intl-normalizer",
+                    "symfony/polyfill-mbstring",
+                    "symfony/polyfill-php80",
+                    "symfony/polyfill-php82",
+                    "symfony/polyfill-php83",
+                    "symfony/polyfill-php84",
+                    "symfony/polyfill-php85",
+                    "symfony/polyfill-time"
                 ]
             }
         }
