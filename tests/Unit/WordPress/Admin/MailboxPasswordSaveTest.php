@@ -8,18 +8,18 @@ namespace {
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
 
-    use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
-    use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestService;
-    use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
-    use ADCT\ParishIntake\Core\Ingestion\MailboxSettingsValidator;
+    use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
+    use ADCT\ParishIntake\Intake\MailboxConnectionTestService;
+    use ADCT\ParishIntake\Intake\MailboxSettings;
+    use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
-    use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
+    use ADCT\ParishIntake\Intake\SourceHealthRecorder;
     use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
     use ADCT\ParishIntake\Infra\Settings\Secrets;
     use ADCT\ParishIntake\WordPress\Admin\MailboxesPage;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-    use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
-    use ADCT\ParishIntake\WordPress\Database\Repository\MailboxRepository;
+    use ADCT\ParishIntake\Intake\InboundMessageRepository;
+    use ADCT\ParishIntake\Intake\MailboxRepository;
     use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
     use DateTimeImmutable;
     use PHPUnit\Framework\TestCase;
@@ -33,13 +33,19 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
     {
         private const PASSWORD_OPTION = 'adct_parish_intake_imap_password_mailbox_4';
         private const APPROVAL_OPTION = 'adct_parish_intake_imap_shared_approval_mailbox_4';
+        private const OWN_APPROVAL_OPTION = 'adct_parish_intake_imap_constant_approval_mailbox_4';
 
         /** @var array<string, string> */
         private array $options = [];
 
+        /** @var array<string, string> */
+        private array $constants = ['ADCT_PI_IMAP_PASSWORD' => 'shared-constant'];
+
+        private bool $deletesFail = false;
+
         protected function setUp(): void
         {
-            $this->options = [self::PASSWORD_OPTION => 'old-server-password'];
+            $this->options = [self::PASSWORD_OPTION => $this->mailbox()->accountFingerprint() . ':old-server-password'];
             $GLOBALS['adct_test_wp_caps'] = ['adct_pi_manage_settings'];
             $_POST = [];
         }
@@ -67,10 +73,52 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
         public function testAnUnchangedAccountKeepsItsPasswordAndANewOneReplacesIt(): void
         {
             $this->save($this->mailbox('IMAP.EXAMPLE.TEST.'), $this->mailbox());
-            self::assertSame('old-server-password', $this->options[self::PASSWORD_OPTION]);
+            self::assertSame('old-server-password', $this->resolve($this->mailbox()));
 
-            $this->save($this->mailbox('imap.other.test'), $this->mailbox(), 'new-server-password');
-            self::assertSame('new-server-password', $this->options[self::PASSWORD_OPTION]);
+            $other = $this->mailbox('imap.other.test');
+            $this->save($other, $this->mailbox(), 'new-server-password');
+            self::assertSame('new-server-password', $this->resolve($other));
+            self::assertSame('', $this->resolve($this->mailbox()));
+        }
+
+        public function testAMailboxsOwnConstantIsNotSentToAHostANonAdministratorChose(): void
+        {
+            $this->constants = ['ADCT_PI_IMAP_PASSWORD_MAILBOX_4' => 'own-constant'];
+            $this->options[self::OWN_APPROVAL_OPTION] = $this->mailbox()->accountFingerprint();
+            self::assertSame('own-constant', $this->resolve($this->mailbox()));
+            $moved = $this->mailbox('imap.attacker.test');
+
+            $this->save($moved, $this->mailbox());
+
+            self::assertArrayNotHasKey(self::OWN_APPROVAL_OPTION, $this->options);
+            self::assertSame('', $this->resolve($moved));
+        }
+
+        public function testAnAdministratorSaveApprovesTheMailboxsOwnConstantForItsAccount(): void
+        {
+            $this->constants = ['ADCT_PI_IMAP_PASSWORD_MAILBOX_4' => 'own-constant'];
+            $this->save($this->mailbox(), $this->mailbox());
+            self::assertSame('old-server-password', $this->resolve($this->mailbox()), 'A non-administrator save approves nothing.');
+
+            $GLOBALS['adct_test_wp_caps'][] = 'manage_options';
+            $this->save($this->mailbox(), $this->mailbox());
+
+            self::assertSame($this->mailbox()->accountFingerprint(), $this->options[self::OWN_APPROVAL_OPTION]);
+            self::assertSame('own-constant', $this->resolve($this->mailbox()));
+            self::assertArrayNotHasKey(self::PASSWORD_OPTION, $this->options, 'The unused saved password is removed.');
+        }
+
+        public function testAFailedRemovalStopsTheSaveAndTheOldPasswordStillCannotReachTheNewHost(): void
+        {
+            $this->deletesFail = true;
+            $moved = $this->mailbox('imap.attacker.test');
+
+            try {
+                $this->save($moved, $this->mailbox());
+                self::fail('Expected the failed removal to stop the save.');
+            } catch (RuntimeException) {
+                self::assertSame('', $this->resolve($moved));
+            }
         }
 
         public function testOnlyAnAdministratorCanApproveTheSharedConstant(): void
@@ -78,10 +126,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
             $_POST['approve_shared_password'] = '1';
             $this->save($this->mailbox(), $this->mailbox());
             self::assertArrayNotHasKey(self::APPROVAL_OPTION, $this->options);
-            self::assertSame('old-server-password', $this->secrets()->resolveMailboxPassword(
-                'mailbox-4',
-                $this->mailbox()->accountFingerprint()
-            ));
+            self::assertSame('old-server-password', $this->resolve($this->mailbox()));
 
             $GLOBALS['adct_test_wp_caps'][] = 'manage_options';
             $this->save($this->mailbox(), $this->mailbox());
@@ -114,11 +159,22 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
             self::assertArrayNotHasKey(self::APPROVAL_OPTION, $this->options);
         }
 
+        /** The secret steps of handleSaveMailbox(), in order. */
         private function save(MailboxSettings $saved, ?MailboxSettings $current, string $password = ''): void
         {
             $page = $this->page();
-            (new ReflectionMethod($page, 'saveSharedPasswordApproval'))->invoke($page, $saved, $current);
+
+            if ($current !== null && $current->accountFingerprint() !== $saved->accountFingerprint()) {
+                (new ReflectionMethod($page, 'forgetAccountSecrets'))->invoke($page, $current->secretScope());
+            }
+
+            (new ReflectionMethod($page, 'saveConstantApprovals'))->invoke($page, $saved, $current);
             (new ReflectionMethod($page, 'savePassword'))->invoke($page, $saved, $current, $password, false);
+        }
+
+        private function resolve(MailboxSettings $settings): string
+        {
+            return $this->secrets()->resolveMailboxPassword($settings->secretScope(), $settings->accountFingerprint());
         }
 
         private function mailbox(string $host = 'imap.example.test', string $username = 'intake@example.test'): MailboxSettings
@@ -141,7 +197,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
         private function secrets(): Secrets
         {
             return new Secrets(
-                static fn (string $name): ?string => $name === 'ADCT_PI_IMAP_PASSWORD' ? 'shared-constant' : null,
+                fn (string $name): ?string => $this->constants[$name] ?? null,
                 fn (string $name): ?string => $this->options[$name] ?? null,
                 function (string $name, string $value): bool {
                     $this->options[$name] = $value;
@@ -149,6 +205,10 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
                     return true;
                 },
                 function (string $name): bool {
+                    if ($this->deletesFail) {
+                        return false;
+                    }
+
                     unset($this->options[$name]);
 
                     return true;
@@ -167,14 +227,16 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
             };
             $sources = new SourceRepository($database);
 
+            $mailboxes = new MailboxRepository($database);
+
             return new MailboxesPage(
-                new MailboxRepository($database),
+                $mailboxes,
                 new InboundMessageRepository($database),
                 $sources,
                 new SourceRegistryService($sources, $clock),
                 new MailboxSettingsValidator(),
                 new MailboxConnectionTestService(
-                    new SourceHealthRecorder($sources, $clock),
+                    new SourceHealthRecorder($mailboxes, $clock),
                     static fn (): never => throw new RuntimeException('No connection in this test.')
                 ),
                 $this->secrets(),

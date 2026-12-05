@@ -241,7 +241,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
         use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
     use ADCT\ParishIntake\WordPress\Admin\ParserPage;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-    use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
+    use ADCT\ParishIntake\Intake\AttachmentRepository;
     use ADCT\ParishIntake\WordPress\Database\Schema;
     use ADCT\ParishIntake\WordPress\Export\StaticReportGenerator;
         use ADCT\ParishIntake\WordPress\Ocr\OcrSpaceProvider;

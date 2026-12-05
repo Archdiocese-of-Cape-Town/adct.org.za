@@ -7,7 +7,6 @@ namespace ADCT\ParishIntake\Infra\Storage;
 use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
 use ADCT\ParishIntake\Core\Ingestion\PermanentInboundHeaderReadException;
 use ADCT\ParishIntake\Core\Ports\InboundHeaderStorageInterface;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use InvalidArgumentException;
 use RuntimeException;
@@ -18,10 +17,7 @@ use Throwable;
  *
  * Files get random 64-hex names; only such names are ever resolved or deleted, so nothing can escape the directory.
  */
-final class PrivateStorage implements
-    InboundMailStorageInterface,
-    InboundMailStorageReaderInterface,
-    InboundHeaderStorageInterface
+final class PrivateStorage implements InboundMailStorageReaderInterface, InboundHeaderStorageInterface
 {
     private const DIRECTORY_NAME = 'adct-parish-intake';
     private const PRIVATE_SUBDIRECTORY = 'private';

@@ -33,10 +33,18 @@ final class SchemaInstaller
             return true;
         }
 
-        if (
-            $stored !== 0
-            && ($stored < self::LAST_CHAIN_VERSION || $stored > SchemaDefinitions::VERSION)
-        ) {
+        if ($stored > SchemaDefinitions::VERSION) {
+            $this->reportFailure(sprintf(
+                'This database was created by a newer build of Parish Intake (schema version %d; this build uses %d). '
+                . 'Install that build again; downgrading is not supported.',
+                $stored,
+                SchemaDefinitions::VERSION
+            ));
+
+            return false;
+        }
+
+        if ($stored !== 0 && $stored < self::LAST_CHAIN_VERSION) {
             $this->reportFailure(sprintf(
                 'This database was created by an older pre-release build of Parish Intake (schema version %d). '
                 . 'Install the plugin on a fresh database; pre-release databases are not upgraded (ADR 0026).',

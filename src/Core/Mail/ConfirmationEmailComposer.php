@@ -6,12 +6,12 @@ namespace ADCT\ParishIntake\Core\Mail;
 
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Ingestion\EmailAddressSafety;
-use ADCT\ParishIntake\Core\Ingestion\InboundMailPolicy;
-use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
 use ADCT\ParishIntake\Core\Ports\ConfirmationActionLinkProviderInterface;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Intake\InboundMailPolicy;
+use ADCT\ParishIntake\Intake\InboundMessageRecord;
 use JsonException;
 use RuntimeException;
 

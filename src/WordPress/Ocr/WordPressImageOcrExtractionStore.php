@@ -8,7 +8,7 @@ use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Ocr\StoredImageAttachment;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\ImageExtractionStoreInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use InvalidArgumentException;
 
 /**

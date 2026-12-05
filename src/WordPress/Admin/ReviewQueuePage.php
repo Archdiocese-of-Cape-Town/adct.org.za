@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Admin;
 
-use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
+use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendCooldownException;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendOutcome;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendService;
@@ -20,10 +19,11 @@ use ADCT\ParishIntake\Core\Review\CandidateEditResult;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
+use ADCT\ParishIntake\Intake\InboundMessageRepository;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
 use DateTimeImmutable;
 use DateTimeZone;

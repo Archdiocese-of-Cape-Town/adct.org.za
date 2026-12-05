@@ -6,7 +6,6 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Publishing;
 
 require_once __DIR__ . '/../../../Support/WordPressMediaStubs.php';
 
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
 use ADCT\ParishIntake\Core\Publishing\SourceAttachment;

@@ -6,7 +6,6 @@ namespace ADCT\ParishIntake\Core\Mail;
 
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Ingestion\EmailAddressSafety;
-use ADCT\ParishIntake\Core\Ingestion\InboundMailPolicy;
 use ADCT\ParishIntake\Core\Ports\ConfirmationActionLinkProviderInterface;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Mail\MailPriority;
@@ -16,6 +15,8 @@ use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
 use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Intake\InboundMailPolicy;
+use RuntimeException;
 use Throwable;
 
 /**

@@ -5,7 +5,6 @@ namespace ADCT\ParishIntake\WordPress\Admin;
 use ADCT\ParishIntake\Core\Approval\ApprovalReminderSettings;
 use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
-use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
 use ADCT\ParishIntake\Core\Parsing\Ai\NullAiProvider;
@@ -24,11 +23,11 @@ use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Infra\Audit\AuditWriter;
 use ADCT\ParishIntake\Infra\Audit\SettingsAuditRecorder;
 use ADCT\ParishIntake\Infra\Settings\Secrets;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Ai\OpenAiCompatibleProvider;
 use ADCT\ParishIntake\WordPress\Approval\ApprovalReminderOptionReader;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Database\Schema;
 use ADCT\ParishIntake\WordPress\Export\StaticReportGenerator;
 use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
@@ -131,8 +130,10 @@ final class ParserPage
         ?AttachmentImageEndpoint $imageEndpoint = null,
         private ?AuditWriter $audit = null,
         private ?ActorResolver $actorResolver = null,
-        private ?Secrets $secrets = null
+        private ?Secrets $secrets = null,
+        ?AiTimeBudget $aiTimeBudget = null
     ) {
+        $this->aiTimeBudget = $aiTimeBudget;
         $this->schema = $schema;
         $this->pipelineFactory = $pipelineFactory;
         $this->reportGenerator = $reportGenerator;

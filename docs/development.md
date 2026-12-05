@@ -95,9 +95,9 @@ This creates `dist/adct-parish-intake.zip`. The script installs production depen
 
 Inbound RFC 822 parsing uses the pre-approved pure-PHP `zbateson/mail-mime-parser` 4.x package (PHP 8.1+, BSD-2-Clause; see [ADR 0012](decisions/0012-pure-php-mime-parser.md) and [ADR 0014](decisions/0014-mail-mime-parser-4-x.md)). It and its runtime dependencies are included in the Strauss-prefixed release; no `ext-imap` or `ext-dom` is needed. Stay on 4.x: the 3.0.8 and 3.0.9 releases narrow `guzzlehttp/psr7` to `^2.5` and force a major-version downgrade of the transitive set, and 3.0.7 is delisted from Packagist.
 
-Mailbox access uses `Infra\Imap\ImapEngineMailbox` over `directorytree/imapengine` behind `Core\Ports\MailboxInterface` ([ADR 0027](decisions/0027-imap-client-library.md)); no `ext-imap` is needed. `define('ADCT_PI_IMAP_CLIENT', 'legacy');` selects the old built-in client until S8 removes it. TLS peer verification is enabled by default; plain IMAP and disabled peer verification require an explicit test-only configuration. Messages larger than the configurable 30 MiB default are rejected before their bodies are fetched.
+Mailbox access uses `Intake\Imap\ImapEngineMailbox` over `directorytree/imapengine` behind `Intake\Imap\MailboxInterface` ([ADR 0027](decisions/0027-imap-client-library.md)); no `ext-imap` is needed. `define('ADCT_PI_IMAP_CLIENT', 'legacy');` selects the old built-in client until S8 removes it. TLS peer verification is enabled by default; plain IMAP and disabled peer verification require an explicit test-only configuration. Messages larger than the configurable 30 MiB default are rejected before their bodies are fetched.
 
-The IMAP protocol tests (`tests/Unit/Infra/Imap`) use a scripted transport, run every case against both clients and are part of PHPUnit's regular unit suite. The separate GreenMail integration test is in the `greenmail` group and is not part of `composer test`:
+The IMAP protocol tests (`tests/Unit/Intake/Imap`) use a scripted transport, run every case against both clients and are part of PHPUnit's regular unit suite. The separate GreenMail integration test is in the `greenmail` group and is not part of `composer test`:
 
 ```powershell
 docker network create adct-imap-test

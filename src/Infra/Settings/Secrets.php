@@ -9,8 +9,10 @@ use InvalidArgumentException;
 
 /**
  * API keys and mailbox passwords: a non-empty wp-config.php constant wins over the stored option.
- * The shared ADCT_PI_IMAP_PASSWORD constant is only used for a mailbox whose host and username an
- * administrator approved, so editing a mailbox cannot send it to another server.
+ * Every mailbox password is tied to the mailbox's host and username, so editing a mailbox cannot
+ * send it to another server: a wp-config.php constant (the mailbox's own or the shared
+ * ADCT_PI_IMAP_PASSWORD) is only used for an account an administrator approved, and a stored
+ * password is saved with the account it was entered for.
  *
  * Values are never exposed through debug output; stored options are written exactly as typed
  * (surrounding whitespace trimmed) and never autoloaded.
@@ -23,6 +25,9 @@ final class Secrets
 
     /** Per-mailbox option holding the host+username fingerprint an administrator approved for the shared constant. */
     private const SHARED_APPROVAL_OPTION = 'adct_parish_intake_imap_shared_approval';
+
+    /** The same, for the mailbox's own ADCT_PI_IMAP_PASSWORD_<MAILBOX> constant. */
+    private const CONSTANT_APPROVAL_OPTION = 'adct_parish_intake_imap_constant_approval';
 
     /** Set once keys saved before secrets were non-autoloaded have been switched off autoload. */
     public const AUTOLOAD_UPGRADE_OPTION = 'adct_pi_secrets_autoload_off';
@@ -118,7 +123,7 @@ final class Secrets
     /**
      * The secret's value: the constant when defined, else the stored option, else ''.
      *
-     * A scoped mailbox password never falls back to the shared constant here; use resolveMailboxPassword().
+     * Not for mailbox passwords, which are bound to an account; use resolveMailboxPassword().
      */
     public function resolve(string $secretId, ?string $scope = null): string
     {
@@ -142,8 +147,9 @@ final class Secrets
     }
 
     /**
-     * A mailbox's password: its own constant, else the shared ADCT_PI_IMAP_PASSWORD constant when an
-     * administrator approved this host and username, else its stored option, else ''.
+     * A mailbox's password for this host and username: its own constant, else the shared constant,
+     * each only once an administrator approved the account; else the password stored for this
+     * account; else ''.
      */
     public function resolveMailboxPassword(string $scope, string $accountFingerprint): string
     {
@@ -151,7 +157,7 @@ final class Secrets
 
         return $constant !== null
             ? (string) $this->read($this->constantReader, $constant)
-            : ($this->read($this->optionReader, self::optionName(self::IMAP_PASSWORD, $scope)) ?? '');
+            : ($this->storedMailboxPassword($scope, $accountFingerprint) ?? '');
     }
 
     /** The constant resolveMailboxPassword() would use, or null when it uses the stored option. */
@@ -159,7 +165,7 @@ final class Secrets
     {
         $own = $this->configuredConstantName(self::IMAP_PASSWORD, $scope);
 
-        if ($own !== null) {
+        if ($own !== null && $this->isMailboxConstantApproved($scope, $accountFingerprint)) {
             return $own;
         }
 
@@ -169,6 +175,43 @@ final class Secrets
                 : null;
     }
 
+    public function isMailboxConstantApproved(string $scope, string $accountFingerprint): bool
+    {
+        return $this->matchesApproval(self::approvalOption(self::CONSTANT_APPROVAL_OPTION, $scope), $accountFingerprint);
+    }
+
+    /** Records that an administrator allows the mailbox's own constant for this host and username. */
+    public function approveMailboxConstant(string $scope, string $accountFingerprint): bool
+    {
+        self::assertFingerprint($accountFingerprint);
+
+        return ($this->optionWriter)(self::approvalOption(self::CONSTANT_APPROVAL_OPTION, $scope), $accountFingerprint);
+    }
+
+    public function revokeMailboxConstant(string $scope): bool
+    {
+        return ($this->optionDeleter)(self::approvalOption(self::CONSTANT_APPROVAL_OPTION, $scope));
+    }
+
+    /** Stores a mailbox password together with the account it was entered for, in one option. */
+    public function storeMailboxPassword(string $scope, string $accountFingerprint, string $submitted): bool
+    {
+        self::assertFingerprint($accountFingerprint);
+        $value = self::clean($submitted);
+
+        if ($value === '') {
+            throw new InvalidArgumentException('An empty secret cannot be stored.');
+        }
+
+        return ($this->optionWriter)(self::optionName(self::IMAP_PASSWORD, $scope), $accountFingerprint . ':' . $value);
+    }
+
+    /** Whether a stored password exists and was entered for this host and username. */
+    public function hasStoredMailboxPassword(string $scope, string $accountFingerprint): bool
+    {
+        return $this->storedMailboxPassword($scope, $accountFingerprint) !== null;
+    }
+
     public function isSharedMailboxPasswordDefined(): bool
     {
         return $this->configuredConstantName(self::IMAP_PASSWORD) !== null;
@@ -176,24 +219,20 @@ final class Secrets
 
     public function isSharedMailboxPasswordApproved(string $scope, string $accountFingerprint): bool
     {
-        $approved = $this->read($this->optionReader, self::sharedApprovalOption($scope));
-
-        return $approved !== null && $accountFingerprint !== '' && hash_equals($approved, $accountFingerprint);
+        return $this->matchesApproval(self::approvalOption(self::SHARED_APPROVAL_OPTION, $scope), $accountFingerprint);
     }
 
     /** Records that an administrator allows the shared constant for this host and username. */
     public function approveSharedMailboxPassword(string $scope, string $accountFingerprint): bool
     {
-        if (preg_match('/\A[a-f0-9]{64}\z/', $accountFingerprint) !== 1) {
-            throw new InvalidArgumentException('A mailbox account fingerprint must be a SHA-256 value.');
-        }
+        self::assertFingerprint($accountFingerprint);
 
-        return ($this->optionWriter)(self::sharedApprovalOption($scope), $accountFingerprint);
+        return ($this->optionWriter)(self::approvalOption(self::SHARED_APPROVAL_OPTION, $scope), $accountFingerprint);
     }
 
     public function revokeSharedMailboxPassword(string $scope): bool
     {
-        return ($this->optionDeleter)(self::sharedApprovalOption($scope));
+        return ($this->optionDeleter)(self::approvalOption(self::SHARED_APPROVAL_OPTION, $scope));
     }
 
     /** Deletes a mailbox's stored password. */
@@ -279,11 +318,40 @@ final class Secrets
         return get_option($option, false) === false;
     }
 
-    private static function sharedApprovalOption(string $scope): string
+    private static function approvalOption(string $prefix, string $scope): string
     {
-        self::assertScoped(self::IMAP_PASSWORD);
+        return $prefix . '_' . strtolower(self::mailboxSuffix($scope));
+    }
 
-        return self::SHARED_APPROVAL_OPTION . '_' . strtolower(self::mailboxSuffix($scope));
+    private function matchesApproval(string $option, string $accountFingerprint): bool
+    {
+        $approved = $this->read($this->optionReader, $option);
+
+        return $approved !== null && $accountFingerprint !== '' && hash_equals($approved, $accountFingerprint);
+    }
+
+    /** The stored password when it was saved for this account (stored as "<fingerprint>:<password>"). */
+    private function storedMailboxPassword(string $scope, string $accountFingerprint): ?string
+    {
+        $stored = $this->read($this->optionReader, self::optionName(self::IMAP_PASSWORD, $scope));
+
+        if (
+            $stored === null
+            || $accountFingerprint === ''
+            || preg_match('/\A([a-f0-9]{64}):(.+)\z/s', $stored, $parts) !== 1
+            || ! hash_equals($parts[1], $accountFingerprint)
+        ) {
+            return null;
+        }
+
+        return $parts[2];
+    }
+
+    private static function assertFingerprint(string $accountFingerprint): void
+    {
+        if (preg_match('/\A[a-f0-9]{64}\z/', $accountFingerprint) !== 1) {
+            throw new InvalidArgumentException('A mailbox account fingerprint must be a SHA-256 value.');
+        }
     }
 
     private function read(Closure $reader, string $name): ?string

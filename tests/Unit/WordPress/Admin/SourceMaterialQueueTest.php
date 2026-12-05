@@ -806,7 +806,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
                             new \ADCT\ParishIntake\Core\Review\ReviewQueuePolicy()
                         ),
                         $this->publisher(),
-                        attachments: new \ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository($database),
+                        attachments: new \ADCT\ParishIntake\Intake\AttachmentRepository($database),
                         storage: new StoredInboundStorage(),
                         sourceMaterial: $store
                     );

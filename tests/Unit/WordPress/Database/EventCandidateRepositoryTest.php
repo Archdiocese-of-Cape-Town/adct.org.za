@@ -6,9 +6,9 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Database;
 
 use ADCT\ParishIntake\Core\Parsing\ParseOutcome;
 use ADCT\ParishIntake\Core\Parsing\ParseResult;
+use ADCT\ParishIntake\Intake\EventCandidateStore;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressEventCandidateStore;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
@@ -86,7 +86,7 @@ final class EventCandidateRepositoryTest extends TestCase
         $candidate->setNeedsReprocess(true);
         $candidate->setBlockMetadata(0, 'A short, fictional source excerpt.');
         $outcome = new ParseOutcome([$candidate], [], [], [], $candidate);
-        $store = new WordPressEventCandidateStore(new EventCandidateRepository($database));
+        $store = new EventCandidateStore(new EventCandidateRepository($database));
 
         $store->replaceDraftCandidatesForMessage(41, $outcome, '2026-09-25 04:10:00');
 

@@ -40,4 +40,19 @@ final class MessageContentHasherTest extends TestCase
             $hasher->hash('Example event', [hash('sha256', 'second poster')])
         );
     }
+
+    public function testTheSenderIsPartOfTheIdentityWhenGiven(): void
+    {
+        $hasher = new MessageContentHasher();
+
+        self::assertNotSame(
+            $hasher->hash('Example event', [], 'one@example.test'),
+            $hasher->hash('Example event', [], 'two@example.test')
+        );
+        self::assertSame(
+            $hasher->hash('Example event', [], ' One@Example.test '),
+            $hasher->hash('Example event', [], 'one@example.test')
+        );
+        self::assertNotSame($hasher->hash('Example event'), $hasher->hash('Example event', [], ''));
+    }
 }

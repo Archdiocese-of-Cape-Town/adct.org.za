@@ -1,15 +1,17 @@
 <?php
 
-use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Approval\ApprovalRoute;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
 use ADCT\ParishIntake\Core\Approval\ApproverSettings;
+use ADCT\ParishIntake\Core\Auth\Capabilities;
+use ADCT\ParishIntake\Core\Auth\VersionedRoleInstaller;
+use ADCT\ParishIntake\Core\Database\SchemaDefinitions;
 use ADCT\ParishIntake\Core\Directory\ContactService;
-use ADCT\ParishIntake\Core\Directory\SenderTrust;
-use ADCT\ParishIntake\Core\Directory\DirectorySnapshot;
 use ADCT\ParishIntake\Core\Directory\DeaneryCsvImporter;
+use ADCT\ParishIntake\Core\Directory\DirectorySnapshot;
 use ADCT\ParishIntake\Core\Directory\ImportRow;
 use ADCT\ParishIntake\Core\Directory\ParishCsvImporter;
+use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Directory\Venue;
 use ADCT\ParishIntake\Core\Directory\VenueAdministrationService;
 use ADCT\ParishIntake\Core\Directory\VenueDirectoryImporter;
@@ -19,71 +21,68 @@ use ADCT\ParishIntake\Core\Events\OccurrenceExpander;
 use ADCT\ParishIntake\Core\Events\OccurrenceWindow;
 use ADCT\ParishIntake\Core\Events\RRulePresetMapper;
 use ADCT\ParishIntake\Core\Events\RRuleValidator;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
+use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResult;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
-use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
-use ADCT\ParishIntake\Core\Ingestion\InboundAttachmentRecord;
-use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
-use ADCT\ParishIntake\Core\Jobs\InboundMessageProcessingJob;
-use ADCT\ParishIntake\Infra\Jobs\JobRunner;
-use ADCT\ParishIntake\Core\Parsing\Pipeline;
-use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettingsValidator;
-use ADCT\ParishIntake\Infra\Mail\MailPriority;
-use ADCT\ParishIntake\Infra\Mail\MailQueueDispatchStatus;
-use ADCT\ParishIntake\Infra\Mail\MailQueue;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
-use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailPreviewService;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
-use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
-use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
+use ADCT\ParishIntake\Core\Parsing\Pipeline;
+use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Infra\Settings\Secrets;
+use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
 use ADCT\ParishIntake\Core\Sources\Source;
-use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
 use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
 use ADCT\ParishIntake\Core\Sources\SourceRole;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Sources\SourceType;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\Core\Auth\VersionedRoleInstaller;
-use ADCT\ParishIntake\Core\Database\SchemaDefinitions;
-use ADCT\ParishIntake\WordPress\Database\SchemaInstaller;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
+use ADCT\ParishIntake\Infra\Jobs\JobLock;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
+use ADCT\ParishIntake\Infra\Mail\MailPriority;
+use ADCT\ParishIntake\Infra\Mail\MailQueue;
+use ADCT\ParishIntake\Infra\Mail\MailQueueDispatchStatus;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
+use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
+use ADCT\ParishIntake\Infra\Settings\Secrets;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
+use ADCT\ParishIntake\Intake\EventCandidateStore;
+use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
+use ADCT\ParishIntake\Intake\InboundAttachmentRecord;
+use ADCT\ParishIntake\Intake\InboundMessageProcessingJob;
+use ADCT\ParishIntake\Intake\InboundMessageRecord;
+use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Intake\InboundMessageStore;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
+use ADCT\ParishIntake\Intake\SourceHealthRecorder;
+use ADCT\ParishIntake\WordPress\Admin\OutboundMailPage;
+use ADCT\ParishIntake\WordPress\Auth\WordPressConfirmationActionLinkProvider;
+use ADCT\ParishIntake\WordPress\Change\ChangeHistoryBox;
 use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
+use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
+use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
+use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
+use ADCT\ParishIntake\WordPress\Database\Repository\OccurrenceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\MailboxRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\OccurrenceRepository;
+use ADCT\ParishIntake\WordPress\Database\SchemaInstaller;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
-use ADCT\ParishIntake\WordPress\Admin\OutboundMailPage;
-use ADCT\ParishIntake\WordPress\Plugin;
-use ADCT\ParishIntake\WordPress\Database\WordPressInboundMessageStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressEventCandidateStore;
-use ADCT\ParishIntake\WordPress\Directory\DirectoryImportService;
 use ADCT\ParishIntake\WordPress\Directory\DeaneryApproverAssignmentService;
+use ADCT\ParishIntake\WordPress\Directory\DirectoryImportService;
 use ADCT\ParishIntake\WordPress\Directory\WordPressDirectoryVersionStore;
-use ADCT\ParishIntake\WordPress\Change\ChangeHistoryBox;
 use ADCT\ParishIntake\WordPress\Events\EventEditor;
 use ADCT\ParishIntake\WordPress\Events\EventPostType;
 use ADCT\ParishIntake\WordPress\Events\WordPressEventOccurrenceMaintenance;
-use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
-use ADCT\ParishIntake\WordPress\Auth\WordPressConfirmationActionLinkProvider;
-use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailJobSource;
-use ADCT\ParishIntake\Infra\Jobs\JobLock;
-use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressInboundMessageProcessingFailureLogger;
+use ADCT\ParishIntake\WordPress\Plugin;
 
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-admin/includes/user.php';
@@ -470,6 +469,22 @@ if (
     || get_option(SchemaInstaller::ERROR_OPTION, '') !== ''
 ) {
     $fail('A database at the retired chain version 11 was not re-stamped to the baseline schema version.');
+}
+
+// WP-Cron never fires admin_init: a cron request upgrades the schema on init before any job runs.
+update_option(SchemaInstaller::VERSION_OPTION, 12, false);
+add_filter('wp_doing_cron', '__return_true');
+
+foreach ($GLOBALS['wp_filter']['init']->callbacks[1] ?? [] as $callback) {
+    if (is_array($callback['function']) && ($callback['function'][1] ?? null) === 'maybeRunDatabaseMigrationsForCron') {
+        call_user_func($callback['function']);
+    }
+}
+
+remove_filter('wp_doing_cron', '__return_true');
+
+if ((int) get_option(SchemaInstaller::VERSION_OPTION, 0) !== SchemaDefinitions::VERSION) {
+    $fail('A cron request did not upgrade a version 12 database before running jobs.');
 }
 
 require_once __DIR__ . '/ActionTokenEndpointCheck.php';
@@ -1395,7 +1410,7 @@ $sourceRepository = new SourceRepository($database);
 $clock = new SystemClock();
 $contactService = new ContactService($contactRepository, $clock);
 $sourceRegistry = new SourceRegistryService($sourceRepository, $clock);
-$sourceHealthRecorder = new SourceHealthRecorder($sourceRepository, $clock);
+$sourceHealthRecorder = new SourceHealthRecorder(new MailboxRepository($database), $clock);
 $venueImporter = new VenueDirectoryImporter($venueRepository, $clock);
 $importService = new DirectoryImportService(
     new ParishCsvImporter(),
@@ -3279,7 +3294,7 @@ if (has_action('adct_pi_job_send_mail') === false) {
 
 $inboundMessageRepository = new InboundMessageRepository($mailboxDatabase);
 $attachmentRepository = new AttachmentRepository($mailboxDatabase);
-$inboundMessageStore = new WordPressInboundMessageStore(
+$inboundMessageStore = new InboundMessageStore(
     $mailboxDatabase,
     $inboundMessageRepository,
     $attachmentRepository
@@ -4100,8 +4115,7 @@ $processingJob = new InboundMessageProcessingJob(
     $processingStorage,
     new MimeMessageParser(),
     static fn (): Pipeline => $processingPipelineFactory->create(),
-    new WordPressEventCandidateStore(new EventCandidateRepository($mailboxDatabase)),
-    new WordPressInboundMessageProcessingFailureLogger(),
+    new EventCandidateStore(new EventCandidateRepository($mailboxDatabase)),
     $processingDirectory,
     $processingClock
 );

@@ -4,19 +4,20 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Jobs;
 
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
-use ADCT\ParishIntake\Core\Ports\ProcessedMailboxMessageStoreInterface;
 use ADCT\ParishIntake\Infra\Jobs\JobLock;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\Infra\Jobs\JobState;
 use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
+use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
+use ADCT\ParishIntake\Intake\Imap\MailboxMoveReceipt;
+use ADCT\ParishIntake\Intake\Imap\MailboxSearchCriteria;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettings;
+use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionCleanupJob;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
@@ -658,7 +659,7 @@ final class RetentionTestDependencies
     }
 }
 
-final class RetentionProcessedMailboxMessageStore implements ProcessedMailboxMessageStoreInterface
+final class RetentionProcessedMailboxMessageStore extends ProcessedMailboxMessageStore
 {
     /**
      * @var list<array{
@@ -682,6 +683,10 @@ final class RetentionProcessedMailboxMessageStore implements ProcessedMailboxMes
      */
     public array $lookups = [];
 
+    public function __construct()
+    {
+    }
+
     public function add(
         MailboxSettings $settings,
         int $uidValidity,
@@ -699,7 +704,7 @@ final class RetentionProcessedMailboxMessageStore implements ProcessedMailboxMes
 
     public function recordMoved(
         MailboxSettings $settings,
-        \ADCT\ParishIntake\Core\Ingestion\MailboxMoveReceipt $receipt,
+        \ADCT\ParishIntake\Intake\Imap\MailboxMoveReceipt $receipt,
         DateTimeImmutable $internalDate,
         DateTimeImmutable $recordedAt
     ): void {
@@ -1073,7 +1078,7 @@ final class RetentionTestStorage implements InboundMailStorageReaderInterface
     }
 }
 
-final class RetentionMailboxSettingsStore implements MailboxSettingsStoreInterface
+final class RetentionMailboxSettingsStore extends MailboxRepository
 {
     /**
      * @param list<MailboxSettings> $mailboxes
@@ -1162,12 +1167,17 @@ final class RetentionMailbox implements MailboxInterface
         return $uids;
     }
 
-    public function fetch(int $uid): \ADCT\ParishIntake\Core\Ingestion\RawMailMessage
+    public function fetch(int $uid): \ADCT\ParishIntake\Intake\Imap\RawMailMessage
     {
         throw new RuntimeException('Not used in retention tests.');
     }
 
     public function move(int $uid, string $folder): void
+    {
+        throw new RuntimeException('Not used in retention tests.');
+    }
+
+    public function moveWithReceipt(int $uid, string $folder): ?MailboxMoveReceipt
     {
         throw new RuntimeException('Not used in retention tests.');
     }

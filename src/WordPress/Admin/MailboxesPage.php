@@ -8,13 +8,6 @@ use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResult;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
-use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestResult;
-use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestService;
-use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestStatus;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettingsValidator;
-use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Sources\Source;
 use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
@@ -23,8 +16,15 @@ use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Sources\SourceType;
 use ADCT\ParishIntake\Infra\Admin\AdminScreen;
 use ADCT\ParishIntake\Infra\Settings\Secrets;
-use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\MailboxRepository;
+use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
+use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Intake\MailboxConnectionTestResult;
+use ADCT\ParishIntake\Intake\MailboxConnectionTestService;
+use ADCT\ParishIntake\Intake\MailboxConnectionTestStatus;
+use ADCT\ParishIntake\Intake\MailboxPollingJob;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettings;
+use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use DomainException;
 use InvalidArgumentException;
@@ -158,8 +158,14 @@ final class MailboxesPage extends AdminScreen
             ], $current?->id ?? 0, $current?->sourceId ?? 0);
             $source = $this->saveSourceForMailbox($settings, $current);
             $settings = $settings->withIdentity($current?->id ?? 0, $source->id);
+
+            // Withdrawn before the new host is saved, so a failure cannot leave them pointing at it.
+            if ($current !== null && $current->accountFingerprint() !== $settings->accountFingerprint()) {
+                $this->forgetAccountSecrets($current->secretScope());
+            }
+
             $saved = $this->mailboxes->saveMailbox($settings, self::utcTimestamp($this->clock));
-            $this->saveSharedPasswordApproval($saved, $current);
+            $this->saveConstantApprovals($saved, $current);
             $this->savePassword($saved, $current, $password, isset($_POST['remove_password']));
         } catch (DomainException | InvalidArgumentException $failure) {
             wp_die(esc_html($failure->getMessage()), esc_html__('Mailbox update failed', 'adct-parish-intake'), [
@@ -474,6 +480,11 @@ final class MailboxesPage extends AdminScreen
             : Secrets::constantName(Secrets::IMAP_PASSWORD, $scope);
         $hasStoredPassword = $scope !== null
             && $this->secrets->hasStoredOption(Secrets::IMAP_PASSWORD, $scope);
+        $storedPasswordUsable = $scope !== null
+            && $this->secrets->hasStoredMailboxPassword($scope, $settings->accountFingerprint());
+        $ownConstantWaiting = $scope !== null
+            && $constantName === null
+            && $this->secrets->isConstantConfigured(Secrets::IMAP_PASSWORD, $scope);
         $sharedDefined = $this->secrets->isSharedMailboxPasswordDefined();
         $sharedApproved = $scope !== null
             && $this->secrets->isSharedMailboxPasswordApproved($scope, $settings->accountFingerprint());
@@ -526,14 +537,19 @@ final class MailboxesPage extends AdminScreen
                                     <label><input type="checkbox" name="remove_password" value="1" /> Remove saved password</label>
                                 <?php endif; ?>
                             <?php else : ?>
-                                <?php if ($mailboxConstantName !== null) : ?>
+                                <?php if ($ownConstantWaiting) : ?>
+                                    <p class="description"><code><?php echo esc_html((string) $mailboxConstantName); ?></code> is set in wp-config.php but is not used until an administrator saves this mailbox, which approves it for this host and username.</p>
+                                <?php elseif ($mailboxConstantName !== null) : ?>
                                     <p class="description">To use wp-config.php for this mailbox, define <code><?php echo esc_html($mailboxConstantName); ?></code>.</p>
                                 <?php else : ?>
                                     <p class="description">After saving this mailbox, its form will show the per-mailbox password constant name.</p>
                                 <?php endif; ?>
                                 <input id="<?php echo esc_attr($prefix); ?>-password" class="regular-text" name="password" type="password" autocomplete="new-password" />
-                                <?php if ($hasStoredPassword) : ?>
+                                <?php if ($storedPasswordUsable) : ?>
                                     <p class="description">A password is saved. Leave blank to keep it.</p>
+                                    <label><input type="checkbox" name="remove_password" value="1" /> Remove saved password</label>
+                                <?php elseif ($hasStoredPassword) : ?>
+                                    <p class="description">The saved password was not entered for this host and username and is not used. Enter it again.</p>
                                     <label><input type="checkbox" name="remove_password" value="1" /> Remove saved password</label>
                                 <?php else : ?>
                                     <p class="description">Enter a password, or save the mailbox and configure its password constant before testing.</p>
@@ -545,7 +561,7 @@ final class MailboxesPage extends AdminScreen
                             <?php elseif ($sharedDefined && ! $sharedApproved) : ?>
                                 <p class="description">The shared <code><?php echo esc_html(Secrets::constantName(Secrets::IMAP_PASSWORD)); ?></code> password is only used after an administrator approves this host and username.</p>
                             <?php endif; ?>
-                            <p class="description">Changing the host or username removes the saved password; enter it again.</p>
+                            <p class="description">Changing the host or username removes the saved password and withdraws any wp-config.php approval; enter the password again.</p>
                             <p class="description">Database passwords are not encrypted by this plugin. Prefer a wp-config.php constant where practical.</p>
                         </td>
                     </tr>
@@ -629,14 +645,33 @@ final class MailboxesPage extends AdminScreen
         ));
     }
 
+    /** Removes every password and approval tied to the mailbox's previous host and username. */
+    private function forgetAccountSecrets(string $scope): void
+    {
+        if (! $this->secrets->revokeSharedMailboxPassword($scope) || ! $this->secrets->revokeMailboxConstant($scope)) {
+            throw new RuntimeException('The wp-config.php password approval could not be removed.');
+        }
+
+        $this->deleteSavedPassword($scope);
+    }
+
     /**
-     * Only an administrator may allow the shared constant, and only for the saved host and username.
-     * A non-administrator's save leaves the approval alone; a changed host or username no longer matches it.
+     * Only an administrator may allow a wp-config.php constant, and only for the saved host and username.
+     * The mailbox's own constant is approved by an administrator's save; the shared one needs its box ticked.
+     * A non-administrator's save leaves approvals alone; a changed host or username no longer matches them.
      */
-    private function saveSharedPasswordApproval(MailboxSettings $settings, ?MailboxSettings $current): void
+    private function saveConstantApprovals(MailboxSettings $settings, ?MailboxSettings $current): void
     {
         $scope = $settings->secretScope();
         $accountChanged = $current !== null && $current->accountFingerprint() !== $settings->accountFingerprint();
+
+        if (
+            current_user_can('manage_options')
+            && $this->secrets->isConstantConfigured(Secrets::IMAP_PASSWORD, $scope)
+            && ! $this->secrets->approveMailboxConstant($scope, $settings->accountFingerprint())
+        ) {
+            throw new RuntimeException('The mailbox password constant approval could not be saved.');
+        }
 
         if (current_user_can('manage_options') && isset($_POST['approve_shared_password'])) {
             if (! $this->secrets->approveSharedMailboxPassword($scope, $settings->accountFingerprint())) {
@@ -678,7 +713,7 @@ final class MailboxesPage extends AdminScreen
             return;
         }
 
-        if (! $this->secrets->store(Secrets::IMAP_PASSWORD, $scope, $password)) {
+        if (! $this->secrets->storeMailboxPassword($scope, $settings->accountFingerprint(), $password)) {
             throw new RuntimeException('The mailbox password could not be saved.');
         }
     }

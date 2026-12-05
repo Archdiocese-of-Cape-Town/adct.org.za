@@ -78,15 +78,15 @@ if (! class_exists(ADCT\ParishIntake\WordPress\Autoloader::class, false)
     || ! class_exists(ADCT\ParishIntake\Infra\Jobs\JobStateStore::class, false)
     || ! class_exists(ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint::class)
     || ! class_exists(ADCT\ParishIntake\Infra\Tokens\ActionTokenService::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\ImapMailbox::class)
-    || ! class_exists(ADCT\ParishIntake\Infra\Imap\ImapEngineMailbox::class)
-    || ! class_exists(ADCT\ParishIntake\Infra\Imap\ImapClients::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\ImapProtocolClient::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\StreamTransport::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\RawMailMessage::class)
-    || ! interface_exists(ADCT\ParishIntake\Core\Ingestion\Imap\TransportInterface::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\ImapMailbox::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\ImapEngineMailbox::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\ImapClients::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\ImapProtocolClient::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\StreamTransport::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\MailboxSearchCriteria::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\RawMailMessage::class)
+    || ! interface_exists(ADCT\ParishIntake\Intake\Imap\TransportInterface::class)
 ) {
     fwrite(STDERR, "Plugin autoloader did not load the bootstrap classes.\n");
     exit(1);
@@ -133,7 +133,7 @@ if (
 
 foreach ([
     ADCT\ParishIntake\Core\Ports\ClockInterface::class,
-    ADCT\ParishIntake\Core\Ports\MailboxInterface::class,
+    ADCT\ParishIntake\Intake\Imap\MailboxInterface::class,
     ADCT\ParishIntake\Infra\Mail\MailerInterface::class,
     ADCT\ParishIntake\Core\Ports\EventRepositoryInterface::class,
     ADCT\ParishIntake\Core\Ports\AiProviderInterface::class,
@@ -161,14 +161,14 @@ if (! is_file($pdfFixture)) {
     exit(1);
 }
 
-$pdfResult = (new ADCT\ParishIntake\WordPress\Pdf\PrinsFrankPdfTextExtractor())->extract(
+$pdfResult = (new ADCT\ParishIntake\Intake\Pdf\PrinsFrankPdfTextExtractor())->extract(
     $pdfFixture,
     ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits::defaults()
 );
 
 if ($pdfResult->status !== ADCT\ParishIntake\Core\Pdf\PdfExtractionResult::STATUS_EXTRACTED) {
     fwrite(STDERR, "Release PDF adapter did not extract text: status={$pdfResult->status} reason={$pdfResult->reason}\n");
-    fwrite(STDERR, "The prefixed PDF parser must stay reachable from the release; see src/WordPress/Pdf/PrinsFrankPdfTextExtractor.php.\n");
+    fwrite(STDERR, "The prefixed PDF parser must stay reachable from the release; see src/Intake/Pdf/PrinsFrankPdfTextExtractor.php.\n");
     exit(1);
 }
 
@@ -186,12 +186,12 @@ $imapScript = "* OK ready\r\nTAG1 OK login\r\n* CAPABILITY IMAP4rev1 UIDPLUS MOV
     . sprintf("* 1 FETCH (UID 5 RFC822.SIZE %1\$d INTERNALDATE \"01-Oct-2026 09:00:00 +0200\" FLAGS () BODY[] {%1\$d}\r\n", strlen($imapRaw))
     . $imapRaw . ")\r\nTAG5 OK fetch\r\n"
     . "* OK [COPYUID 9 5 41] moved\r\nTAG6 OK move\r\n";
-$imapTransport = new class ($imapScript) implements ADCT\ParishIntake\Core\Ingestion\Imap\TransportInterface {
+$imapTransport = new class ($imapScript) implements ADCT\ParishIntake\Intake\Imap\TransportInterface {
     public function __construct(private string $incoming)
     {
     }
 
-    public function connect(ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig $config): void
+    public function connect(ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig $config): void
     {
     }
 
@@ -226,11 +226,11 @@ $imapTransport = new class ($imapScript) implements ADCT\ParishIntake\Core\Inges
 };
 
 try {
-    $imapMailbox = new ADCT\ParishIntake\Infra\Imap\ImapEngineMailbox(
-        new ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig(
+    $imapMailbox = new ADCT\ParishIntake\Intake\Imap\ImapEngineMailbox(
+        new ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig(
             host: 'imap.example.test',
             port: 993,
-            encryption: ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption::SSL,
+            encryption: ADCT\ParishIntake\Intake\Imap\MailboxEncryption::SSL,
             username: 'release-check@example.test',
             password: 'release-check'
         ),
@@ -240,7 +240,7 @@ try {
     $imapReceipt = $imapMailbox->moveWithReceipt(5, 'Processed');
 } catch (Throwable $imapFailure) {
     fwrite(STDERR, 'Release IMAP adapter failed: ' . $imapFailure::class . ': ' . $imapFailure->getMessage() . "\n");
-    fwrite(STDERR, "The prefixed ImapEngine classes must stay reachable; see src/Infra/Imap/ImapEngine.php.\n");
+    fwrite(STDERR, "The prefixed ImapEngine classes must stay reachable; see src/Intake/Imap/ImapEngine.php.\n");
     exit(1);
 }
 

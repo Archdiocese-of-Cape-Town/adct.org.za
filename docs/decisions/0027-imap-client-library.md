@@ -8,8 +8,9 @@
 0017 called for an IMAP library but named none. The owner chose `directorytree/imapengine` (MIT, pure PHP, no `ext-imap`). The mailbox port's rules stay: verified TLS, no plaintext outside tests, a size check before downloading, UIDVALIDITY checkpoints and exact `COPYUID` receipts.
 
 ## Decision
-- Require `directorytree/imapengine:^1.27`. `Infra\Imap\ImapEngineMailbox` implements the mailbox, move-receipt and retention ports.
+- Require `directorytree/imapengine:^1.27`. `Intake\Imap\ImapEngineMailbox` (first `Infra\Imap`) implements the mailbox and retention ports; move receipts are part of `MailboxInterface`.
 - ImapEngine frames commands and parses responses. Our `StreamTransport` keeps the socket: TLS verification, timeouts and a 1 MiB line cap. A literal over the size limit closes the connection before it is read.
+- ImapEngine tokenizes the free text of status replies, so an unbalanced `"`, `<`, `[`, `{` or `(` in a server's message would make it read on into the next lines (a rejected login reported as a timeout). `ImapEngineStream` blanks those characters in the text of `OK`/`NO`/`BAD`/`BYE`/`PREAUTH` and `+` lines, keeping a well-formed leading response code; literals are never touched. A server that closes the connection is a `ConnectionFailed`, not a `ProtocolError`, and an unsolicited `FETCH` without a UID is skipped.
 - The adapter uses ImapEngine's connection layer. Its Folder/Message API cannot refuse a message by `RFC822.SIZE` before download. It also reads `COPYUID` only from the tagged reply, but Dovecot sends it untagged after `UID MOVE` (RFC 6851). The adapter reads both, and the legacy client now does too.
 - The adapter finds library classes by name (ADR 0024). `ImapEngine::alias()` points a local name at the prefixed or plain class, so the adapter can extend and implement them.
 - ImapEngine is the default. `define('ADCT_PI_IMAP_CLIENT', 'legacy')` keeps the old client available until CI shows both clients behave the same. The scripted unit tests and the GreenMail tests run against both. S8 deletes the old client.

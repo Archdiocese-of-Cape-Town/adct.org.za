@@ -42,7 +42,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
     use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
     use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-    use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
+    use ADCT\ParishIntake\Intake\AttachmentRepository;
     use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
     use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
     use DateTimeImmutable;

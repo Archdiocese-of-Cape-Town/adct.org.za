@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Integration\Imap;
 
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxMoveReceiptProviderInterface;
 use ADCT\ParishIntake\Core\Ports\ProcessedMailRetentionInterface;
-use ADCT\ParishIntake\Infra\Imap\ImapClients;
+use ADCT\ParishIntake\Intake\Imap\ImapClients;
+use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
 
 /** Runs each GreenMail test against both IMAP clients until S8 removes the legacy one (ADR 0027). */
 trait GreenMailClients
@@ -31,7 +30,7 @@ trait GreenMailClients
 
     private function openMailbox(
         MailboxConnectionConfig $config,
-    ): MailboxInterface&MailboxMoveReceiptProviderInterface&ProcessedMailRetentionInterface {
+    ): MailboxInterface&ProcessedMailRetentionInterface {
         return ImapClients::open($config, $this->client);
     }
 

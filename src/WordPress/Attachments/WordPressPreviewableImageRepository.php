@@ -7,7 +7,7 @@ namespace ADCT\ParishIntake\WordPress\Attachments;
 use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ports\PreviewableImageRepositoryInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use Throwable;
 
 /**

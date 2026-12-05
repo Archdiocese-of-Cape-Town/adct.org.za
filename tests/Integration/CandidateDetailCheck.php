@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailComposer;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
@@ -11,19 +10,20 @@ use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Support\SystemClock;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
+use ADCT\ParishIntake\Intake\InboundMessageRepository;
 use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
 use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
 use ADCT\ParishIntake\WordPress\Auth\WordPressConfirmationActionLinkProvider;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
-use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailResendSource;
 use ADCT\ParishIntake\WordPress\Plugin;
 

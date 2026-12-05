@@ -6,8 +6,8 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Ocr;
 
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Ocr\WordPressImageOcrExtractionStore;
 use DateTimeImmutable;
 use DateTimeZone;

@@ -43,10 +43,8 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Jobs {
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
     use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
     use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
-    use ADCT\ParishIntake\WordPress\Jobs\WordPressInboundMessageProcessingFailureLogger;
     use DateTimeImmutable;
     use PHPUnit\Framework\TestCase;
-    use RuntimeException;
 
     final class HealthAlertsTest extends TestCase
     {
@@ -201,16 +199,6 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Jobs {
             $failures = 0;
             $alerts->check();
             self::assertArrayNotHasKey('adct_pi_health_incident_source_19', $GLOBALS['wpdb']->rows);
-        }
-
-        public function testInboundProcessingFailureLogContainsOnlyDiagnosticMetadata(): void
-        {
-            $logger = new WordPressInboundMessageProcessingFailureLogger();
-            $logger->logFailure(41, 'pipeline_parse', RuntimeException::class);
-
-            self::assertSame([
-                '[ADCT Parish Intake] Inbound message processing failed (message_id=41 context=pipeline_parse exception=RuntimeException).',
-            ], self::$logs);
         }
     }
 }

@@ -6,26 +6,26 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Database;
 
 use ADCT\ParishIntake\Core\Approval\ApprovalRoute;
 use ADCT\ParishIntake\Core\Approval\ApproverSettings;
-use ADCT\ParishIntake\Core\Ingestion\MailboxCheckpoint;
+use ADCT\ParishIntake\Core\Directory\SenderTrust;
+use ADCT\ParishIntake\Core\Directory\Venue;
+use ADCT\ParishIntake\Core\Sources\Source;
+use ADCT\ParishIntake\Core\Sources\SourceRole;
+use ADCT\ParishIntake\Core\Sources\SourceStatus;
+use ADCT\ParishIntake\Core\Sources\SourceType;
+use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Intake\MailboxCheckpoint;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\SourceHealthState;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\MailboxRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
 use ADCT\ParishIntake\WordPress\Directory\DirectoryVersionStoreInterface;
-use ADCT\ParishIntake\Core\Directory\SenderTrust;
-use ADCT\ParishIntake\Core\Directory\Venue;
-use ADCT\ParishIntake\Core\Sources\Source;
-use ADCT\ParishIntake\Core\Sources\SourceHealthState;
-use ADCT\ParishIntake\Core\Sources\SourceRole;
-use ADCT\ParishIntake\Core\Sources\SourceStatus;
-use ADCT\ParishIntake\Core\Sources\SourceType;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
@@ -544,7 +544,7 @@ final class RepositoryTest extends TestCase
     public function testSourceHealthWritesUsePreparedOptimisticUpdates(): void
     {
         $database = new FakeDatabaseConnection();
-        $repository = new SourceRepository($database);
+        $repository = new MailboxRepository($database);
         $expected = new SourceHealthState(
             SourceStatus::ACTIVE,
             '2026-09-24 00:00:00',
@@ -597,7 +597,7 @@ final class RepositoryTest extends TestCase
     {
         $database = new FakeDatabaseConnection();
         $database->rowResult = ['checkpoint' => '{"uidvalidity":12345,"last_uid":67}'];
-        $repository = new SourceRepository($database);
+        $repository = new MailboxRepository($database);
 
         self::assertEquals(new MailboxCheckpoint(12345, 67), $repository->findCheckpoint(42));
         $repository->saveCheckpoint(42, new MailboxCheckpoint(54321, 3), '2026-09-25 04:00:00');

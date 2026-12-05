@@ -223,6 +223,8 @@ final class LegacyModule implements Module
         add_action('admin_init', [$this, 'maybeUpgradeRoles'], 1);
         add_action('admin_init', [$this, 'restrictWpAdminForPortalRoles'], 2);
         add_action('admin_init', [$this, 'maybeRunDatabaseMigrations'], 5);
+        // WP-Cron never fires admin_init; upgrade before any job reads a new column.
+        add_action('init', [$this, 'maybeRunDatabaseMigrationsForCron'], 1);
         $this->hook('admin_init', $outbound, 'maybeHandleSettings');
         $this->hook('admin_post_adct_pi_run_job', $jobs, 'handleRunNow');
         add_action('admin_notices', [$this, 'renderMigrationNotice']);
@@ -235,6 +237,13 @@ final class LegacyModule implements Module
     {
         $this->context->schemaInstaller()->run();
         Secrets::stopAutoloadingStoredSecrets();
+    }
+
+    public function maybeRunDatabaseMigrationsForCron(): void
+    {
+        if (function_exists('wp_doing_cron') && wp_doing_cron()) {
+            $this->maybeRunDatabaseMigrations();
+        }
     }
 
     public function maybeUpgradeRoles(): void

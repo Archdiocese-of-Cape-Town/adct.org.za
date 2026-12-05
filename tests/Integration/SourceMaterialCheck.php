@@ -1,15 +1,15 @@
 <?php
 
-use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Audit\ActorResolver;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressRetentionStore;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
+use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
+use ADCT\ParishIntake\WordPress\Database\WordPressRetentionStore;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressEventMeta;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressMediaLibraryGateway;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressSourceMaterialStore;

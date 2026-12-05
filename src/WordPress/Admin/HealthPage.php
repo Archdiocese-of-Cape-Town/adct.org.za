@@ -13,10 +13,10 @@ use ADCT\ParishIntake\Infra\Jobs\JobRunStatus;
 use ADCT\ParishIntake\Infra\Jobs\JobScheduler;
 use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
 use ADCT\ParishIntake\Infra\Mail\MailQueue;
+use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\WordPress\Approval\ApprovalReminderOptionReader;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\MailboxRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
@@ -172,7 +172,7 @@ final class HealthPage extends AdminScreen
             <h2>Mailboxes</h2>
             <table class="widefat striped"><thead><tr><th>Mailbox</th><th>Last check</th><th>Last success</th><th>Last item</th><th>Failures in a row</th></tr></thead><tbody>
             <?php foreach ($mailboxes as $mailbox) :
-                $health = $this->sources->findHealth($mailbox->sourceId); ?>
+                $health = $this->mailboxes->findHealth($mailbox->sourceId); ?>
                 <tr><td><?php echo esc_html($mailbox->label); ?></td>
                 <td><?php echo esc_html($this->date($health?->lastCheckedAt)); ?></td>
                 <td><?php echo esc_html($this->date($health?->lastSuccessAt)); ?></td>

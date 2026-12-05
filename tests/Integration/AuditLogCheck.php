@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\Core\Ingestion\MailboxMoveReceipt;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
-use ADCT\ParishIntake\Core\Ports\ProcessedMailboxMessageStoreInterface;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\Infra\Audit\AuditQuery;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
+use ADCT\ParishIntake\Intake\Imap\MailboxMoveReceipt;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettings;
+use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
 use ADCT\ParishIntake\WordPress\Admin\AuditLogPage;
 use ADCT\ParishIntake\WordPress\Admin\SubjectAuditPanel;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
@@ -492,8 +492,12 @@ final class AuditCheckFixedClock implements ClockInterface
  * than quietly returning something plausible, so a retention phase that starts
  * opening mailboxes or storing messages cannot pass unnoticed.
  */
-final class AuditCheckProcessedMessages implements ProcessedMailboxMessageStoreInterface
+final class AuditCheckProcessedMessages extends ProcessedMailboxMessageStore
 {
+    public function __construct()
+    {
+    }
+
     public function recordMoved(
         MailboxSettings $settings,
         MailboxMoveReceipt $receipt,
@@ -551,8 +555,12 @@ final class AuditCheckStorage implements InboundMailStorageReaderInterface
     }
 }
 
-final class AuditCheckMailboxSettings implements MailboxSettingsStoreInterface
+final class AuditCheckMailboxSettings extends MailboxRepository
 {
+    public function __construct()
+    {
+    }
+
     public function findActiveMailboxes(): array
     {
         return [];

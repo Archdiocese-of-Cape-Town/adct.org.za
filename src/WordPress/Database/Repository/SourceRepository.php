@@ -4,12 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Database\Repository;
 
-use ADCT\ParishIntake\Core\Ports\SourceHealthStoreInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxCheckpointStoreInterface;
 use ADCT\ParishIntake\Core\Ports\SourceStoreInterface;
-use ADCT\ParishIntake\Core\Ingestion\MailboxCheckpoint;
 use ADCT\ParishIntake\Core\Sources\Source;
-use ADCT\ParishIntake\Core\Sources\SourceHealthState;
 use ADCT\ParishIntake\Core\Sources\SourceRole;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Sources\SourceType;
@@ -18,10 +14,7 @@ use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
-final class SourceRepository extends AbstractRepository implements
-    SourceStoreInterface,
-    SourceHealthStoreInterface,
-    MailboxCheckpointStoreInterface
+final class SourceRepository extends AbstractRepository implements SourceStoreInterface
 {
     protected const TABLE_SUFFIX = 'adct_pi_sources';
 
@@ -218,105 +211,6 @@ final class SourceRepository extends AbstractRepository implements
             $this->rollbackTransaction();
             throw $failure;
         }
-    }
-
-    public function findHealth(int $sourceId): ?SourceHealthState
-    {
-        if ($sourceId < 1) {
-            throw new InvalidArgumentException('A source ID must be positive.');
-        }
-
-        $row = $this->fetchRow($this->database->prepare(
-            'SELECT status, last_checked_at, last_success_at, last_item_at, consecutive_failures, last_error '
-            . 'FROM ' . $this->tableName() . ' WHERE id = %d LIMIT 1',
-            $sourceId
-        ));
-
-        return $row === null ? null : $this->mapHealth($row);
-    }
-
-    public function findCheckpoint(int $sourceId): ?MailboxCheckpoint
-    {
-        if ($sourceId < 1) {
-            throw new InvalidArgumentException('A source ID must be positive.');
-        }
-
-        $row = $this->fetchRow($this->database->prepare(
-            'SELECT checkpoint FROM ' . $this->tableName() . ' WHERE id = %d LIMIT 1',
-            $sourceId
-        ));
-
-        if ($row === null) {
-            throw new DomainException('The source could not be found for a checkpoint read.');
-        }
-
-        return MailboxCheckpoint::fromJson($this->nullableString($row['checkpoint'] ?? null));
-    }
-
-    public function saveCheckpoint(int $sourceId, MailboxCheckpoint $checkpoint, string $timestamp): void
-    {
-        if ($sourceId < 1) {
-            throw new InvalidArgumentException('A source ID must be positive.');
-        }
-
-        $this->database->clearLastError();
-        $result = $this->database->query($this->database->prepare(
-            'UPDATE ' . $this->tableName() . ' SET checkpoint = %s, updated_at = %s WHERE id = %d',
-            $checkpoint->toJson(),
-            $timestamp,
-            $sourceId
-        ));
-
-        if ($result === false) {
-            throw new RuntimeException(
-                'The mailbox checkpoint could not be saved: ' . $this->database->lastError()
-            );
-        }
-
-        if ($result === 0 && $this->findSource($sourceId) === null) {
-            throw new DomainException('The source could not be found for a checkpoint update.');
-        }
-    }
-
-    public function saveHealthIfUnchanged(
-        int $sourceId,
-        SourceHealthState $expected,
-        SourceHealthState $replacement,
-        string $updatedAt
-    ): bool {
-        if ($sourceId < 1) {
-            throw new InvalidArgumentException('A source ID must be positive.');
-        }
-
-        $table = $this->tableName();
-        $arguments = [$replacement->status];
-        $lastCheckedPlaceholder = $this->nullablePlaceholder($replacement->lastCheckedAt, $arguments);
-        $lastSuccessPlaceholder = $this->nullablePlaceholder($replacement->lastSuccessAt, $arguments);
-        $lastItemPlaceholder = $this->nullablePlaceholder($replacement->lastItemAt, $arguments);
-        $arguments[] = $replacement->consecutiveFailures;
-        $lastErrorPlaceholder = $this->nullablePlaceholder($replacement->lastError, $arguments);
-        $arguments[] = $updatedAt;
-        $conditions = ['id = %d', 'status = %s', 'consecutive_failures = %d'];
-        $whereArguments = [$sourceId, $expected->status, $expected->consecutiveFailures];
-        $conditions[] = $this->nullableCondition('last_checked_at', $expected->lastCheckedAt, $whereArguments);
-        $conditions[] = $this->nullableCondition('last_success_at', $expected->lastSuccessAt, $whereArguments);
-        $conditions[] = $this->nullableCondition('last_item_at', $expected->lastItemAt, $whereArguments);
-        $conditions[] = $this->nullableCondition('last_error', $expected->lastError, $whereArguments);
-        array_push($arguments, ...$whereArguments);
-        $query = "UPDATE {$table} SET status = %s, last_checked_at = {$lastCheckedPlaceholder}, "
-            . "last_success_at = {$lastSuccessPlaceholder}, last_item_at = {$lastItemPlaceholder}, "
-            . "consecutive_failures = %d, last_error = {$lastErrorPlaceholder}, updated_at = %s "
-            . 'WHERE ' . implode(' AND ', $conditions);
-        $this->database->clearLastError();
-        $result = $this->database->query($this->database->prepare($query, ...$arguments));
-
-        if ($result === false) {
-            throw new RuntimeException(
-                'The source health could not be saved: ' . $this->database->lastError()
-            );
-        }
-
-        return $result > 0;
     }
 
     private function saveSourceWithoutTransaction(
@@ -543,53 +437,6 @@ final class SourceRepository extends AbstractRepository implements
         } catch (InvalidArgumentException $failure) {
             throw new RuntimeException('A stored source has invalid registry data.', 0, $failure);
         }
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     */
-    private function mapHealth(array $row): SourceHealthState
-    {
-        try {
-            return new SourceHealthState(
-                (string) ($row['status'] ?? ''),
-                $this->nullableString($row['last_checked_at'] ?? null),
-                $this->nullableString($row['last_success_at'] ?? null),
-                $this->nullableString($row['last_item_at'] ?? null),
-                (int) ($row['consecutive_failures'] ?? 0),
-                $this->nullableString($row['last_error'] ?? null)
-            );
-        } catch (InvalidArgumentException $failure) {
-            throw new RuntimeException('A stored source has invalid health data.', 0, $failure);
-        }
-    }
-
-    /**
-     * @param list<scalar> $arguments
-     */
-    private function nullablePlaceholder(?string $value, array &$arguments): string
-    {
-        if ($value === null) {
-            return 'NULL';
-        }
-
-        $arguments[] = $value;
-
-        return '%s';
-    }
-
-    /**
-     * @param list<scalar> $arguments
-     */
-    private function nullableCondition(string $column, ?string $value, array &$arguments): string
-    {
-        if ($value === null) {
-            return $column . ' IS NULL';
-        }
-
-        $arguments[] = $value;
-
-        return $column . ' = %s';
     }
 
     private function nullableId(mixed $value): ?int

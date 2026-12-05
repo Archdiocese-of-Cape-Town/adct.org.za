@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\WordPress\Admin;
 
 use ADCT\ParishIntake\Core\Auth\Capabilities;
-use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
-use ADCT\ParishIntake\Core\Jobs\InboundMessageProcessingJob;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\InboundMessageProcessingStoreInterface;
 use ADCT\ParishIntake\Infra\Admin\AdminScreen;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\Infra\Jobs\JobRunStatus;
-use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
+use ADCT\ParishIntake\Intake\InboundMessageProcessingJob;
+use ADCT\ParishIntake\Intake\InboundMessageRecord;
+use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Intake\InboundMessageStore;
 use DateTimeImmutable;
 use DateTimeZone;
 use Throwable;
@@ -28,7 +28,7 @@ final class InboundMessagesPage extends AdminScreen
 
     public function __construct(
         private InboundMessageRepository $inboundMessages,
-        private InboundMessageProcessingStoreInterface $messageStore,
+        private InboundMessageStore $messageStore,
         private InboundMessageProcessingJob $processingJob,
         private JobRunner $jobRunner,
         private ClockInterface $clock

@@ -7,16 +7,19 @@ namespace ADCT\ParishIntake\Core\Ports;
 use InvalidArgumentException;
 use RuntimeException;
 
-interface InboundMailStorageReaderInterface extends InboundMailStorageInterface
+/** Private storage for raw inbound mail and attachments (Infra\Storage\PrivateStorage). */
+interface InboundMailStorageReaderInterface
 {
+    public function storeRawMessage(string $rawMessage): string;
+
+    public function storeAttachment(string $content, string $extension): string;
+
+    public function delete(string $relativePath): void;
+
     public function readRawMessage(string $relativePath): string;
 
     /**
-     * Resolve a stored attachment's relative path to the absolute path on disk.
-     *
-     * Callers that need to hand a file to a parser cannot do this themselves:
-     * the private directory is only known to the storage adapter, and the
-     * relative name on the attachment row is deliberately not a usable path.
+     * The absolute path of a stored attachment; only the storage knows the private directory.
      *
      * @throws InvalidArgumentException if the path is not a stored attachment name
      * @throws RuntimeException if the stored file is missing

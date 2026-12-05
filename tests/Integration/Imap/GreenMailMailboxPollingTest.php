@@ -6,33 +6,31 @@ namespace ADCT\ParishIntake\Tests\Integration\Imap;
 
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
-use ADCT\ParishIntake\Core\Ingestion\Imap\ConnectionFailed;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
-use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
-use ADCT\ParishIntake\Core\Ingestion\InboundMessageStoreResult;
-use ADCT\ParishIntake\Core\Ingestion\MailboxCheckpoint;
-use ADCT\ParishIntake\Core\Ingestion\MailboxMoveReceipt;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
 use ADCT\ParishIntake\Core\Ingestion\MessageContentHasher;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
-use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageInterface;
-use ADCT\ParishIntake\Core\Ports\InboundMessageStoreInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxCheckpointStoreInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
-use ADCT\ParishIntake\Core\Ports\ProcessedMailboxMessageStoreInterface;
-use ADCT\ParishIntake\Core\Ports\SourceHealthStoreInterface;
-use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
-use ADCT\ParishIntake\Core\Sources\SourceHealthState;
+use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Jobs\JobLock;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\Infra\Jobs\JobRunStatus;
 use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
+use ADCT\ParishIntake\Intake\Imap\ConnectionFailed;
+use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
+use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
+use ADCT\ParishIntake\Intake\Imap\MailboxMoveReceipt;
+use ADCT\ParishIntake\Intake\Imap\MailboxSearchCriteria;
+use ADCT\ParishIntake\Intake\InboundMessageRecord;
+use ADCT\ParishIntake\Intake\InboundMessageStore;
+use ADCT\ParishIntake\Intake\InboundMessageStoreResult;
+use ADCT\ParishIntake\Intake\MailboxCheckpoint;
+use ADCT\ParishIntake\Intake\MailboxPollingJob;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettings;
+use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
+use ADCT\ParishIntake\Intake\SourceHealthRecorder;
+use ADCT\ParishIntake\Intake\SourceHealthState;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
@@ -283,8 +281,9 @@ final class GreenMailMailboxPollingTest extends TestCase
         GreenMailPollingHealthStore $health,
         GreenMailPollingFileStorage $files
     ): MailboxPollingJob {
+        $checkpoints->settings = $settings;
+
         return new MailboxPollingJob(
-            new GreenMailPollingMailboxSettingsStore($settings),
             $checkpoints,
             $messages,
             new GreenMailProcessedMailboxMessageStore(),
@@ -529,22 +528,22 @@ final class GreenMailMailboxPollingTest extends TestCase
     }
 }
 
-final class GreenMailPollingMailboxSettingsStore implements MailboxSettingsStoreInterface
+/** The polled mailbox and its checkpoints. */
+final class GreenMailPollingCheckpointStore extends MailboxRepository
 {
-    public function __construct(private MailboxSettings $settings)
+    public ?MailboxSettings $settings = null;
+
+    /** @var array<int, MailboxCheckpoint> */
+    public array $checkpoints = [];
+
+    public function __construct()
     {
     }
 
     public function findActiveMailboxes(): array
     {
-        return [$this->settings];
+        return $this->settings === null ? [] : [$this->settings];
     }
-}
-
-final class GreenMailPollingCheckpointStore implements MailboxCheckpointStoreInterface
-{
-    /** @var array<int, MailboxCheckpoint> */
-    public array $checkpoints = [];
 
     public function findCheckpoint(int $sourceId): ?MailboxCheckpoint
     {
@@ -557,10 +556,14 @@ final class GreenMailPollingCheckpointStore implements MailboxCheckpointStoreInt
     }
 }
 
-final class GreenMailPollingMessageStore implements InboundMessageStoreInterface
+final class GreenMailPollingMessageStore extends InboundMessageStore
 {
     /** @var list<InboundMessageRecord> */
     public array $records = [];
+
+    public function __construct()
+    {
+    }
 
     public function findDuplicate(int $sourceId, string $externalId, ?string $contentHash): ?int
     {
@@ -601,7 +604,7 @@ final class GreenMailPollingMessageStore implements InboundMessageStoreInterface
     }
 }
 
-final class GreenMailPollingFileStorage implements InboundMailStorageInterface
+final class GreenMailPollingFileStorage implements InboundMailStorageReaderInterface
 {
     /** @var array<string, string> */
     public array $files = [];
@@ -621,6 +624,16 @@ final class GreenMailPollingFileStorage implements InboundMailStorageInterface
         unset($this->files[$relativePath]);
     }
 
+    public function readRawMessage(string $relativePath): string
+    {
+        return $this->files[$relativePath] ?? throw new \RuntimeException('The stored file is missing.');
+    }
+
+    public function resolveAttachmentPath(string $relativePath): string
+    {
+        throw new \RuntimeException('The poller does not read attachments back.');
+    }
+
     private function store(string $content, string $extension): string
     {
         $path = 'greenmail-' . (count($this->files) + 1) . '.' . $extension;
@@ -630,9 +643,13 @@ final class GreenMailPollingFileStorage implements InboundMailStorageInterface
     }
 }
 
-final class GreenMailPollingHealthStore implements SourceHealthStoreInterface
+final class GreenMailPollingHealthStore extends MailboxRepository
 {
     public ?SourceHealthState $state = null;
+
+    public function __construct()
+    {
+    }
 
     public function findHealth(int $sourceId): ?SourceHealthState
     {
@@ -659,8 +676,12 @@ final class GreenMailPollingHealthStore implements SourceHealthStoreInterface
     }
 }
 
-final class GreenMailProcessedMailboxMessageStore implements ProcessedMailboxMessageStoreInterface
+final class GreenMailProcessedMailboxMessageStore extends ProcessedMailboxMessageStore
 {
+    public function __construct()
+    {
+    }
+
     public function recordMoved(
         MailboxSettings $settings,
         MailboxMoveReceipt $receipt,

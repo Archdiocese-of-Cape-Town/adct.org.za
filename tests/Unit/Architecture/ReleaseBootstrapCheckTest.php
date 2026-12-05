@@ -350,7 +350,7 @@ final class ReleaseBootstrapCheckTest extends TestCase
     public function testItFailsWhenTheImapAdapterCannotReachThePrefixedLibrary(): void
     {
         $fixture = $this->createPrefixedFixture();
-        $resolver = $fixture . '/src/Infra/Imap/ImapEngine.php';
+        $resolver = $fixture . '/src/Intake/Imap/ImapEngine.php';
         $contents = (string) file_get_contents($resolver);
         $mutated = str_replace("        'ADCT\\\\ParishIntake\\\\Dependencies\\\\DirectoryTree\\\\ImapEngine\\\\',\n", '', $contents);
         self::assertNotSame($contents, $mutated, 'The fixture must drop the prefixed ImapEngine namespace.');
@@ -369,7 +369,7 @@ final class ReleaseBootstrapCheckTest extends TestCase
     public function testItFailsWhenThePdfAdapterReturnsNoText(): void
     {
         $fixture = $this->createPrefixedFixture();
-        $adapter = $fixture . '/src/WordPress/Pdf/PrinsFrankPdfTextExtractor.php';
+        $adapter = $fixture . '/src/Intake/Pdf/PrinsFrankPdfTextExtractor.php';
         $contents = (string) file_get_contents($adapter);
 
         // Anchored on the method signature so the mutation means "returns no text"
@@ -449,11 +449,11 @@ final class ReleaseBootstrapCheckTest extends TestCase
     public function testItFailsOnAHardUseStatementForAVendorNamespace(): void
     {
         $fixture = $this->createPrefixedFixture();
-        $unused = $fixture . '/src/WordPress/Pdf/UnusedAdapter.php';
+        $unused = $fixture . '/src/Intake/Pdf/UnusedAdapter.php';
 
         self::assertNotFalse(file_put_contents(
             $unused,
-            "<?php\n\ndeclare(strict_types=1);\n\nnamespace ADCT\\ParishIntake\\WordPress\\Pdf;\n\n"
+            "<?php\n\ndeclare(strict_types=1);\n\nnamespace ADCT\\ParishIntake\\Intake\\Pdf;\n\n"
             . "use PrinsFrank\\PdfParser\\PdfParser;\n\nfinal class UnusedAdapter\n{\n}\n"
         ));
 
@@ -466,7 +466,7 @@ final class ReleaseBootstrapCheckTest extends TestCase
             . 'stdout: ' . $result['stdout'] . "\nstderr: " . $result['stderr']
         );
         self::assertStringContainsString(
-            'src/WordPress/Pdf/UnusedAdapter.php',
+            'src/Intake/Pdf/UnusedAdapter.php',
             $result['stderr'],
             'The check must name the file so the failure is actionable.'
         );
@@ -522,7 +522,7 @@ final class ReleaseBootstrapCheckTest extends TestCase
      */
     private function revertPdfAdapterToHardUseStatements(string $fixture): void
     {
-        $adapter = $fixture . '/src/WordPress/Pdf/PrinsFrankPdfTextExtractor.php';
+        $adapter = $fixture . '/src/Intake/Pdf/PrinsFrankPdfTextExtractor.php';
         $contents = (string) file_get_contents($adapter);
 
         $anchor = '        $parserClass = $this->resolveClass(self::PDF_PARSER_CLASSES);';

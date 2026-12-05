@@ -10,7 +10,7 @@ use ADCT\ParishIntake\Core\Ocr\StoredImageAttachment;
 /**
  * Reads and writes the OCR outcome held on an image attachment row.
  *
- * Separate from {@see AttachmentExtractionStoreInterface} because the two
+ * Separate from the PDF AttachmentExtractionStore because the two
  * extract with different tools and record different methods, and because one
  * path may be configured while the other is not.
  */

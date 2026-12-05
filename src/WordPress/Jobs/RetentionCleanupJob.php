@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Jobs;
 
-use ADCT\ParishIntake\Core\Ingestion\MailboxCheckpoint;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
-use ADCT\ParishIntake\Core\Ports\ProcessedMailboxMessageStoreInterface;
 use ADCT\ParishIntake\Infra\Jobs\Job;
 use ADCT\ParishIntake\Infra\Jobs\JobState;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
+use ADCT\ParishIntake\Intake\MailboxCheckpoint;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -37,9 +37,9 @@ final class RetentionCleanupJob extends Job
 
     public function __construct(
         private DatabaseConnectionInterface $database,
-        private ProcessedMailboxMessageStoreInterface $processedMessages,
+        private ProcessedMailboxMessageStore $processedMessages,
         private InboundMailStorageReaderInterface $storage,
-        private MailboxSettingsStoreInterface $mailboxes,
+        private MailboxRepository $mailboxes,
         callable $settingsProvider,
         callable $passwordResolver,
         callable $mailboxFactory,
@@ -343,7 +343,7 @@ final class RetentionCleanupJob extends Job
         $mailboxes = $this->mailboxes->findActiveMailboxes();
         $mailboxes = array_values(array_filter(
             $mailboxes,
-            static fn ($mailbox): bool => $mailbox instanceof \ADCT\ParishIntake\Core\Ingestion\MailboxSettings
+            static fn ($mailbox): bool => $mailbox instanceof \ADCT\ParishIntake\Intake\MailboxSettings
         ));
 
         usort(
@@ -532,7 +532,7 @@ final class RetentionCleanupJob extends Job
     }
 
     /**
-     * @param list<\ADCT\ParishIntake\Core\Ingestion\MailboxSettings> $mailboxes
+     * @param list<\ADCT\ParishIntake\Intake\MailboxSettings> $mailboxes
      */
     private function mailboxIndexForSourceId(array $mailboxes, int $sourceId): int
     {
@@ -550,7 +550,7 @@ final class RetentionCleanupJob extends Job
     }
 
     /**
-     * @param list<\ADCT\ParishIntake\Core\Ingestion\MailboxSettings> $mailboxes
+     * @param list<\ADCT\ParishIntake\Intake\MailboxSettings> $mailboxes
      */
     private function nextMailboxSourceId(array $mailboxes, int $sourceId): int
     {

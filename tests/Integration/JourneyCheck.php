@@ -2,25 +2,27 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResultsParser;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettingsValidator;
 use ADCT\ParishIntake\Core\Ingestion\MessageContentHasher;
-use ADCT\ParishIntake\Core\Ingestion\RawMailMessage;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
-use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
 use ADCT\ParishIntake\Core\Sources\Source;
 use ADCT\ParishIntake\Core\Sources\SourceRole;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Sources\SourceType;
 use ADCT\ParishIntake\Infra\Jobs\Job;
-use ADCT\ParishIntake\WordPress\Events\EventPostType;
 use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
+use ADCT\ParishIntake\Intake\Imap\MailboxMoveReceipt;
+use ADCT\ParishIntake\Intake\Imap\MailboxSearchCriteria;
+use ADCT\ParishIntake\Intake\Imap\RawMailMessage;
+use ADCT\ParishIntake\Intake\MailboxPollingJob;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettings;
+use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
+use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\WordPress\Events\EventPostType;
 use ADCT\ParishIntake\WordPress\Plugin;
 
 /**
@@ -148,18 +150,19 @@ final class JourneyCheck
             $mailbox = new JourneyCheckMailbox([7 => $raw]);
 
             // 2a. The poll job (see KNOWN_GAPS: built from Context's collaborators, fake factory).
-            $onlyJourney = new class ($context->mailboxes(), $source->id) implements MailboxSettingsStoreInterface {
-                public function __construct(private readonly MailboxSettingsStoreInterface $inner, private readonly int $sourceId)
+            $onlyJourney = new class ($context->database(), $source->id) extends MailboxRepository {
+                public function __construct(DatabaseConnectionInterface $database, private readonly int $sourceId)
                 {
+                    parent::__construct($database);
                 }
 
                 public function findActiveMailboxes(): array
                 {
-                    return array_values(array_filter($this->inner->findActiveMailboxes(),
+                    return array_values(array_filter(parent::findActiveMailboxes(),
                         fn (MailboxSettings $settings): bool => $settings->sourceId === $this->sourceId));
                 }
             };
-            $poll = new MailboxPollingJob($onlyJourney, $context->sources(), $context->inboundMessageStore(),
+            $poll = new MailboxPollingJob($onlyJourney, $context->inboundMessageStore(),
                 $context->processedMailboxMessages(), $context->storage(), $context->sourceHealth(),
                 new RawMessageInspector(new AuthenticationResultsParser([])), new AttachmentStoragePolicy(),
                 new MessageContentHasher(), $context->clock(),
@@ -415,6 +418,13 @@ final class JourneyCheckMailbox implements MailboxInterface
     {
         unset($this->inbox[$uid]);
         $this->moved[$uid] = $folder;
+    }
+
+    public function moveWithReceipt(int $uid, string $folder): ?MailboxMoveReceipt
+    {
+        $this->move($uid, $folder);
+
+        return null;
     }
 
     public function delete(int $uid, string $folder): void

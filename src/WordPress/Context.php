@@ -23,37 +23,28 @@ use ADCT\ParishIntake\Core\Events\RRuleValidator;
 use ADCT\ParishIntake\Core\Events\SuburbResolver;
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResultsParser;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
 use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
-use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestService;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettingsValidator;
 use ADCT\ParishIntake\Core\Ingestion\MessageContentHasher;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
 use ADCT\ParishIntake\Core\Jobs\ConfirmationEmailPreviewJob;
-use ADCT\ParishIntake\Core\Jobs\InboundMessageProcessingJob;
-use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
 use ADCT\ParishIntake\Core\Jobs\OccurrenceExpansionJob;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailComposer;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailPreviewService;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendService;
 use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
+use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
 use ADCT\ParishIntake\Core\Parsing\Stages\ConfidenceScoringStage;
-use ADCT\ParishIntake\Core\Pdf\PdfTextEnrichmentService;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
 use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
 use ADCT\ParishIntake\Core\Publishing\ReviewRequiredPublicationAuthority;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
-use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
 use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Audit\ActorResolver;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
-use ADCT\ParishIntake\Infra\Imap\ImapClients;
 use ADCT\ParishIntake\Infra\Jobs\FrameworkHeartbeatJob;
 use ADCT\ParishIntake\Infra\Jobs\JobLock;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
@@ -73,6 +64,24 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
+use ADCT\ParishIntake\Intake\EventCandidateStore;
+use ADCT\ParishIntake\Intake\Imap\ImapClients;
+use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
+use ADCT\ParishIntake\Intake\InboundMessageProcessingJob;
+use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Intake\InboundMessageStore;
+use ADCT\ParishIntake\Intake\MailboxConnectionTestService;
+use ADCT\ParishIntake\Intake\MailboxPollingJob;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettings;
+use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
+use ADCT\ParishIntake\Intake\Pdf\AttachmentExtractionStore;
+use ADCT\ParishIntake\Intake\Pdf\PdfTextEnrichmentService;
+use ADCT\ParishIntake\Intake\Pdf\PrinsFrankPdfTextExtractor;
+use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
+use ADCT\ParishIntake\Intake\SourceHealthRecorder;
 use ADCT\ParishIntake\WordPress\Admin\AuditLogPage;
 use ADCT\ParishIntake\WordPress\Admin\DeaneriesPage;
 use ADCT\ParishIntake\WordPress\Admin\HealthPage;
@@ -116,13 +125,10 @@ use ADCT\ParishIntake\WordPress\Change\ChangeHistoryBox;
 use ADCT\ParishIntake\WordPress\Change\ChangeHistoryRepository;
 use ADCT\ParishIntake\WordPress\Change\ChangeNoticeJob;
 use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\FollowUpRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\MailboxRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\OccurrenceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
@@ -132,9 +138,6 @@ use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
 use ADCT\ParishIntake\WordPress\Database\Schema;
 use ADCT\ParishIntake\WordPress\Database\SchemaInstaller;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\WordPressEventCandidateStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressInboundMessageStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressProcessedMailboxMessageStore;
 use ADCT\ParishIntake\WordPress\Directory\CachedDirectorySnapshotProvider;
 use ADCT\ParishIntake\WordPress\Directory\DeaneryApproverAssignmentService;
 use ADCT\ParishIntake\WordPress\Directory\DirectoryImportService;
@@ -159,13 +162,10 @@ use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
 use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionCleanupJob;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressInboundMessageProcessingFailureLogger;
 use ADCT\ParishIntake\WordPress\Ocr\LazyOcrProvider;
 use ADCT\ParishIntake\WordPress\Ocr\OcrSpaceProvider;
 use ADCT\ParishIntake\WordPress\Ocr\WordPressImageOcrExtractionStore;
 use ADCT\ParishIntake\WordPress\Ocr\WordPressOcrCallGate;
-use ADCT\ParishIntake\WordPress\Pdf\PrinsFrankPdfTextExtractor;
-use ADCT\ParishIntake\WordPress\Pdf\WordPressAttachmentExtractionStore;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressEventMeta;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressMediaLibraryGateway;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressPublicationStore;
@@ -376,9 +376,9 @@ final class Context
         return $this->once(__FUNCTION__, fn () => new OccurrenceRepository($this->database()));
     }
 
-    public function inboundMessageStore(): WordPressInboundMessageStore
+    public function inboundMessageStore(): InboundMessageStore
     {
-        return $this->once(__FUNCTION__, fn () => new WordPressInboundMessageStore(
+        return $this->once(__FUNCTION__, fn () => new InboundMessageStore(
             $this->database(),
             $this->inboundMessages(),
             $this->attachments(),
@@ -386,9 +386,9 @@ final class Context
         ));
     }
 
-    public function processedMailboxMessages(): WordPressProcessedMailboxMessageStore
+    public function processedMailboxMessages(): ProcessedMailboxMessageStore
     {
-        return $this->once(__FUNCTION__, fn () => new WordPressProcessedMailboxMessageStore($this->database()));
+        return $this->once(__FUNCTION__, fn () => new ProcessedMailboxMessageStore($this->database()));
     }
 
     public function directorySnapshots(): CachedDirectorySnapshotProvider
@@ -412,7 +412,7 @@ final class Context
 
     public function sourceHealth(): SourceHealthRecorder
     {
-        return $this->once(__FUNCTION__, fn () => new SourceHealthRecorder($this->sources(), $this->clock()));
+        return $this->once(__FUNCTION__, fn () => new SourceHealthRecorder($this->mailboxes(), $this->clock()));
     }
 
     // Audit.
@@ -482,8 +482,15 @@ final class Context
             $this->pluginFile,
             $this->attachmentImageEndpoint(),
             $this->auditLog(),
-            $this->actorResolver()
+            $this->actorResolver(),
+            aiTimeBudget: $this->aiTimeBudget()
         ));
+    }
+
+    /** One AI time budget per request, restarted by the processing job at the start of each run. */
+    public function aiTimeBudget(): AiTimeBudget
+    {
+        return $this->once(__FUNCTION__, static fn () => new AiTimeBudget());
     }
 
     public function sourceRegistry(): SourceRegistryService
@@ -557,7 +564,6 @@ final class Context
     {
         return $this->once(__FUNCTION__, fn () => new MailboxPollingJob(
             $this->mailboxes(),
-            $this->sources(),
             $this->inboundMessageStore(),
             $this->processedMailboxMessages(),
             $this->storage(),
@@ -585,8 +591,7 @@ final class Context
             fn () => $this->parserPage()->createConfiguredPipeline(
                 function_exists('wp_doing_cron') && wp_doing_cron()
             ),
-            new WordPressEventCandidateStore($this->candidates()),
-            new WordPressInboundMessageProcessingFailureLogger(),
+            new EventCandidateStore($this->candidates()),
             $this->directorySnapshots(),
             $this->clock(),
             new SenderLearningService(
@@ -594,7 +599,7 @@ final class Context
                 new SenderParishSuggester($this->directorySnapshots())
             ),
             pdfTextEnrichment: new PdfTextEnrichmentService(
-                new WordPressAttachmentExtractionStore($this->attachments(), $this->clock()),
+                new AttachmentExtractionStore($this->attachments(), $this->clock()),
                 new PrinsFrankPdfTextExtractor(),
                 $this->storage()
             ),
@@ -619,7 +624,8 @@ final class Context
                 null,
                 null,
                 static fn (): bool => OcrSettings::current()->isEnabled()
-            )
+            ),
+            aiTimeBudget: $this->aiTimeBudget()
         ));
     }
 

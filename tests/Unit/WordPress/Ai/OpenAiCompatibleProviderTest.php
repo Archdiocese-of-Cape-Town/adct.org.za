@@ -155,6 +155,28 @@ final class OpenAiCompatibleProviderTest extends TestCase
         self::assertFalse($budget->allowsRequest(0.0));
     }
 
+    public function testNoAiCallStartsThatCouldEndPastTheRunsWallClockDeadline(): void
+    {
+        self::assertLessThan(JobRunner::DEFAULT_LOCK_TTL_SECONDS, AiTimeBudget::PER_RUN_WALL_SECONDS);
+
+        $clock = new FakeAiClock();
+        $budget = new AiTimeBudget($clock->now(...));
+        $budget->startRun();
+        $start = $clock->seconds;
+
+        // A step started at 59 s that spent 30 s on PDF and 30 s on OCR may still call the AI...
+        $clock->seconds = $start + 119.0;
+        self::assertTrue($budget->allowsRequest(0.0));
+
+        // ...but not once a 20 s call could end after 150 s, though no AI time has been spent.
+        $clock->seconds = $start + 130.5;
+        self::assertFalse($budget->allowsRequest(0.0));
+
+        // The next run starts its own deadline.
+        $budget->startRun();
+        self::assertTrue($budget->allowsRequest(0.0));
+    }
+
     public function testDailyCapPreventsHttpCallAndFailedRequestsConsumeReservations(): void
     {
         $gate = new FakeAiGate();

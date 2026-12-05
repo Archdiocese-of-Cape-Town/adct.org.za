@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 use ADCT\ParishIntake\Core\Parsing\ParseOutcome;
 use ADCT\ParishIntake\Core\Parsing\ParseResult;
+use ADCT\ParishIntake\Intake\EventCandidateStore;
 use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\WordPressEventCandidateStore;
 
 final class RepeatMatchingCheck
 {
@@ -17,7 +17,7 @@ final class RepeatMatchingCheck
         $candidates = $wpdb->prefix . 'adct_pi_event_candidates';
         $queue = $wpdb->prefix . 'adct_pi_mail_queue';
         $tokens = $wpdb->prefix . 'adct_pi_action_tokens';
-        $stored = new WordPressEventCandidateStore(
+        $stored = new EventCandidateStore(
             new EventCandidateRepository(new WordPressDatabaseConnection())
         );
         $fixtureContents = file_get_contents(

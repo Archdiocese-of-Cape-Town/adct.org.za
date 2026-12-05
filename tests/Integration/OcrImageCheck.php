@@ -11,31 +11,31 @@
  * rendering the page must write nothing back to the attachment row.
  */
 
+use ADCT\ParishIntake\Core\Ports\ClockInterface;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
+use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenActionHandlerInterface;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenImageEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenOutcome;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPreview;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
-use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
-use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
-use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenActionHandlerInterface;
-use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Infra\Mail\MailerInterface;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenImageEndpoint;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
 use ADCT\ParishIntake\WordPress\Attachments\WordPressCandidateSourceMessage;
 use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 
 final class OcrImageCheck
 {

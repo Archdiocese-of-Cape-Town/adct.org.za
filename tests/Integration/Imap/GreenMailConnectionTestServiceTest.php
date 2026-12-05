@@ -4,20 +4,19 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Integration\Imap;
 
-use ADCT\ParishIntake\Core\Ingestion\Imap\ConnectionFailed;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
-use ADCT\ParishIntake\Core\Ingestion\Imap\Timeout;
-use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestService;
-use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestStatus;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
-use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
-use ADCT\ParishIntake\Core\Ports\SourceHealthStoreInterface;
-use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
-use ADCT\ParishIntake\Core\Sources\SourceHealthState;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Support\SystemClock;
+use ADCT\ParishIntake\Intake\Imap\ConnectionFailed;
+use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
+use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
+use ADCT\ParishIntake\Intake\Imap\Timeout;
+use ADCT\ParishIntake\Intake\MailboxConnectionTestService;
+use ADCT\ParishIntake\Intake\MailboxConnectionTestStatus;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettings;
+use ADCT\ParishIntake\Intake\SourceHealthRecorder;
+use ADCT\ParishIntake\Intake\SourceHealthState;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
@@ -259,9 +258,13 @@ final class GreenMailConnectionTestServiceTest extends TestCase
     }
 }
 
-final class GreenMailConnectionHealthStore implements SourceHealthStoreInterface
+final class GreenMailConnectionHealthStore extends MailboxRepository
 {
     public ?SourceHealthState $state = null;
+
+    public function __construct()
+    {
+    }
 
     public function findHealth(int $sourceId): ?SourceHealthState
     {

@@ -124,6 +124,10 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Database {
                 SchemaDefinitions::VERSION + 1,
                 $GLOBALS['adct_schema_options'][SchemaInstaller::VERSION_OPTION]
             );
+            self::assertStringContainsString(
+                'newer build',
+                $GLOBALS['adct_schema_options'][SchemaInstaller::ERROR_OPTION]
+            );
         }
 
         public function testInboundMessagesCarryProcessingAttemptsAndStartTime(): void

@@ -152,14 +152,13 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Settings {
         public function testTheSharedMailboxConstantIsIgnoredUntilAnAdministratorApprovesTheAccount(): void
         {
             $fingerprint = hash('sha256', 'imap.example.test' . "\0" . 'intake@example.test');
-            $options = ['adct_parish_intake_imap_password_mailbox_4' => 'stored-password'];
+            $options = ['adct_parish_intake_imap_password_mailbox_4' => $fingerprint . ':stored-password'];
             $secrets = $this->secrets(['ADCT_PI_IMAP_PASSWORD' => 'default-constant'], $options);
 
             self::assertTrue($secrets->isSharedMailboxPasswordDefined());
             self::assertSame('stored-password', $secrets->resolveMailboxPassword('mailbox-4', $fingerprint));
             self::assertNull($secrets->mailboxConstantName('mailbox-4', $fingerprint));
             // The generic lookup never falls back to the shared constant for a mailbox.
-            self::assertSame('stored-password', $secrets->resolve(Secrets::IMAP_PASSWORD, 'mailbox-4'));
             self::assertNull($secrets->configuredConstantName(Secrets::IMAP_PASSWORD, 'mailbox-4'));
 
             $options['adct_parish_intake_imap_shared_approval_mailbox_4'] = $fingerprint;
@@ -168,18 +167,53 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Settings {
             self::assertSame('default-constant', $approved->resolveMailboxPassword('mailbox-4', $fingerprint));
             self::assertSame('ADCT_PI_IMAP_PASSWORD', $approved->mailboxConstantName('mailbox-4', $fingerprint));
 
+            // Neither the constant nor the stored password goes to another host.
             $otherHost = hash('sha256', 'imap.other.test' . "\0" . 'intake@example.test');
-            self::assertSame('stored-password', $approved->resolveMailboxPassword('mailbox-4', $otherHost));
+            self::assertSame('', $approved->resolveMailboxPassword('mailbox-4', $otherHost));
         }
 
-        public function testAMailboxsOwnConstantNeedsNoApproval(): void
+        public function testAMailboxsOwnConstantIsIgnoredUntilAnAdministratorApprovesTheAccount(): void
         {
-            $secrets = $this->secrets(
-                ['ADCT_PI_IMAP_PASSWORD_MAILBOX_4' => 'mailbox-constant', 'ADCT_PI_IMAP_PASSWORD' => 'default-constant'],
-                []
-            );
+            $fingerprint = str_repeat('a', 64);
+            $constants = ['ADCT_PI_IMAP_PASSWORD_MAILBOX_4' => 'mailbox-constant'];
+            $secrets = $this->secrets($constants, []);
 
-            self::assertSame('mailbox-constant', $secrets->resolveMailboxPassword('mailbox-4', str_repeat('a', 64)));
+            self::assertSame('', $secrets->resolveMailboxPassword('mailbox-4', $fingerprint));
+            self::assertNull($secrets->mailboxConstantName('mailbox-4', $fingerprint));
+            self::assertTrue($secrets->isConstantConfigured(Secrets::IMAP_PASSWORD, 'mailbox-4'));
+
+            $approved = $this->secrets($constants, ['adct_parish_intake_imap_constant_approval_mailbox_4' => $fingerprint]);
+
+            self::assertSame('mailbox-constant', $approved->resolveMailboxPassword('mailbox-4', $fingerprint));
+            self::assertSame('', $approved->resolveMailboxPassword('mailbox-4', str_repeat('c', 64)));
+        }
+
+        public function testAStoredMailboxPasswordIsOnlyUsedForTheAccountItWasEnteredFor(): void
+        {
+            $writes = [];
+            $fingerprint = str_repeat('d', 64);
+            $secrets = new Secrets(null, null, static function (string $option, string $value) use (&$writes): bool {
+                $writes[$option] = $value;
+
+                return true;
+            });
+
+            self::assertTrue($secrets->storeMailboxPassword('mailbox-4', $fingerprint, ' p@ss:"word" '));
+            self::assertSame(['adct_parish_intake_imap_password_mailbox_4' => $fingerprint . ':p@ss:"word"'], $writes);
+
+            $stored = $this->secrets([], $writes);
+            self::assertSame('p@ss:"word"', $stored->resolveMailboxPassword('mailbox-4', $fingerprint));
+            self::assertTrue($stored->hasStoredMailboxPassword('mailbox-4', $fingerprint));
+            self::assertSame('', $stored->resolveMailboxPassword('mailbox-4', str_repeat('e', 64)));
+            self::assertFalse($stored->hasStoredMailboxPassword('mailbox-4', str_repeat('e', 64)));
+
+            // A password saved before it was bound to an account is not used.
+            $unbound = $this->secrets([], ['adct_parish_intake_imap_password_mailbox_4' => 'old-password']);
+            self::assertSame('', $unbound->resolveMailboxPassword('mailbox-4', $fingerprint));
+            self::assertTrue($unbound->hasStoredOption(Secrets::IMAP_PASSWORD, 'mailbox-4'));
+
+            $this->expectException(InvalidArgumentException::class);
+            $secrets->storeMailboxPassword('mailbox-4', 'not-a-fingerprint', 'secret');
         }
 
         public function testApprovalAndForgettingWriteTheMailboxScopedOptions(): void
@@ -202,12 +236,18 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Settings {
             );
 
             self::assertTrue($secrets->approveSharedMailboxPassword('mailbox-4', str_repeat('b', 64)));
+            self::assertTrue($secrets->approveMailboxConstant('mailbox-4', str_repeat('f', 64)));
             self::assertTrue($secrets->revokeSharedMailboxPassword('mailbox-4'));
+            self::assertTrue($secrets->revokeMailboxConstant('mailbox-4'));
             self::assertTrue($secrets->forgetMailboxPassword('mailbox-4'));
 
-            self::assertSame(['adct_parish_intake_imap_shared_approval_mailbox_4' => str_repeat('b', 64)], $writes);
+            self::assertSame([
+                'adct_parish_intake_imap_shared_approval_mailbox_4' => str_repeat('b', 64),
+                'adct_parish_intake_imap_constant_approval_mailbox_4' => str_repeat('f', 64),
+            ], $writes);
             self::assertSame([
                 'adct_parish_intake_imap_shared_approval_mailbox_4',
+                'adct_parish_intake_imap_constant_approval_mailbox_4',
                 'adct_parish_intake_imap_password_mailbox_4',
             ], $deletes);
 

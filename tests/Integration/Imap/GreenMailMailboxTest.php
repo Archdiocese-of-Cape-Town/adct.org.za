@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Integration\Imap;
 
-use ADCT\ParishIntake\Core\Ingestion\Imap\ConnectionFailed;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MessageTooLarge;
-use ADCT\ParishIntake\Core\Ingestion\Imap\TlsFailed;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria;
-use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
-use ADCT\ParishIntake\Infra\Imap\ImapClients;
+use ADCT\ParishIntake\Intake\Imap\ConnectionFailed;
+use ADCT\ParishIntake\Intake\Imap\ImapClients;
+use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
+use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
+use ADCT\ParishIntake\Intake\Imap\MailboxSearchCriteria;
+use ADCT\ParishIntake\Intake\Imap\MessageTooLarge;
+use ADCT\ParishIntake\Intake\Imap\TlsFailed;
+use ADCT\ParishIntake\Intake\MailboxPollingJob;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
