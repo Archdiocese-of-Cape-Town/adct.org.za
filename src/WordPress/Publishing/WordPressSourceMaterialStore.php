@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Publishing;
 
-use ADCT\ParishIntake\Core\Audit\AuditAction;
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Core\Audit\AuditWriter;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
 use ADCT\ParishIntake\Core\Ports\MediaLibraryGatewayInterface;
 use ADCT\ParishIntake\Core\Ports\SourceMaterialStoreInterface;
 use ADCT\ParishIntake\Core\Ports\StoredAttachmentEventMetaInterface;
 use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
-use ADCT\ParishIntake\WordPress\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Infra\Audit\AuditWriter;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;

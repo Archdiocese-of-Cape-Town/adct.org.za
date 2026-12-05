@@ -152,10 +152,17 @@ docker run --rm -e RELEASE_TAG=v0.1.0 -v "${PWD}:/app" -w /app composer:2 sh scr
 |---|---|
 | `adct-parish-intake.php` | Plugin bootstrap (WordPress entry point) |
 | `src/Core/` | Domain parsing pipeline, stages, value objects, pure-PHP helpers and ports; no WordPress functions, classes or globals |
-| `src/Core/Jobs/` | Pure-PHP scheduled job contract, runner, budgets, checkpoint and run-state value objects |
+| `src/Core/Jobs/` | Feature jobs not yet moved to their feature's namespace |
+| `src/Infra/Jobs/` | Job base class, runner, budgets, checkpoint and run-state values, option-backed state store and lock, WP-Cron scheduler |
+| `src/Infra/Tokens/` | Action tokens: issue/inspect/consume service, token and rate-limit tables, renewal mail, handler registry, the emailed-link endpoint and its poster image |
+| `src/Infra/Mail/` | The capped outbound mail queue (`MailQueue`: enqueue, test-mode suppression, priorities, group-key dedupe, hourly cap, `wp_mail()` delivery), its table repository, the `send_mail` job and test-mode settings |
+| `src/Infra/Settings/` | `Secrets`: API keys and mailbox passwords (wp-config constant over a non-autoloaded option, stored exactly as typed) |
+| `src/Infra/Audit/` | The append-only audit log: actions, subject types, queries, the table repository, the actor resolver and the settings-diff recorder |
+| `src/Infra/Storage/` | `PrivateStorage`: raw inbound mail and attachments in a web-denied uploads directory |
+| `src/Infra/Admin/` | `AdminScreen`: base class for the wp-admin screens (capability guard, request text, page URLs and redirects, UTC timestamps, pagination rows) |
 | `src/WordPress/` | Plugin bootstrap, admin UI, schema/report adapters, OpenAI-compatible provider and WordPress HTTP client |
-| `src/WordPress/Jobs/` | WP-Cron registration plus option-backed job state and lock adapters |
-| `composer.json` | PSR-4 autoloading for `ADCT\ParishIntake\Core\…` and `ADCT\ParishIntake\WordPress\…`; development/tests load through Composer |
+| `src/WordPress/Jobs/` | Health alerts, retention cleanup and OCR/retention settings |
+| `composer.json` | PSR-4 autoloading for `ADCT\ParishIntake\Core\…`, `ADCT\ParishIntake\Infra\…` and `ADCT\ParishIntake\WordPress\…`; development/tests load through Composer |
 | `src/WordPress/Autoloader.php` | Small PSR-4 source loader included in the release zip, where Composer's development autoloader is not shipped |
 | `tests/parser_smoke_test.php` | Prototype smoke test; keep it until its cases are ported to PHPUnit with equal or stronger assertions ([#17](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/17)). |
 | `tests/Unit/Architecture/CoreIsolationTest.php` | Token-based check that keeps WordPress APIs out of `src/Core/` |

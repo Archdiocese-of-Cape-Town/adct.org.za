@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Admin;
 
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendCooldownException;

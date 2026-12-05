@@ -13,28 +13,28 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Approval {
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteSnapshot;
 use ADCT\ParishIntake\Core\Approval\Approver;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
-use ADCT\ParishIntake\Core\Jobs\JobStepResult;
-use ADCT\ParishIntake\Core\Mail\MailQueueEnqueueResult;
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRecord;
-use ADCT\ParishIntake\Core\Mail\MailQueueStatus;
-use ADCT\ParishIntake\Core\Mail\OutboundEmail;
 use ADCT\ParishIntake\Core\Parsing\UnparsedDateTimeCandidate;
 use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
-use ADCT\ParishIntake\Core\Ports\ActionTokenStoreInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\MailerInterface;
-use ADCT\ParishIntake\Core\Ports\MailQueueRepositoryInterface;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalNoticeJob;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
 use ADCT\ParishIntake\Tests\Support\NotifyModeClock;
 use ADCT\ParishIntake\Tests\Support\NotifyModeDatabase;
+use ADCT\ParishIntake\WordPress\Approval\ApprovalNoticeJob;
+use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
+use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
+use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -584,9 +584,9 @@ final class ApprovalNoticeJobTest extends TestCase
      * criterion, not an oversight.
      *
      * The reason is the delivery path, not MIME semantics. In
-     * src/WordPress/Mail/WordPressMailDeliveryAdapter.php:18 the body sent is
+     * MailQueue::deliver() (src/Infra/Mail/MailQueue.php) the body sent is
      * `$hasHtml ? $email->htmlBody : $email->textBody`, and textBody is only
-     * ever installed as `$mailer->AltBody` (:35). The text part is therefore
+     * ever installed as `$mailer->AltBody`. The text part is therefore
      * never the rendered part, so escaping it would make the approver read
      * "&lt;script&gt;" instead of the header that was actually sent.
      * tests/fixtures/confirmation-email/preview.txt sets the precedent.

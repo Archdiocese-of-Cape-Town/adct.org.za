@@ -40,6 +40,13 @@ for required_file in \
     adct-parish-intake.php \
     uninstall.php \
     src/WordPress/Autoloader.php \
+    src/Infra/Jobs/JobRunner.php \
+    src/Infra/Tokens/ActionTokenEndpoint.php \
+    src/Infra/Mail/MailQueue.php \
+    src/Infra/Audit/AuditLogRepository.php \
+    src/Infra/Settings/Secrets.php \
+    src/Infra/Storage/PrivateStorage.php \
+    src/Infra/Admin/AdminScreen.php \
     assets/events-block.js \
     assets/events.css \
     assets/ocr.js \

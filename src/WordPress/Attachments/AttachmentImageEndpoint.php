@@ -6,7 +6,7 @@ namespace ADCT\ParishIntake\WordPress\Attachments;
 
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ports\PreviewableImageRepositoryInterface;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use Throwable;
 
 /**
@@ -32,7 +32,7 @@ final class AttachmentImageEndpoint
 
     public function __construct(
         private readonly PreviewableImageRepositoryInterface $images,
-        private readonly ProtectedInboundMailStorage $storage
+        private readonly PrivateStorage $storage
     ) {
     }
 

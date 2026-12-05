@@ -12,15 +12,15 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
     require_once __DIR__ . '/RevertChangeHandlerTest.php';
 
     use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenPreview;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenPreview;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
     use ADCT\ParishIntake\Core\Auth\Capabilities;
-    use ADCT\ParishIntake\Core\Mail\MailPriority;
+    use ADCT\ParishIntake\Infra\Mail\MailPriority;
     use ADCT\ParishIntake\Core\Ports\OccurrenceMaintenanceInterface;
-    use ADCT\ParishIntake\Core\Ports\MailerInterface;
+    use ADCT\ParishIntake\Infra\Mail\MailerInterface;
     use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
     use ADCT\ParishIntake\WordPress\Auth\UnpublishEventHandler;
     use ADCT\ParishIntake\WordPress\Events\EventListingGeneration;

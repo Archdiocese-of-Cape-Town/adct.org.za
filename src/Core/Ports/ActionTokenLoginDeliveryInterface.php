@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Core\Ports;
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\IssuedActionToken;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\IssuedActionToken;
 
 interface ActionTokenLoginDeliveryInterface
 {

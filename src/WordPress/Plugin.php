@@ -5,9 +5,9 @@ namespace ADCT\ParishIntake\WordPress;
 use ADCT\ParishIntake\Core\Parsing\SectionSkipper;
 use ADCT\ParishIntake\Core\Parsing\Stages\ConfidenceScoringStage;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
+use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
 use ADCT\ParishIntake\WordPress\Ai\OpenAiCompatibleProvider;
 use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
-use ADCT\ParishIntake\WordPress\Mail\WordPressTestModeSettings;
 
 /** Entry point: boots the Context once and registers the feature modules. */
 final class Plugin
@@ -57,12 +57,12 @@ final class Plugin
         );
         add_option('adct_parish_intake_section_keywords', SectionSkipper::defaultKeywordLists());
         add_option(
-            WordPressTestModeSettings::TEST_MODE_OPTION,
-            WordPressTestModeSettings::MODE_DISABLED,
+            TestModeSettings::TEST_MODE_OPTION,
+            TestModeSettings::MODE_DISABLED,
             '',
             false
         );
-        add_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [], '', false);
+        add_option(TestModeSettings::ALLOWLIST_OPTION, [], '', false);
 
         $context = self::$context ?? new Context(dirname(__DIR__, 2) . '/adct-parish-intake.php');
         $context->roleInstaller()->install();

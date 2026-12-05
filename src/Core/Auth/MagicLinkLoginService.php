@@ -6,6 +6,9 @@ namespace ADCT\ParishIntake\Core\Auth;
 
 use ADCT\ParishIntake\Core\Ports\ActionTokenLoginDeliveryInterface;
 use ADCT\ParishIntake\Core\Ports\ActionTokenLoginSubjectResolverInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 
 /**
  * Mints and delivers an ADR 0007 magic link for a front-end approval queue.

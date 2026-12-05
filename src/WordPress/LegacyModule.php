@@ -3,6 +3,7 @@
 namespace ADCT\ParishIntake\WordPress;
 
 use ADCT\ParishIntake\Core\Auth\Capabilities;
+use ADCT\ParishIntake\Infra\Settings\Secrets;
 use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
 use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
@@ -233,6 +234,7 @@ final class LegacyModule implements Module
     public function maybeRunDatabaseMigrations(): void
     {
         $this->context->schemaInstaller()->run();
+        Secrets::stopAutoloadingStoredSecrets();
     }
 
     public function maybeUpgradeRoles(): void

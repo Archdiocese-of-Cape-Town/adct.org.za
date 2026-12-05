@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Auth;
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenOutcome;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPreview;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
-use ADCT\ParishIntake\Core\Ports\ActionTokenActionHandlerInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenOutcome;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPreview;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenActionHandlerInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
 use ADCT\ParishIntake\WordPress\Approval\ApprovalPreviewText;

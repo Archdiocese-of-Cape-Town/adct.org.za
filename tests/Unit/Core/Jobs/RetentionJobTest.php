@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Core\Jobs;
 
-use ADCT\ParishIntake\Core\Jobs\JobState;
 use ADCT\ParishIntake\Core\Jobs\RetentionJob;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\ProcessedMailRetentionInterface;
 use ADCT\ParishIntake\Core\Ports\RetentionStoreInterface;
 use ADCT\ParishIntake\Core\Retention\RetentionSettings;
+use ADCT\ParishIntake\Infra\Jobs\JobState;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;

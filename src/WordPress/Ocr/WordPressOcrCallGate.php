@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Ocr;
 
-use ADCT\ParishIntake\Core\Ports\ActionTokenRateLimitStoreInterface;
 use ADCT\ParishIntake\Core\Ports\AiCallGateInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
 use DateTimeZone;
 use InvalidArgumentException;
 

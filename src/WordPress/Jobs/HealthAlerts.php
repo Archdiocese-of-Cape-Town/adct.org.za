@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Jobs;
 
-use ADCT\ParishIntake\Core\Mail\MailPriority;
-use ADCT\ParishIntake\Core\Mail\OutboundEmail;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\JobStateStoreInterface;
-use ADCT\ParishIntake\Core\Ports\MailerInterface;
+use ADCT\ParishIntake\Infra\Jobs\JobScheduler;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Infra\Mail\MailPriority;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use InvalidArgumentException;
 
@@ -20,8 +21,8 @@ final class HealthAlerts
     private const STARTED_OPTION = 'adct_pi_health_started_at';
 
     public function __construct(
-        private readonly WordPressJobScheduler $scheduler,
-        private readonly JobStateStoreInterface $states,
+        private readonly JobScheduler $scheduler,
+        private readonly JobStateStore $states,
         private readonly SourceRepository $sources,
         private readonly MailerInterface $mailer,
         private readonly ClockInterface $clock

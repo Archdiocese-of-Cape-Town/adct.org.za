@@ -27,22 +27,21 @@ use ADCT\ParishIntake\Core\Ingestion\InboundAttachmentRecord;
 use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
 use ADCT\ParishIntake\Core\Jobs\InboundMessageProcessingJob;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\Core\Parsing\Pipeline;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
 use ADCT\ParishIntake\Core\Ingestion\MailboxSettingsValidator;
-use ADCT\ParishIntake\Core\Mail\MailPriority;
-use ADCT\ParishIntake\Core\Mail\MailQueueClaimStatus;
-use ADCT\ParishIntake\Core\Mail\MailQueueConfiguration;
-use ADCT\ParishIntake\Core\Mail\MailQueueDispatchStatus;
-use ADCT\ParishIntake\Core\Mail\MailQueueDispatcher;
-use ADCT\ParishIntake\Core\Mail\MailQueueStatus;
+use ADCT\ParishIntake\Infra\Mail\MailPriority;
+use ADCT\ParishIntake\Infra\Mail\MailQueueDispatchStatus;
+use ADCT\ParishIntake\Infra\Mail\MailQueue;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
+use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailPreviewService;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
-use ADCT\ParishIntake\Core\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Security\SecretRegistry;
+use ADCT\ParishIntake\Infra\Settings\Secrets;
 use ADCT\ParishIntake\Core\Sources\Source;
 use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
 use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
@@ -66,7 +65,7 @@ use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\OccurrenceRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\WordPressMailQueueRepository;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\WordPress\Admin\OutboundMailPage;
 use ADCT\ParishIntake\WordPress\Plugin;
 use ADCT\ParishIntake\WordPress\Database\WordPressInboundMessageStore;
@@ -78,14 +77,12 @@ use ADCT\ParishIntake\WordPress\Change\ChangeHistoryBox;
 use ADCT\ParishIntake\WordPress\Events\EventEditor;
 use ADCT\ParishIntake\WordPress\Events\EventPostType;
 use ADCT\ParishIntake\WordPress\Events\WordPressEventOccurrenceMaintenance;
-use ADCT\ParishIntake\WordPress\Mail\WordPressMailDeliveryAdapter;
-use ADCT\ParishIntake\WordPress\Mail\WordPressTestModeRecipientPolicy;
-use ADCT\ParishIntake\WordPress\Mail\WordPressTestModeSettings;
+use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
 use ADCT\ParishIntake\WordPress\Auth\WordPressConfirmationActionLinkProvider;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailJobSource;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressJobLock;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressJobStateStore;
+use ADCT\ParishIntake\Infra\Jobs\JobLock;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
 use ADCT\ParishIntake\WordPress\Jobs\WordPressInboundMessageProcessingFailureLogger;
 
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -143,8 +140,8 @@ if (! is_plugin_active($pluginBasename)) {
 }
 
 if (
-    get_option(WordPressTestModeSettings::TEST_MODE_OPTION) !== WordPressTestModeSettings::MODE_DISABLED
-    || get_option(WordPressTestModeSettings::ALLOWLIST_OPTION) !== []
+    get_option(TestModeSettings::TEST_MODE_OPTION) !== TestModeSettings::MODE_DISABLED
+    || get_option(TestModeSettings::ALLOWLIST_OPTION) !== []
 ) {
     $fail('Fresh plugin activation did not default outbound test mode to off with an empty allow-list.');
 }
@@ -626,7 +623,7 @@ if (has_action($outboundMailHook) === false) {
     $fail('The Outbound email page callback was not registered.');
 }
 
-$outboundMailPage = new OutboundMailPage(new WordPressMailQueueRepository(
+$outboundMailPage = new OutboundMailPage(new MailQueueRepository(
     new WordPressDatabaseConnection()
 ));
 ob_start();
@@ -653,13 +650,12 @@ set_current_screen('dashboard');
 $_POST = [
     'adct_pi_save_outbound_mail' => '1',
     'outbound_mail_nonce' => wp_create_nonce('adct_pi_save_outbound_mail'),
-    'test_mode' => WordPressTestModeSettings::MODE_ENABLED,
+    'test_mode' => TestModeSettings::MODE_ENABLED,
     'allowlist' => "approved@example.test\n@qa.example.test",
 ];
 $_REQUEST = $_POST;
 do_action('admin_init');
 
-$outboundPolicy = new WordPressTestModeRecipientPolicy();
 ob_start();
 try {
     do_action($outboundMailHook);
@@ -668,14 +664,14 @@ try {
 }
 
 if (
-    get_option(WordPressTestModeSettings::TEST_MODE_OPTION) !== WordPressTestModeSettings::MODE_ENABLED
-    || get_option(WordPressTestModeSettings::ALLOWLIST_OPTION) !== [
+    get_option(TestModeSettings::TEST_MODE_OPTION) !== TestModeSettings::MODE_ENABLED
+    || get_option(TestModeSettings::ALLOWLIST_OPTION) !== [
         'approved@example.test',
         '@qa.example.test',
     ]
-    || ! $outboundPolicy->allows('approved@example.test')
-    || ! $outboundPolicy->allows('tester@qa.example.test')
-    || $outboundPolicy->allows('parish@example.test')
+    || ! TestModeSettings::current()->allowsRecipient('approved@example.test')
+    || ! TestModeSettings::current()->allowsRecipient('tester@qa.example.test')
+    || TestModeSettings::current()->allowsRecipient('parish@example.test')
     || strpos($validSettingsPageHtml, 'Outbound email settings saved.') === false
 ) {
     $fail('The Outbound email form did not save settings or enforce its exact address/domain allow-list.');
@@ -769,14 +765,14 @@ $originalUnauthorizedRequest = $_REQUEST;
 $_POST = [
     'adct_pi_save_outbound_mail' => '1',
     'outbound_mail_nonce' => wp_create_nonce('adct_pi_save_outbound_mail'),
-    'test_mode' => WordPressTestModeSettings::MODE_DISABLED,
+    'test_mode' => TestModeSettings::MODE_DISABLED,
     'allowlist' => '',
 ];
 $_REQUEST = $_POST;
 $outboundMailPage->maybeHandleSettings();
-$unauthorizedSettingsChanged = get_option(WordPressTestModeSettings::TEST_MODE_OPTION)
-    !== WordPressTestModeSettings::MODE_ENABLED
-    || get_option(WordPressTestModeSettings::ALLOWLIST_OPTION) !== [
+$unauthorizedSettingsChanged = get_option(TestModeSettings::TEST_MODE_OPTION)
+    !== TestModeSettings::MODE_ENABLED
+    || get_option(TestModeSettings::ALLOWLIST_OPTION) !== [
         'approved@example.test',
         '@qa.example.test',
     ];
@@ -820,8 +816,8 @@ if ($deletedPreview !== 1) {
     $fail('The synthetic suppressed-preview queue fixture could not be removed.');
 }
 
-update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [], false);
-if ($outboundPolicy->allows('approved@example.test')) {
+update_option(TestModeSettings::ALLOWLIST_OPTION, [], false);
+if (TestModeSettings::current()->allowsRecipient('approved@example.test')) {
     $fail('An empty enabled test-mode allow-list did not fail closed.');
 }
 
@@ -839,8 +835,8 @@ if (
     $fail('An empty enabled allow-list did not produce a conspicuous, clear admin error.');
 }
 
-update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, ['not-a-valid-address'], false);
-if ($outboundPolicy->allows('approved@example.test')) {
+update_option(TestModeSettings::ALLOWLIST_OPTION, ['not-a-valid-address'], false);
+if (TestModeSettings::current()->allowsRecipient('approved@example.test')) {
     $fail('An invalid test-mode allow-list did not fail closed.');
 }
 
@@ -858,7 +854,7 @@ if (strpos($invalidAllowlistNotice, 'allow-list is invalid') === false) {
 $invalidSettingsPost = [
     'adct_pi_save_outbound_mail' => '1',
     'outbound_mail_nonce' => wp_create_nonce('adct_pi_save_outbound_mail'),
-    'test_mode' => WordPressTestModeSettings::MODE_ENABLED,
+    'test_mode' => TestModeSettings::MODE_ENABLED,
     'allowlist' => 'not-a-valid-address',
 ];
 $_POST = $invalidSettingsPost;
@@ -887,7 +883,7 @@ add_filter('pre_update_option_adct_pi_test_allowlist', $rejectAllowlistWrite, 10
 $_POST = [
     'adct_pi_save_outbound_mail' => '1',
     'outbound_mail_nonce' => wp_create_nonce('adct_pi_save_outbound_mail'),
-    'test_mode' => WordPressTestModeSettings::MODE_ENABLED,
+    'test_mode' => TestModeSettings::MODE_ENABLED,
     'allowlist' => 'write-failure@example.test',
 ];
 $_REQUEST = $_POST;
@@ -1012,8 +1008,8 @@ if (get_option('adct_parish_intake_openrouter_api_key', false) !== false) {
 $constantTestApiKey = 'sk-test-wp-config-DO-NOT-ECHO-456';
 define('ADCT_PI_AI_API_KEY', $constantTestApiKey);
 update_option('adct_parish_intake_openrouter_api_key', $storedTestApiKey);
-$resolvedConstantApiKey = (new \ADCT\ParishIntake\WordPress\Security\WordPressSecretResolver())
-    ->resolve(\ADCT\ParishIntake\Core\Security\SecretRegistry::AI_API_KEY);
+$resolvedConstantApiKey = (new \ADCT\ParishIntake\Infra\Settings\Secrets())
+    ->resolve(\ADCT\ParishIntake\Infra\Settings\Secrets::AI_API_KEY);
 
 if ($resolvedConstantApiKey !== $constantTestApiKey) {
     $fail('The wp-config.php API key constant did not take precedence over the stored option.');
@@ -1064,8 +1060,8 @@ if (
     define('ADCT_PI_OCR_API_KEY', $constantTestOcrKey);
 
     if (
-        (new \ADCT\ParishIntake\WordPress\Security\WordPressSecretResolver())
-            ->resolve(\ADCT\ParishIntake\Core\Security\SecretRegistry::OCR_API_KEY)
+        (new \ADCT\ParishIntake\Infra\Settings\Secrets())
+            ->resolve(\ADCT\ParishIntake\Infra\Settings\Secrets::OCR_API_KEY)
         !== $constantTestOcrKey
     ) {
         $fail('The wp-config.php OCR key constant did not take precedence over the stored option.');
@@ -1272,7 +1268,7 @@ if ($failedManualParserChecks !== []) {
 }
 
 $aiGate = new \ADCT\ParishIntake\WordPress\Ai\WordPressAiCallGate(
-    new \ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore(
+    new \ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore(
         new \ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection()
     ),
     new \ADCT\ParishIntake\Core\Support\SystemClock(),
@@ -3408,7 +3404,7 @@ $contactRepository->saveLink(
     null,
     $confirmationTimestamp
 );
-$confirmationStorage = new ProtectedInboundMailStorage();
+$confirmationStorage = new PrivateStorage();
 $confirmationRawPaths = [];
 $storeParsedConfirmationMessage = static function (
     string $externalId,
@@ -3607,8 +3603,8 @@ $unsafeConfirmationCandidateId = $insertConfirmationCandidate(
     'No-reply sender event',
     0.9
 );
-update_option(WordPressTestModeSettings::TEST_MODE_OPTION, WordPressTestModeSettings::MODE_ENABLED, false);
-update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [$confirmationRecipient], false);
+update_option(TestModeSettings::TEST_MODE_OPTION, TestModeSettings::MODE_ENABLED, false);
+update_option(TestModeSettings::ALLOWLIST_OPTION, [$confirmationRecipient], false);
 $confirmationSource = new WordPressConfirmationEmailJobSource(
     $database,
     $contactRepository,
@@ -3664,8 +3660,8 @@ try {
     do_action('adct_pi_job_queue_confirmation_previews');
 } finally {
     remove_filter('pre_wp_mail', $confirmationMailGuard, 10);
-    update_option(WordPressTestModeSettings::TEST_MODE_OPTION, WordPressTestModeSettings::MODE_DISABLED, false);
-    update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [], false);
+    update_option(TestModeSettings::TEST_MODE_OPTION, TestModeSettings::MODE_DISABLED, false);
+    update_option(TestModeSettings::ALLOWLIST_OPTION, [], false);
 }
 
 $confirmationStatusFor = static function (int $messageId) use ($wpdb, $inboundMessageTable): ?array {
@@ -3840,7 +3836,7 @@ $retryPreviewService = new ConfirmationEmailPreviewService(
     Plugin::context()->actionTokenService(),
     new WordPressConfirmationActionLinkProvider(),
     Plugin::context()->mailer(),
-    new WordPressMailQueueRepository($database),
+    new MailQueueRepository($database),
     new ConfirmationEmailRenderer()
 );
 $retryResult = $retryPreviewService->enqueuePreview($retryBatch);
@@ -3909,8 +3905,8 @@ if (
 }
 
 $mailboxPassword = 'imap-test-DO-NOT-ECHO-456';
-$mailboxPasswordOption = SecretRegistry::optionName(
-    SecretRegistry::IMAP_PASSWORD,
+$mailboxPasswordOption = Secrets::optionName(
+    Secrets::IMAP_PASSWORD,
     $savedMailbox->secretScope()
 );
 update_option($mailboxPasswordOption, $mailboxPassword, false);
@@ -4033,7 +4029,7 @@ foreach ([$confirmationRecipient, $blockedConfirmationSender] as $email) {
 $inboundTable = $wpdb->prefix . 'adct_pi_inbound_messages';
 $attachmentsTable = $wpdb->prefix . 'adct_pi_attachments';
 $candidateTable = $wpdb->prefix . 'adct_pi_event_candidates';
-$processingStorage = new ProtectedInboundMailStorage();
+$processingStorage = new PrivateStorage();
 $reprocessRawPath = $processingStorage->storeRawMessage('');
 $reprocessExternalId = '<inbox-reprocess-' . bin2hex(random_bytes(8)) . '@example.test>';
 $reprocessMessage = new InboundMessageRecord(
@@ -4088,7 +4084,7 @@ $attachmentBeforeProcessing = $wpdb->get_row($wpdb->prepare(
     "SELECT id, status, storage_path, content_hash FROM {$attachmentsTable} WHERE message_id = %d LIMIT 1",
     $reprocessMessageId
 ), ARRAY_A);
-$jobStateStore = new WordPressJobStateStore();
+$jobStateStore = new JobStateStore();
 $pollCheckpointBeforeProcessing = $jobStateStore->load('poll_mailboxes')->checkpoint;
 $mailQueueCountBeforeProcessing = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$mailQueueTable}");
 $processingClock = new SystemClock();
@@ -4110,7 +4106,7 @@ $processingJob = new InboundMessageProcessingJob(
     $processingClock
 );
 $processingRunner = new JobRunner(
-    new WordPressJobLock(),
+    new JobLock($mailboxDatabase),
     $jobStateStore,
     $processingClock
 );
@@ -5090,11 +5086,11 @@ if ($deletedConfirmedSender !== 1) {
 }
 
 update_option(
-    WordPressTestModeSettings::TEST_MODE_OPTION,
-    WordPressTestModeSettings::MODE_DISABLED,
+    TestModeSettings::TEST_MODE_OPTION,
+    TestModeSettings::MODE_DISABLED,
     false
 );
-update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [], false);
+update_option(TestModeSettings::ALLOWLIST_OPTION, [], false);
 
 $mailQueueTestSuffix = bin2hex(random_bytes(8));
 $mailQueueRecipient = 'queue-login-' . $mailQueueTestSuffix . '@example.test';
@@ -5227,7 +5223,7 @@ if ($mailQueueStats->sentInLastHour < 1) {
     $fail('The mail queue status API did not count the safely intercepted test delivery.');
 }
 
-$mailQueueRepository = new WordPressMailQueueRepository(new WordPressDatabaseConnection());
+$mailQueueRepository = new MailQueueRepository(new WordPressDatabaseConnection());
 $queueNow = (new SystemClock())->now();
 $claimOne = $mailQueueRepository->enqueue(
     new OutboundEmail(
@@ -5256,8 +5252,8 @@ $firstDatabaseClaim = $mailQueueRepository->claim($claimOne->id, $queueNow, $one
 $secondDatabaseClaim = $mailQueueRepository->claim($claimTwo->id, $queueNow, $oneRemainingSlot, 3600);
 
 if (
-    $firstDatabaseClaim->status !== MailQueueClaimStatus::CLAIMED
-    || $secondDatabaseClaim->status !== MailQueueClaimStatus::CAP_REACHED
+    ! $firstDatabaseClaim instanceof MailQueueRecord
+    || $secondDatabaseClaim !== MailQueueDispatchStatus::CAP_REACHED
 ) {
     $fail('Database-backed mail claims did not reserve the final hourly slot atomically.');
 }
@@ -5304,12 +5300,12 @@ if ($toggleEnqueue->status !== MailQueueStatus::QUEUED) {
 }
 
 update_option(
-    WordPressTestModeSettings::TEST_MODE_OPTION,
-    WordPressTestModeSettings::MODE_ENABLED,
+    TestModeSettings::TEST_MODE_OPTION,
+    TestModeSettings::MODE_ENABLED,
     false
 );
 update_option(
-    WordPressTestModeSettings::ALLOWLIST_OPTION,
+    TestModeSettings::ALLOWLIST_OPTION,
     ['approved@example.test'],
     false
 );
@@ -5328,12 +5324,9 @@ $testModeDispatchGuard = static function ($pre, $arguments) use (&$attemptedDuri
 
     return true;
 };
-$toggleDispatcher = new MailQueueDispatcher(
-    new WordPressMailQueueRepository(new WordPressDatabaseConnection()),
-    new WordPressMailDeliveryAdapter(),
-    new WordPressTestModeRecipientPolicy(),
-    new SystemClock(),
-    new MailQueueConfiguration()
+$toggleDispatcher = new MailQueue(
+    new MailQueueRepository(new WordPressDatabaseConnection()),
+    new SystemClock()
 );
 $sentBeforeTestModeDispatch = Plugin::context()->mailer()->stats()->sentInLastHour;
 add_filter('pre_wp_mail', $testModeDispatchGuard, 10, 2);
@@ -5350,7 +5343,7 @@ $toggleRow = $wpdb->get_row($wpdb->prepare(
 ), ARRAY_A);
 
 if (
-    $toggleDispatchResult->status !== MailQueueDispatchStatus::SUPPRESSED
+    $toggleDispatchResult !== MailQueueDispatchStatus::SUPPRESSED
     || $attemptedDuringSuppression !== []
     || ! is_array($toggleRow)
     || ($toggleRow['status'] ?? '') !== MailQueueStatus::SUPPRESSED->value
@@ -5363,11 +5356,11 @@ if (
 }
 
 update_option(
-    WordPressTestModeSettings::TEST_MODE_OPTION,
-    WordPressTestModeSettings::MODE_DISABLED,
+    TestModeSettings::TEST_MODE_OPTION,
+    TestModeSettings::MODE_DISABLED,
     false
 );
-update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [], false);
+update_option(TestModeSettings::ALLOWLIST_OPTION, [], false);
 $deletedToggleFixture = $wpdb->delete(
     $mailQueueTable,
     ['id' => $toggleEnqueue->id],

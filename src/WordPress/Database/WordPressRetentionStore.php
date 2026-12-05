@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\WordPress\Database;
 
 use ADCT\ParishIntake\Core\Ports\RetentionStoreInterface;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use RuntimeException;
 use Throwable;
 
@@ -13,7 +13,7 @@ final class WordPressRetentionStore implements RetentionStoreInterface
 {
     public function __construct(
         private DatabaseConnectionInterface $database,
-        private ProtectedInboundMailStorage $storage
+        private PrivateStorage $storage
     ) {
     }
 

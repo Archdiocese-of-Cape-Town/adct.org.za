@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Jobs;
 
 use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
 use ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
-use ADCT\ParishIntake\Core\Jobs\JobState;
-use ADCT\ParishIntake\Core\Jobs\JobStepResult;
-use ADCT\ParishIntake\Core\Ports\JobLockInterface;
-use ADCT\ParishIntake\Core\Ports\JobStateStoreInterface;
+use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Ports\MailboxInterface;
 use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
 use ADCT\ParishIntake\Core\Ports\ProcessedMailboxMessageStoreInterface;
+use ADCT\ParishIntake\Infra\Jobs\JobLock;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Jobs\JobState;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionCleanupJob;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
@@ -24,6 +24,8 @@ use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+
+require_once __DIR__ . '/../../../Support/WordPressOptionsStubs.php';
 
 final class RetentionCleanupJobTest extends TestCase
 {
@@ -520,10 +522,9 @@ final class RetentionCleanupJobTest extends TestCase
     public function testTerminalDoneCheckpointClearsAndFutureScheduledRunsProcessOwnedMail(): void
     {
         $clock = new RetentionRunnerClock();
-        $stateStore = new RetentionRunnerStateStore(
-            JobState::empty()->withCheckpoint($this->encodeCheckpoint('done', 0), 0)
-        );
-        $runner = new JobRunner(new RetentionRunnerLock(), $stateStore, $clock, 60, 10, 180);
+        $stateStore = new JobStateStore();
+        $runner = new JobRunner(new JobLock(new_options_database()), $stateStore, $clock, 60, 10, 180);
+        $stateStore->save('retention_cleanup', JobState::empty()->withCheckpoint($this->encodeCheckpoint('done', 0), 0));
         $deps = new RetentionTestDependencies();
         $mailboxSettings = new MailboxSettings(
             'Processed mailbox',
@@ -551,18 +552,18 @@ final class RetentionCleanupJobTest extends TestCase
 
         $first = $runner->run($job);
 
-        self::assertSame(\ADCT\ParishIntake\Core\Jobs\JobRunStatus::COMPLETED, $first->status);
+        self::assertSame(\ADCT\ParishIntake\Infra\Jobs\JobRunStatus::COMPLETED, $first->status);
         self::assertNull($stateStore->load($job->id())->checkpoint);
         self::assertSame([], $deps->mailbox->deleted['Processed'] ?? []);
 
         $notDue = $runner->run($job);
 
-        self::assertSame(\ADCT\ParishIntake\Core\Jobs\JobRunStatus::NOT_DUE, $notDue->status);
+        self::assertSame(\ADCT\ParishIntake\Infra\Jobs\JobRunStatus::NOT_DUE, $notDue->status);
         $clock->advanceDays(2);
 
         $second = $runner->run($job);
 
-        self::assertSame(\ADCT\ParishIntake\Core\Jobs\JobRunStatus::COMPLETED, $second->status);
+        self::assertSame(\ADCT\ParishIntake\Infra\Jobs\JobRunStatus::COMPLETED, $second->status);
         self::assertSame([150], $deps->mailbox->deleted['Processed']);
         self::assertNull($stateStore->load($job->id())->checkpoint);
     }
@@ -1221,43 +1222,5 @@ final class RetentionRunnerClock implements ClockInterface
         }
 
         $this->instant = $this->instant->add(new \DateInterval('P' . $days . 'D'));
-    }
-}
-
-final class RetentionRunnerLock implements JobLockInterface
-{
-    public function acquire(string $jobId, DateTimeImmutable $now, int $expiresInSeconds): ?string
-    {
-        return 'token-1';
-    }
-
-    public function isHeldBy(string $jobId, string $token, DateTimeImmutable $now): bool
-    {
-        return true;
-    }
-
-    public function release(string $jobId, string $token): bool
-    {
-        return true;
-    }
-}
-
-final class RetentionRunnerStateStore implements JobStateStoreInterface
-{
-    private JobState $state;
-
-    public function __construct(?JobState $state = null)
-    {
-        $this->state = $state ?? JobState::empty();
-    }
-
-    public function load(string $jobId): JobState
-    {
-        return $this->state;
-    }
-
-    public function save(string $jobId, JobState $state): void
-    {
-        $this->state = $state;
     }
 }

@@ -1,8 +1,8 @@
 <?php
 
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\WordPress\Database\WordPressRetentionStore;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
 
 final class RetentionCheck
 {
@@ -10,7 +10,7 @@ final class RetentionCheck
     {
         global $wpdb;
         $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'adct-retention-' . bin2hex(random_bytes(8));
-        $storage = new ProtectedInboundMailStorage($directory);
+        $storage = new PrivateStorage($directory);
         $old = $storage->storeRawMessage("From: example@example.test\r\n\r\nOld");
         $new = $storage->storeRawMessage("From: example@example.test\r\n\r\nNew");
         $attachment = $storage->storeAttachment('example poster', 'pdf');

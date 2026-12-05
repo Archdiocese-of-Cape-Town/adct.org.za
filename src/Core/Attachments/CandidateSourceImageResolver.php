@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Core\Attachments;
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
 use ADCT\ParishIntake\Core\Ports\CandidateSourceMessageInterface;
 use ADCT\ParishIntake\Core\Ports\PreviewableImageRepositoryInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 
 /**
  * Finds the poster image behind an emailed action-token page (ADR 0018).

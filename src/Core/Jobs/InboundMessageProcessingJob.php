@@ -23,13 +23,15 @@ use ADCT\ParishIntake\Core\Ports\EventCandidateStoreInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMessageProcessingFailureLoggerInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMessageProcessingStoreInterface;
+use ADCT\ParishIntake\Infra\Jobs\Job;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use Closure;
 use DateTimeZone;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
-final class InboundMessageProcessingJob extends AbstractJob implements JobRunLifecycleInterface
+final class InboundMessageProcessingJob extends Job
 {
     public const DEFAULT_INTERVAL_SECONDS = 600;
     public const MAX_REPROCESS_BATCH = InboundMessageProcessingStoreInterface::MAX_REPROCESS_BATCH;

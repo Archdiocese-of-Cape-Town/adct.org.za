@@ -4,20 +4,23 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Admin;
 
-use ADCT\ParishIntake\Core\Audit\AuditAction;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Directory\ContactService;
 use ADCT\ParishIntake\Core\Directory\EmailAddress;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
+use ADCT\ParishIntake\Infra\Admin\AdminScreen;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\WordPress\Audit\ContactAuditRecorder;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
 use DomainException;
 use InvalidArgumentException;
 
-final class SendersPage
+final class SendersPage extends AdminScreen
 {
-    private const PAGE_SLUG = 'adct-parish-intake-senders';
+    protected const PAGE_SLUG = 'adct-parish-intake-senders';
+    protected const CAPABILITY = Capabilities::MANAGE_DIRECTORY;
+    protected const DENIED = 'You do not have permission to manage parish contacts.';
     private const ACTION = 'adct_pi_sender_action';
     private const PAGE_SIZE = 20;
 
@@ -43,7 +46,7 @@ final class SendersPage
 
     public function renderPage(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         $filters = [
             'search' => sanitize_text_field($this->getText('search')),
             'trust' => sanitize_key($this->getText('trust')),
@@ -53,7 +56,7 @@ final class SendersPage
             $filters['trust'] = '';
         }
 
-        $page = max(1, absint($this->getText('paged')));
+        $page = $this->queryPage();
         $total = $this->contacts->countSenders($filters);
         $addresses = $this->contacts->findSenderAddresses(
             $filters,
@@ -210,7 +213,7 @@ final class SendersPage
                 </tbody>
             </table>
 
-            <?php $this->renderPagination($filters, $page, $total); ?>
+            <?php $this->renderPageLinks($filters, $page, $total, self::PAGE_SIZE); ?>
 
             <hr />
             <h2>Link a sender to a parish</h2>
@@ -251,7 +254,7 @@ final class SendersPage
 
     public function handleAction(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         $action = sanitize_key($this->postText('sender_action'));
 
         if (! in_array($action, ['link', 'confirm', 'verify', 'block', 'unblock'], true)) {
@@ -314,8 +317,7 @@ final class SendersPage
             ]);
         }
 
-        wp_safe_redirect($this->pageUrl(['sender_updated' => 1]));
-        exit;
+        $this->redirect(['sender_updated' => 1]);
     }
 
     private function renderStateActionForm(
@@ -333,38 +335,6 @@ final class SendersPage
             <button class="button button-<?php echo esc_attr($buttonClass); ?>" type="submit"><?php echo esc_html($buttonLabel); ?></button>
         </form>
         <?php
-    }
-
-    /**
-     * @param array<string, mixed> $filters
-     */
-    private function renderPagination(array $filters, int $page, int $total): void
-    {
-        $pages = (int) ceil($total / self::PAGE_SIZE);
-
-        if ($pages <= 1) {
-            return;
-        }
-
-        $arguments = ['page' => self::PAGE_SLUG, 'paged' => '%#%'];
-
-        foreach ($filters as $key => $value) {
-            if ($value !== '' && $value !== 0) {
-                $arguments[$key] = $value;
-            }
-        }
-
-        $links = paginate_links([
-            'base' => add_query_arg($arguments, admin_url('admin.php')),
-            'format' => '',
-            'current' => $page,
-            'total' => $pages,
-            'type' => 'plain',
-        ]);
-
-        if (is_string($links)) {
-            echo '<div class="tablenav"><div class="tablenav-pages">' . wp_kses_post($links) . '</div></div>';
-        }
     }
 
     private function nonceAction(string $action, string $email): string
@@ -397,41 +367,5 @@ final class SendersPage
             $contactId,
             $this->contactService->lookup($email)->trust
         );
-    }
-
-    private function pageUrl(array $arguments = []): string
-    {
-        return add_query_arg(
-            array_merge(['page' => self::PAGE_SLUG], $arguments),
-            admin_url('admin.php')
-        );
-    }
-
-    private function requireDirectoryCapability(): void
-    {
-        if (! current_user_can(Capabilities::MANAGE_DIRECTORY)) {
-            wp_die(esc_html__('You do not have permission to manage parish contacts.', 'adct-parish-intake'), '', [
-                'response' => 403,
-            ]);
-        }
-    }
-
-    private function label(string $value): string
-    {
-        return ucwords(str_replace(['_', '-'], ' ', $value));
-    }
-
-    private function getText(string $key): string
-    {
-        $value = $_GET[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
-    }
-
-    private function postText(string $key): string
-    {
-        $value = $_POST[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
     }
 }

@@ -6,14 +6,14 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Publishing;
 
 require_once __DIR__ . '/../../../Support/WordPressMediaStubs.php';
 
-use ADCT\ParishIntake\Core\Audit\AuditAction;
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Core\Audit\AuditWriter;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
 use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
-use ADCT\ParishIntake\WordPress\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Infra\Audit\AuditWriter;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressEventMeta;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressMediaLibraryGateway;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressSourceMaterialStore;
@@ -1037,7 +1037,7 @@ final class WordPressSourceMaterialStoreTest extends TestCase
         new FakeInboundMailStorage($this->intakeDir, $fileExists, $badPath),
         new WordPressMediaLibraryGateway(),
         new WordPressEventMeta(),
-        new FakeActorResolver($actor),
+        new ActorResolver(static fn (): string => $actor),
         $audit ?? new RecordingAuditWriter(),
         );
         }
@@ -1084,18 +1084,6 @@ array $details
     ];
 
     return count($this->rows);
-    }
-}
-
-final class FakeActorResolver implements ActorResolver
-{
-public function __construct(private readonly string $actor)
-{
-    }
-
-public function actor(): string
-{
-    return $this->actor;
     }
 }
 

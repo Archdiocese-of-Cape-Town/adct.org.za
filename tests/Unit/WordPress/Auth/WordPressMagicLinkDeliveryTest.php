@@ -25,15 +25,15 @@ namespace ADCT\ParishIntake\WordPress\Auth {
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
 
-    use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenDeliveryException;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-    use ADCT\ParishIntake\Core\Auth\IssuedActionToken;
-    use ADCT\ParishIntake\Core\Mail\MailPriority;
-    use ADCT\ParishIntake\Core\Mail\MailQueueEnqueueResult;
-    use ADCT\ParishIntake\Core\Mail\MailQueueStatus;
-    use ADCT\ParishIntake\Core\Mail\OutboundEmail;
-    use ADCT\ParishIntake\Core\Ports\MailerInterface;
+    use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+    use ADCT\ParishIntake\Infra\Mail\MailPriority;
+    use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
+    use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
+    use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenDeliveryException;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+    use ADCT\ParishIntake\Infra\Tokens\IssuedActionToken;
     use ADCT\ParishIntake\WordPress\Auth\WordPressMagicLinkDelivery;
     use DateTimeImmutable;
     use PHPUnit\Framework\TestCase;

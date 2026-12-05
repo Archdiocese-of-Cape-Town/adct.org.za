@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Core\Mail;
 
+use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
+
 /**
  * How a queued resend ended up.
  *

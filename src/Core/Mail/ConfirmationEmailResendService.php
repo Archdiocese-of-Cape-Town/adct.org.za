@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Core\Mail;
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\ConfirmationEmailResendBookingInterface;
-use ADCT\ParishIntake\Core\Ports\MailerInterface;
-use ADCT\ParishIntake\Core\Ports\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Infra\Mail\MailPriority;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use DateTimeImmutable;
 use DateTimeZone;
 use RuntimeException;

@@ -14,6 +14,7 @@
     "autoload": {
         "psr-4": {
             "ADCT\\ParishIntake\\Core\\": "src/Core/",
+            "ADCT\\ParishIntake\\Infra\\": "src/Infra/",
             "ADCT\\ParishIntake\\WordPress\\": "src/WordPress/"
         }
     },

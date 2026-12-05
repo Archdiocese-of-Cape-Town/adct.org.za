@@ -6,8 +6,8 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
 
     require_once __DIR__ . '/../../../Support/WordPressAuthDoubles.php';
 
-    use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
     use ADCT\ParishIntake\Core\Auth\Capabilities;
     use ADCT\ParishIntake\WordPress\Auth\WordPressLoginSubjectResolver;
     use PHPUnit\Framework\TestCase;

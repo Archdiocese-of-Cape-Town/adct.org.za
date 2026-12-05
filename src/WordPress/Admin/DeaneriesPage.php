@@ -9,16 +9,18 @@ use ADCT\ParishIntake\Core\Approval\ApproverSettings;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Directory\ParishDataValidator;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
+use ADCT\ParishIntake\Infra\Admin\AdminScreen;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
 use ADCT\ParishIntake\WordPress\Directory\DeaneryApproverAssignmentService;
-use DateTimeZone;
 use DomainException;
 use InvalidArgumentException;
 
-final class DeaneriesPage
+final class DeaneriesPage extends AdminScreen
 {
-    private const PAGE_SLUG = 'adct-parish-intake-deaneries';
+    protected const PAGE_SLUG = 'adct-parish-intake-deaneries';
+    protected const CAPABILITY = Capabilities::MANAGE_DIRECTORY;
+    protected const DENIED = 'You do not have permission to manage deaneries.';
 
     public function __construct(
         private DeaneryRepository $deaneries,
@@ -42,7 +44,7 @@ final class DeaneriesPage
 
     public function renderPage(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         $action = sanitize_key($this->getText('action'));
 
         if ($action === 'add') {
@@ -71,7 +73,7 @@ final class DeaneriesPage
 
     public function handleSaveDeanery(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         check_admin_referer('adct_pi_save_deanery', 'deanery_nonce');
 
         $id = absint($this->postText('deanery_id'));
@@ -85,7 +87,7 @@ final class DeaneriesPage
             'vice_dean_name' => $this->nullableText($this->postText('vice_dean_name')),
             'secretary_name' => $this->nullableText($this->postText('secretary_name')),
             'status' => $status,
-            'updated_at' => $this->timestamp(),
+            'updated_at' => self::utcTimestamp($this->clock),
         ];
 
         if ($id > 0 && $this->deaneries->findById($id) === null) {
@@ -121,13 +123,12 @@ final class DeaneriesPage
             $this->deaneries->insert($values);
         }
 
-        wp_safe_redirect($this->pageUrl(['saved' => 1]));
-        exit;
+        $this->redirect(['saved' => 1]);
     }
 
     public function handleDeactivateDeanery(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         $id = absint($this->postText('deanery_id'));
         check_admin_referer($this->deaneryNonceAction($id), 'deanery_nonce');
 
@@ -139,16 +140,15 @@ final class DeaneriesPage
 
         $this->deaneries->update($id, [
             'status' => 'inactive',
-            'updated_at' => $this->timestamp(),
+            'updated_at' => self::utcTimestamp($this->clock),
         ]);
 
-        wp_safe_redirect($this->pageUrl(['deactivated' => 1]));
-        exit;
+        $this->redirect(['deactivated' => 1]);
     }
 
     public function handleApproverAction(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         $action = sanitize_key($this->postText('approver_action'));
         $deaneryId = absint($this->postText('deanery_id'));
 
@@ -176,7 +176,7 @@ final class DeaneriesPage
                 $this->assignmentService->deactivateAssignment(
                     $assignmentId,
                     $deaneryId,
-                    $this->timestamp()
+                    self::utcTimestamp($this->clock)
                 );
             } catch (DomainException | InvalidArgumentException $failure) {
                 wp_die(esc_html($failure->getMessage()), esc_html__('Approver update failed', 'adct-parish-intake'), [
@@ -184,12 +184,11 @@ final class DeaneriesPage
                 ]);
             }
 
-            wp_safe_redirect($this->pageUrl([
+            $this->redirect([
                 'action' => 'edit',
                 'id' => $deaneryId,
                 'approver_deactivated' => 1,
-            ]));
-            exit;
+            ]);
         }
 
         check_admin_referer(
@@ -205,7 +204,7 @@ final class DeaneriesPage
                 $this->postText('reminders_enabled') === '1',
                 $this->postText('active') === '1'
             );
-            $timestamp = $this->timestamp();
+            $timestamp = self::utcTimestamp($this->clock);
 
             if ($assignmentId > 0) {
                 $this->assignmentService->updateAssignment(
@@ -242,12 +241,11 @@ final class DeaneriesPage
             ]);
         }
 
-        wp_safe_redirect($this->pageUrl([
+        $this->redirect([
             'action' => 'edit',
             'id' => $deaneryId,
             'approver_saved' => 1,
-        ]));
-        exit;
+        ]);
     }
 
     private function renderList(): void
@@ -606,48 +604,10 @@ final class DeaneriesPage
         return 'adct_pi_deactivate_deanery_approver_' . $deaneryId . '_' . $assignmentId;
     }
 
-    private function pageUrl(array $arguments = []): string
-    {
-        return add_query_arg(
-            array_merge(['page' => self::PAGE_SLUG], $arguments),
-            admin_url('admin.php')
-        );
-    }
-
-    private function requireDirectoryCapability(): void
-    {
-        if (! current_user_can(Capabilities::MANAGE_DIRECTORY)) {
-            wp_die(esc_html__('You do not have permission to manage deaneries.', 'adct-parish-intake'), '', [
-                'response' => 403,
-            ]);
-        }
-    }
-
-    private function timestamp(): string
-    {
-        return $this->clock->now()
-            ->setTimezone(new DateTimeZone('UTC'))
-            ->format('Y-m-d H:i:s');
-    }
-
     private function nullableText(string $value): ?string
     {
         $value = sanitize_text_field($value);
 
         return $value === '' ? null : $value;
-    }
-
-    private function getText(string $key): string
-    {
-        $value = $_GET[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
-    }
-
-    private function postText(string $key): string
-    {
-        $value = $_POST[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
     }
 }

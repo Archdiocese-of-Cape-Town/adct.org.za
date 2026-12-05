@@ -2,40 +2,38 @@
 
 namespace ADCT\ParishIntake\WordPress\Admin;
 
-use ADCT\ParishIntake\Core\Audit\AuditAction;
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Core\Audit\AuditWriter;
-use ADCT\ParishIntake\Core\Audit\SettingsAuditRecorder;
-use ADCT\ParishIntake\Core\Auth\Capabilities;
+use ADCT\ParishIntake\Core\Approval\ApprovalReminderSettings;
 use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
+use ADCT\ParishIntake\Core\Auth\Capabilities;
+use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
+use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Parsing\Ai\NullAiProvider;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Parsing\Pipeline;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
 use ADCT\ParishIntake\Core\Parsing\SectionSkipper;
 use ADCT\ParishIntake\Core\Parsing\Stages\ConfidenceScoringStage;
-use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
-use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
-use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
-use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Ports\AiCallGateInterface;
-use ADCT\ParishIntake\Core\Approval\ApprovalReminderSettings;
-use ADCT\ParishIntake\Core\Security\SecretLookupInterface;
-use ADCT\ParishIntake\Core\Security\SecretRegistry;
+use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
+use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
+use ADCT\ParishIntake\Infra\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Infra\Audit\AuditWriter;
+use ADCT\ParishIntake\Infra\Audit\SettingsAuditRecorder;
+use ADCT\ParishIntake\Infra\Settings\Secrets;
 use ADCT\ParishIntake\WordPress\Ai\OpenAiCompatibleProvider;
 use ADCT\ParishIntake\WordPress\Approval\ApprovalReminderOptionReader;
-use ADCT\ParishIntake\WordPress\Audit\ActorResolver;
-use ADCT\ParishIntake\WordPress\Audit\WordPressActorResolver;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
-use ADCT\ParishIntake\WordPress\Database\Schema;
 use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
+use ADCT\ParishIntake\WordPress\Database\Schema;
 use ADCT\ParishIntake\WordPress\Export\StaticReportGenerator;
-use ADCT\ParishIntake\WordPress\Security\WordPressSecretResolver;
-use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
 use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
+use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
 use ADCT\ParishIntake\WordPress\Ocr\OcrSpaceProvider;
+use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
@@ -130,7 +128,7 @@ final class ParserPage
         ?AttachmentImageEndpoint $imageEndpoint = null,
         private ?AuditWriter $audit = null,
         private ?ActorResolver $actorResolver = null,
-        private ?SecretLookupInterface $secretLookup = null
+        private ?Secrets $secrets = null
     ) {
         $this->schema = $schema;
         $this->pipelineFactory = $pipelineFactory;
@@ -406,6 +404,16 @@ final class ParserPage
             return;
         }
 
+        // A key is only read where it would be stored; a mangled one stops the save like any invalid field.
+        try {
+            $apiKey = $this->postedSecret('openrouter_api_key', 'remove_openrouter_api_key', Secrets::AI_API_KEY);
+            $ocrKey = $this->postedSecret('ocr_api_key', 'remove_ocr_api_key', Secrets::OCR_API_KEY);
+        } catch (InvalidArgumentException) {
+            $this->settingsSaveError = 'An API key contains a control character such as a tab or line break. Nothing was saved; paste the key again.';
+
+            return;
+        }
+
         $recorder = $this->settingsRecorder();
         $recorder->record('adct_parish_intake_ai_enabled', get_option('adct_parish_intake_ai_enabled'), isset($_POST['ai_enabled']) ? '1' : '0');
         update_option('adct_parish_intake_ai_enabled', isset($_POST['ai_enabled']) ? '1' : '0');
@@ -416,48 +424,27 @@ final class ParserPage
         $recorder->record('adct_parish_intake_ai_base_url', get_option('adct_parish_intake_ai_base_url'), esc_url_raw(wp_unslash($_POST['ai_base_url'] ?? OpenAiCompatibleProvider::DEFAULT_URL)));
         update_option('adct_parish_intake_ai_base_url', esc_url_raw(wp_unslash($_POST['ai_base_url'] ?? OpenAiCompatibleProvider::DEFAULT_URL)));
 
-        $secretResolver = new WordPressSecretResolver();
-        $apiKeyOption = SecretRegistry::optionName(SecretRegistry::AI_API_KEY);
+        $apiKeyOption = Secrets::optionName(Secrets::AI_API_KEY);
 
         if (isset($_POST['remove_openrouter_api_key'])) {
             $recorder->recordRemoval($apiKeyOption, get_option($apiKeyOption));
             delete_option($apiKeyOption);
-        } elseif (
-            ! $secretResolver->isConstantConfigured(SecretRegistry::AI_API_KEY)
-            && isset($_POST['openrouter_api_key'])
-            && is_string($_POST['openrouter_api_key'])
-        ) {
-            $apiKey = trim(wp_unslash($_POST['openrouter_api_key']));
-
-            if ($apiKey !== '') {
-                // The recorder knows this option holds a secret, so it records
-                // that a key is now set without ever recording the key itself.
-                $recorder->record($apiKeyOption, get_option($apiKeyOption), $apiKey);
-                update_option($apiKeyOption, sanitize_text_field($apiKey));
-            }
+        } elseif ($apiKey !== '') {
+            // The recorder knows this option is a secret: it records "set", never the key.
+            $recorder->record($apiKeyOption, get_option($apiKeyOption), $apiKey);
+            $this->secrets()->store(Secrets::AI_API_KEY, null, $apiKey);
         }
 
         $recorder->record('adct_parish_intake_ai_threshold', get_option('adct_parish_intake_ai_threshold'), (string) max(0, min(1, (float) wp_unslash($_POST['ai_threshold'] ?? '0.55'))));
 
-        // Same handling as the AI key, because it is the same kind of decision:
-        // a credential for a third party that must never appear in the audit
-        // trail, and which a constant in wp-config.php wins over a stored value.
-        $ocrKeyOption = SecretRegistry::optionName(SecretRegistry::OCR_API_KEY);
+        $ocrKeyOption = Secrets::optionName(Secrets::OCR_API_KEY);
 
         if (isset($_POST['remove_ocr_api_key'])) {
             $recorder->recordRemoval($ocrKeyOption, get_option($ocrKeyOption));
             delete_option($ocrKeyOption);
-        } elseif (
-            ! $secretResolver->isConstantConfigured(SecretRegistry::OCR_API_KEY)
-            && isset($_POST['ocr_api_key'])
-            && is_string($_POST['ocr_api_key'])
-        ) {
-            $ocrKey = trim(wp_unslash($_POST['ocr_api_key']));
-
-            if ($ocrKey !== '') {
-                $recorder->record($ocrKeyOption, get_option($ocrKeyOption), $ocrKey);
-                update_option($ocrKeyOption, sanitize_text_field($ocrKey));
-            }
+        } elseif ($ocrKey !== '') {
+            $recorder->record($ocrKeyOption, get_option($ocrKeyOption), $ocrKey);
+            $this->secrets()->store(Secrets::OCR_API_KEY, null, $ocrKey);
         }
 
         $recorder->record(
@@ -568,9 +555,9 @@ final class ParserPage
     private function settingsRecorder(): SettingsAuditRecorder
     {
         return new SettingsAuditRecorder([
-            SecretRegistry::optionName(SecretRegistry::AI_API_KEY),
-            SecretRegistry::optionName(SecretRegistry::IMAP_PASSWORD),
-            SecretRegistry::optionName(SecretRegistry::OCR_API_KEY),
+            Secrets::optionName(Secrets::AI_API_KEY),
+            Secrets::optionName(Secrets::IMAP_PASSWORD),
+            Secrets::optionName(Secrets::OCR_API_KEY),
         ]);
     }
 
@@ -612,7 +599,7 @@ final class ParserPage
      */
     private function actor(): string
     {
-        return ($this->actorResolver ?? new WordPressActorResolver())->actor();
+        return ($this->actorResolver ?? new ActorResolver())->actor();
     }
 
     public function renderSettingsPage(): void
@@ -624,7 +611,7 @@ final class ParserPage
         $settings = $this->settings();
         $retentionSettings = RetentionSettings::current();
         $ocrSettings = OcrSettings::current();
-        $secretResolver = $this->secretLookup();
+        $secretResolver = $this->secrets();
         $unreadablePosters = $this->unreadablePosters();
         ?>
         <div class="wrap">
@@ -805,7 +792,7 @@ final class ParserPage
                     <tr>
                         <th scope="row">OCR.space API key</th>
                         <td>
-                            <?php if ($secretResolver->isConstantConfigured(SecretRegistry::OCR_API_KEY)) : ?>
+                            <?php if ($secretResolver->isConstantConfigured(Secrets::OCR_API_KEY)) : ?>
                                 <p><strong>Configured in <code>wp-config.php</code>.</strong> The plugin reads the constant and ignores the stored value.</p>
                                 <?php if ($settings['ocr_api_key_is_saved']) : ?>
                                     <p class="description">A database key is also saved.</p>
@@ -1096,7 +1083,7 @@ final class ParserPage
     {
         $enabled = get_option('adct_parish_intake_ai_enabled', '0') === '1';
         $provider = get_option('adct_parish_intake_ai_provider', 'none');
-        $apiKey = (new WordPressSecretResolver())->resolve(SecretRegistry::AI_API_KEY);
+        $apiKey = $this->secrets()->resolve(Secrets::AI_API_KEY);
         $settings = $this->settings();
         if (! $enabled || ! in_array($provider, ['openrouter', 'groq', 'ollama', 'custom'], true)) {
             return new NullAiProvider();
@@ -1112,30 +1099,44 @@ final class ParserPage
         );
     }
 
-    /**
-     * The stored-state questions behind the key rows on this screen.
-     *
-     * Injected so a test can prove what the screen renders for a saved key without
-     * depending on which of the suite's several `get_option` stubs PHPUnit happened
-     * to include first. Resolved lazily, and defaulted on first use, because a
-     * constructor must not call a WordPress function.
-     */
-    private function secretLookup(): SecretLookupInterface
+    /** Injectable so tests need no options table; built lazily because a constructor must not call WordPress. */
+    private function secrets(): Secrets
     {
-        return $this->secretLookup ??= new WordPressSecretResolver();
+        return $this->secrets ??= new Secrets();
+    }
+
+    /**
+     * A submitted API key as it will be stored, or '' when none was typed.
+     *
+     * @throws InvalidArgumentException when the key contains a control character.
+     */
+    /**
+     * The posted key to store, or '' when none would be stored (remove ticked, constant defined, blank).
+     *
+     * @throws InvalidArgumentException when a key that would be stored contains a control character.
+     */
+    private function postedSecret(string $field, string $removeField, string $secretId): string
+    {
+        $value = $_POST[$field] ?? null;
+
+        if (! is_string($value) || isset($_POST[$removeField]) || $this->secrets()->isConstantConfigured($secretId)) {
+            return '';
+        }
+
+        return Secrets::clean(wp_unslash($value));
     }
 
     private function settings(): array
     {
-        $secretLookup = $this->secretLookup();
+        $secretLookup = $this->secrets();
 
         return [
             'ai_enabled' => get_option('adct_parish_intake_ai_enabled', '0') === '1',
             'ai_provider' => (string) get_option('adct_parish_intake_ai_provider', 'none'),
             'openrouter_model' => $this->configuredModel(),
             'ai_base_url' => $this->configuredBaseUrl(),
-            'openrouter_api_key_is_constant' => $secretLookup->isConstantConfigured(SecretRegistry::AI_API_KEY),
-            'openrouter_api_key_is_saved' => $secretLookup->hasStoredOption(SecretRegistry::AI_API_KEY),
+            'openrouter_api_key_is_constant' => $secretLookup->isConstantConfigured(Secrets::AI_API_KEY),
+            'openrouter_api_key_is_saved' => $secretLookup->hasStoredOption(Secrets::AI_API_KEY),
             'ai_threshold' => (float) get_option('adct_parish_intake_ai_threshold', '0.55'),
             'confidence_threshold' => $this->confidenceSetting('confidence_threshold'),
             'field_confidence_threshold' => $this->confidenceSetting('field_confidence_threshold'),
@@ -1154,8 +1155,8 @@ final class ParserPage
             'retention_audit_enabled' => get_option(RetentionSettings::AUDIT_ENABLED_OPTION, '0') === '1',
             'ocr_enabled' => OcrSettings::current()->isEnabled(),
             'ocr_daily_call_limit' => OcrSettings::current()->dailyCallLimit(),
-            'ocr_api_key_is_constant' => $secretLookup->isConstantConfigured(SecretRegistry::OCR_API_KEY),
-            'ocr_api_key_is_saved' => $secretLookup->hasStoredOption(SecretRegistry::OCR_API_KEY),
+            'ocr_api_key_is_constant' => $secretLookup->isConstantConfigured(Secrets::OCR_API_KEY),
+            'ocr_api_key_is_saved' => $secretLookup->hasStoredOption(Secrets::OCR_API_KEY),
             'approval_reminders_enabled' => get_option(
                 ApprovalReminderOptionReader::ENABLED_OPTION,
                 '1'

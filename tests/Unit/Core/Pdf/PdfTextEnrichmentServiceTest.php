@@ -10,10 +10,10 @@ use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
 use ADCT\ParishIntake\Core\Pdf\PdfTextEnrichmentService;
 use ADCT\ParishIntake\Core\Pdf\StoredPdfAttachment;
 use ADCT\ParishIntake\Core\Ports\AttachmentExtractionStoreInterface;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Ports\PdfTextExtractorInterface;
 use ADCT\ParishIntake\Core\Ports\StopwatchInterface;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 

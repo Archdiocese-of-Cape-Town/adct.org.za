@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Core\Mail;
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRecord;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailBatch;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailCandidate;
@@ -16,15 +12,19 @@ use ADCT\ParishIntake\Core\Mail\ConfirmationEmailPreviewService;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailQueueConflictException;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailReason;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
-use ADCT\ParishIntake\Core\Mail\MailQueueEnqueueResult;
-use ADCT\ParishIntake\Core\Mail\MailQueueRecord;
-use ADCT\ParishIntake\Core\Mail\MailQueueStatus;
-use ADCT\ParishIntake\Core\Mail\OutboundEmail;
-use ADCT\ParishIntake\Core\Ports\ActionTokenStoreInterface;
 use ADCT\ParishIntake\Core\Ports\ConfirmationActionLinkProviderInterface;
-use ADCT\ParishIntake\Core\Ports\MailerInterface;
-use ADCT\ParishIntake\Core\Ports\MailQueueRepositoryInterface;
 use ADCT\ParishIntake\Core\Support\SystemClock;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
@@ -467,7 +467,7 @@ final class ConfirmationEmailPreviewServiceTest extends TestCase
             'Existing preview',
             '<p>Existing preview</p>',
             'Existing preview',
-            \ADCT\ParishIntake\Core\Mail\MailPriority::LOGIN_OR_CONFIRMATION,
+            \ADCT\ParishIntake\Infra\Mail\MailPriority::LOGIN_OR_CONFIRMATION,
             'confirmation:901',
             null,
             $fingerprint

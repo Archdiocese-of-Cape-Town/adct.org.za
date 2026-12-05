@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Admin;
 
-use ADCT\ParishIntake\Core\Audit\AuditEntry;
+use ADCT\ParishIntake\Infra\Audit\AuditEntry;
 use DateTimeImmutable;
 use DateTimeZone;
 

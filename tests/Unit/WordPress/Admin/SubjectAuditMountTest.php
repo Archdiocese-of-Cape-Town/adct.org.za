@@ -11,11 +11,11 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
     use ADCT\ParishIntake\Core\Auth\Capabilities;
     use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
     use ADCT\ParishIntake\Core\Approval\ApprovalRouteSnapshot;
-    use ADCT\ParishIntake\Core\Audit\AuditAction;
-    use ADCT\ParishIntake\Core\Audit\AuditEntry;
-    use ADCT\ParishIntake\Core\Audit\AuditLogReader;
-    use ADCT\ParishIntake\Core\Audit\AuditQuery;
-    use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
+    use ADCT\ParishIntake\Infra\Audit\AuditAction;
+    use ADCT\ParishIntake\Infra\Audit\AuditEntry;
+    use ADCT\ParishIntake\Infra\Audit\AuditLogReader;
+    use ADCT\ParishIntake\Infra\Audit\AuditQuery;
+    use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
     use ADCT\ParishIntake\Core\Directory\ContactService;
     use ADCT\ParishIntake\Core\Directory\DeaneryCsvImporter;
     use ADCT\ParishIntake\Core\Directory\ParishCsvImporter;

@@ -11,32 +11,31 @@
  * rendering the page must write nothing back to the attachment row.
  */
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenHandlerRegistry;
-use ADCT\ParishIntake\Core\Auth\ActionTokenOutcome;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPreview;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-use ADCT\ParishIntake\Core\Mail\MailQueueEnqueueResult;
-use ADCT\ParishIntake\Core\Mail\MailQueueStatus;
-use ADCT\ParishIntake\Core\Mail\OutboundEmail;
-use ADCT\ParishIntake\Core\Ports\ActionTokenActionHandlerInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenOutcome;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPreview;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
+use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenActionHandlerInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\MailerInterface;
-use ADCT\ParishIntake\WordPress\Attachments\ActionTokenImageEndpoint;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
 use ADCT\ParishIntake\WordPress\Attachments\WordPressCandidateSourceMessage;
 use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
-use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRenewalDelivery;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 
 final class OcrImageCheck
 {
@@ -79,9 +78,9 @@ final class OcrImageCheck
 
         $database = new WordPressDatabaseConnection();
         $clock = new OcrImageCheckClock();
-        $tokens = new ActionTokenService(new WordPressActionTokenStore($database), $clock);
+        $tokens = new ActionTokenService(new ActionTokenStore($database), $clock);
         $limiter = new ActionTokenRateLimiter(
-            new WordPressActionTokenRateLimitStore($database),
+            new ActionTokenRateLimitStore($database),
             $clock,
             wp_salt('auth')
         );
@@ -100,12 +99,12 @@ final class OcrImageCheck
             $tokens,
             $resolver,
             $images,
-            new ProtectedInboundMailStorage()
+            new PrivateStorage()
         );
         $endpoint = new ActionTokenEndpoint(
             $tokens,
             new ActionTokenHandlerRegistry([new OcrImageCheckHandler()]),
-            new ActionTokenRenewalService($tokens, $limiter, new WordPressActionTokenRenewalDelivery($mailer)),
+            new ActionTokenRenewalService($tokens, $limiter, $mailer),
             $imageEndpoint,
             $ocr
         );
@@ -383,7 +382,7 @@ final class OcrImageCheck
             // Reading a poster must not consume the token: the reviewer still
             // has exactly one chance to decide (ADR 0004).
             $check(
-                $tokens->inspect($token)->status === \ADCT\ParishIntake\Core\Auth\ActionTokenStatus::VALID,
+                $tokens->inspect($token)->status === \ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus::VALID,
                 'Reading the poster consumed the approval token.'
             );
         } finally {

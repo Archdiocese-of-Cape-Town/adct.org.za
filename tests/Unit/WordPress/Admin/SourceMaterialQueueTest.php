@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
 
-    use ADCT\ParishIntake\Core\Audit\AuditAction;
     use ADCT\ParishIntake\Core\Auth\Capabilities;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
     use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
     use ADCT\ParishIntake\Core\Ports\SourceMaterialStoreInterface;
     use ADCT\ParishIntake\Core\Ports\StoredAttachmentEventMetaInterface;
     use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
+    use ADCT\ParishIntake\Infra\Audit\AuditAction;
     use ADCT\ParishIntake\WordPress\Admin\CandidateSourceFiles;
     use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;

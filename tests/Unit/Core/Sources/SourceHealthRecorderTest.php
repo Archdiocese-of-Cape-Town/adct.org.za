@@ -4,23 +4,24 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Core\Sources;
 
-use ADCT\ParishIntake\Core\Jobs\AbstractJob;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
-use ADCT\ParishIntake\Core\Jobs\JobState;
-use ADCT\ParishIntake\Core\Jobs\JobStepResult;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\JobLockInterface;
-use ADCT\ParishIntake\Core\Ports\JobStateStoreInterface;
 use ADCT\ParishIntake\Core\Ports\SourceHealthStoreInterface;
 use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
 use ADCT\ParishIntake\Core\Sources\SourceHealthState;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
+use ADCT\ParishIntake\Infra\Jobs\Job;
+use ADCT\ParishIntake\Infra\Jobs\JobLock;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+
+require_once __DIR__ . '/../../../Support/WordPressOptionsStubs.php';
 
 final class SourceHealthRecorderTest extends TestCase
 {
@@ -198,7 +199,7 @@ final class SourceHealthRecorderTest extends TestCase
         ));
         $clock = new SourceHealthTestClock();
         $recorder = new SourceHealthRecorder($store, $clock);
-        $job = new class($recorder) extends AbstractJob {
+        $job = new class($recorder) extends Job {
             public function __construct(private SourceHealthRecorder $recorder)
             {
                 parent::__construct('source_health_demo', 'Source health demonstration', 600);
@@ -212,8 +213,8 @@ final class SourceHealthRecorderTest extends TestCase
             }
         };
         $runner = new JobRunner(
-            new SourceHealthTestJobLock(),
-            new SourceHealthTestJobStateStore(),
+            new JobLock(new_options_database()),
+            new JobStateStore(),
             $clock,
             60,
             10,
@@ -260,41 +261,5 @@ final class SourceHealthTestClock implements ClockInterface
     public function now(): DateTimeImmutable
     {
         return new DateTimeImmutable('2026-09-25 02:03:04', new DateTimeZone('Africa/Johannesburg'));
-    }
-}
-
-final class SourceHealthTestJobLock implements JobLockInterface
-{
-    public function acquire(string $jobId, DateTimeImmutable $now, int $expiresInSeconds): ?string
-    {
-        return 'source-health-test-token';
-    }
-
-    public function isHeldBy(string $jobId, string $token, DateTimeImmutable $now): bool
-    {
-        return $token === 'source-health-test-token';
-    }
-
-    public function release(string $jobId, string $token): bool
-    {
-        return $token === 'source-health-test-token';
-    }
-}
-
-final class SourceHealthTestJobStateStore implements JobStateStoreInterface
-{
-    /**
-     * @var array<string, JobState>
-     */
-    private array $states = [];
-
-    public function load(string $jobId): JobState
-    {
-        return $this->states[$jobId] ?? JobState::empty();
-    }
-
-    public function save(string $jobId, JobState $state): void
-    {
-        $this->states[$jobId] = $state;
     }
 }

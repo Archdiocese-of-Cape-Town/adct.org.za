@@ -5,20 +5,19 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\WordPress\Change;
 
 use ADCT\ParishIntake\Core\Approval\Approver;
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
 use ADCT\ParishIntake\Core\Events\ChangeDiff;
-use ADCT\ParishIntake\Core\Jobs\AbstractJob;
-use ADCT\ParishIntake\Core\Jobs\JobRunLifecycleInterface;
-use ADCT\ParishIntake\Core\Jobs\JobStepResult;
-use ADCT\ParishIntake\Core\Mail\MailPriority;
-use ADCT\ParishIntake\Core\Mail\OutboundEmail;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\MailerInterface;
-use ADCT\ParishIntake\Core\Ports\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Jobs\Job;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Infra\Mail\MailPriority;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
 use ADCT\ParishIntake\WordPress\Auth\RevertChangeHandler;
 use ADCT\ParishIntake\WordPress\Auth\UnpublishEventHandler;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
@@ -59,7 +58,7 @@ use RuntimeException;
  * token handlers at the moment the button is pressed, so this job decides only
  * who to *address* mail to; it never decides that anybody may act on it.
  */
-final class ChangeNoticeJob extends AbstractJob implements JobRunLifecycleInterface
+final class ChangeNoticeJob extends Job
 {
     private const BATCH_SIZE = 20;
 

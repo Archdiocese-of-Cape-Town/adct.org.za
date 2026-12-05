@@ -10,9 +10,9 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
     require_once __DIR__ . '/../../../Support/AdminWordPressStubs.php';
 
         use PHPUnit\Framework\Attributes\DataProvider;
-        use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-        use ADCT\ParishIntake\Core\Auth\ActionTokenRecord;
-        use ADCT\ParishIntake\Core\Auth\ActionTokenService;
+        use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+        use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
+        use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
         use ADCT\ParishIntake\Core\Auth\Capabilities;
         use ADCT\ParishIntake\Core\Directory\SenderTrust;
         use ADCT\ParishIntake\Core\Events\EventValidator;
@@ -23,16 +23,16 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
         use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendCooldownException;
         use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendService;
         use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendSlot;
-        use ADCT\ParishIntake\Core\Mail\MailQueueEnqueueResult;
-        use ADCT\ParishIntake\Core\Mail\MailQueueRecord;
-        use ADCT\ParishIntake\Core\Mail\MailQueueStatus;
-        use ADCT\ParishIntake\Core\Mail\OutboundEmail;
-        use ADCT\ParishIntake\Core\Ports\ActionTokenStoreInterface;
+        use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
+        use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
+        use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
+        use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+        use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
         use ADCT\ParishIntake\Core\Ports\ClockInterface;
         use ADCT\ParishIntake\Core\Ports\ConfirmationActionLinkProviderInterface;
         use ADCT\ParishIntake\Core\Ports\ConfirmationEmailResendBookingInterface;
-        use ADCT\ParishIntake\Core\Ports\MailerInterface;
-        use ADCT\ParishIntake\Core\Ports\MailQueueRepositoryInterface;
+        use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+        use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
         use ADCT\ParishIntake\Core\Ports\PreviewableImageRepositoryInterface;
     use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
     use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
@@ -44,7 +44,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
     use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
     use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
-    use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
+    use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
     use DateTimeImmutable;
     use DateTimeZone;
     use PHPUnit\Framework\TestCase;
@@ -1726,7 +1726,7 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
                                         $this->publisher($database),
                                         attachments: $attachments,
                                         pluginFile: self::PLUGIN_FILE,
-                                        imageEndpoint: new AttachmentImageEndpoint($images, new ProtectedInboundMailStorage()),
+                                        imageEndpoint: new AttachmentImageEndpoint($images, new PrivateStorage()),
                                         resendConfirmation: $stub->service($this->queueReflecting($stub))
                                     );
 
@@ -1909,7 +1909,7 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
                 attachments: $attachments,
                 pluginFile: self::PLUGIN_FILE,
                 ocr: new OcrControl('ocr.js', 'ocr.css', 'ocr-settings.js'),
-                imageEndpoint: new AttachmentImageEndpoint($images, new ProtectedInboundMailStorage()),
+                imageEndpoint: new AttachmentImageEndpoint($images, new PrivateStorage()),
                 resendConfirmation: $stub === null
                     ? null
                     : fn (): ConfirmationEmailResendService => $stub->service(
@@ -2028,7 +2028,7 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
                 attachments: $attachments,
                 pluginFile: self::PLUGIN_FILE,
                 ocr: new OcrControl('ocr.js', 'ocr.css', 'ocr-settings.js'),
-                imageEndpoint: new AttachmentImageEndpoint($images, new ProtectedInboundMailStorage())
+                imageEndpoint: new AttachmentImageEndpoint($images, new PrivateStorage())
             );
         }
 

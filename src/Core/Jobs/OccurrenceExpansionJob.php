@@ -7,12 +7,15 @@ namespace ADCT\ParishIntake\Core\Jobs;
 use ADCT\ParishIntake\Core\Events\OccurrenceWindow;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\OccurrenceMaintenanceInterface;
+use ADCT\ParishIntake\Infra\Jobs\Job;
+use ADCT\ParishIntake\Infra\Jobs\JobState;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
 use RuntimeException;
 
-final class OccurrenceExpansionJob extends AbstractJob
+final class OccurrenceExpansionJob extends Job
 {
     private const DUE_INTERVAL_SECONDS = 86400;
 

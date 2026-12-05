@@ -12,14 +12,14 @@ namespace {
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
 
     use ADCT\ParishIntake\Core\Approval\Approver;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenOutcome;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenRecord;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenOutcome;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
     use ADCT\ParishIntake\Core\Auth\Capabilities;
-    use ADCT\ParishIntake\Core\Ports\ActionTokenStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
     use ADCT\ParishIntake\Tests\Support\NotifyModeClock;
     use ADCT\ParishIntake\Tests\Support\NotifyModeDatabase;

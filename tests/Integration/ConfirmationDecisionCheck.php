@@ -3,22 +3,21 @@
 declare(strict_types=1);
 
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenHandlerRegistry;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResult;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\WordPress\Auth\ConfirmationDecisionHandler;
-use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRenewalDelivery;
 use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\WordPress\Plugin;
 
@@ -33,7 +32,7 @@ final class ConfirmationDecisionCheck
         $prefix = $wpdb->prefix . 'adct_pi_';
         $db = new WordPressDatabaseConnection();
         $clock = new SystemClock();
-        $tokens = new ActionTokenService(new WordPressActionTokenStore($db), $clock);
+        $tokens = new ActionTokenService(new ActionTokenStore($db), $clock);
         $route = new ApprovalRouteResolver(new ApprovalRouteRepository($db));
         $registry = new ActionTokenHandlerRegistry([
             new ConfirmationDecisionHandler(ActionTokenPurpose::CONFIRM, $db, $route, Plugin::context()->candidatePublisher(), $clock),
@@ -44,8 +43,8 @@ final class ConfirmationDecisionCheck
             $registry,
             new ActionTokenRenewalService(
                 $tokens,
-                new ActionTokenRateLimiter(new WordPressActionTokenRateLimitStore($db), $clock, wp_salt('auth')),
-                new WordPressActionTokenRenewalDelivery(Plugin::context()->mailer())
+                new ActionTokenRateLimiter(new ActionTokenRateLimitStore($db), $clock, wp_salt('auth')),
+                Plugin::context()->mailer()
             )
         );
         $ids = ['messages' => [], 'candidates' => [], 'posts' => [], 'users' => [], 'parishes' => [], 'deaneries' => []];

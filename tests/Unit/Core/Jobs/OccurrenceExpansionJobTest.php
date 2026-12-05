@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Unit\Core\Jobs;
 
 use ADCT\ParishIntake\Core\Events\OccurrenceWindow;
-use ADCT\ParishIntake\Core\Jobs\JobState;
 use ADCT\ParishIntake\Core\Jobs\OccurrenceExpansionJob;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\OccurrenceMaintenanceInterface;
+use ADCT\ParishIntake\Infra\Jobs\JobState;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;

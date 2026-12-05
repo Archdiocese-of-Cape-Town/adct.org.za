@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResultsParser;
 use ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria;
@@ -11,7 +11,6 @@ use ADCT\ParishIntake\Core\Ingestion\MailboxSettingsValidator;
 use ADCT\ParishIntake\Core\Ingestion\MessageContentHasher;
 use ADCT\ParishIntake\Core\Ingestion\RawMailMessage;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
-use ADCT\ParishIntake\Core\Jobs\JobInterface;
 use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
 use ADCT\ParishIntake\Core\Ports\MailboxInterface;
 use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
@@ -19,8 +18,9 @@ use ADCT\ParishIntake\Core\Sources\Source;
 use ADCT\ParishIntake\Core\Sources\SourceRole;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Sources\SourceType;
+use ADCT\ParishIntake\Infra\Jobs\Job;
 use ADCT\ParishIntake\WordPress\Events\EventPostType;
-use ADCT\ParishIntake\WordPress\Mail\WordPressTestModeSettings;
+use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
 use ADCT\ParishIntake\WordPress\Plugin;
 
 /**
@@ -72,7 +72,7 @@ final class JourneyCheck
                 throw new JourneyCheckStop('Journey: ' . $message);
             }
         };
-        $runJob = static fn (JobInterface $job) => $context->jobRunner()->run($job, true);
+        $runJob = static fn (Job $job) => $context->jobRunner()->run($job, true);
         $tokenIn = static function (string $body, ActionTokenPurpose $purpose, array $subjects) use ($context): ?string {
             preg_match_all('/adct_token=([A-Za-z0-9_-]{43})/', $body, $matches);
             foreach (array_unique($matches[1]) as $secret) {
@@ -94,12 +94,12 @@ final class JourneyCheck
         $candidateRow = static fn (int $id): array => (array) $wpdb->get_row($wpdb->prepare(
             "SELECT * FROM {$base}event_candidates WHERE id = %d", $id
         ), ARRAY_A);
-        $oldMode = get_option(WordPressTestModeSettings::TEST_MODE_OPTION);
-        $oldAllowlist = get_option(WordPressTestModeSettings::ALLOWLIST_OPTION);
+        $oldMode = get_option(TestModeSettings::TEST_MODE_OPTION);
+        $oldAllowlist = get_option(TestModeSettings::ALLOWLIST_OPTION);
         $oldGet = $_GET;
         $oldUser = get_current_user_id();
-        update_option(WordPressTestModeSettings::TEST_MODE_OPTION, WordPressTestModeSettings::MODE_ENABLED);
-        update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, ['@example.test']);
+        update_option(TestModeSettings::TEST_MODE_OPTION, TestModeSettings::MODE_ENABLED);
+        update_option(TestModeSettings::ALLOWLIST_OPTION, ['@example.test']);
         add_filter('pre_wp_mail', $capture, 10, 2);
 
         try {
@@ -240,7 +240,7 @@ final class JourneyCheck
 
             // 5. The approval notice job queues the dean's notice.
             $noticeJob = $context->jobScheduler()->findJob('queue_approval_notices');
-            $require($noticeJob instanceof JobInterface, 'the approval notice job is not registered with the scheduler.');
+            $require($noticeJob instanceof Job, 'the approval notice job is not registered with the scheduler.');
             $deanMailSql = $wpdb->prepare(
                 "SELECT q.status, q.body_text FROM {$base}mail_queue q JOIN {$base}approval_notices n"
                 . ' ON n.group_key = q.group_key AND n.recipient = q.recipient'
@@ -289,8 +289,8 @@ final class JourneyCheck
             remove_filter('pre_wp_mail', $capture, 10);
             $_GET = $oldGet;
             wp_set_current_user($oldUser);
-            update_option(WordPressTestModeSettings::TEST_MODE_OPTION, $oldMode);
-            update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, $oldAllowlist);
+            update_option(TestModeSettings::TEST_MODE_OPTION, $oldMode);
+            update_option(TestModeSettings::ALLOWLIST_OPTION, $oldAllowlist);
             self::cleanUp($created, $base, $submitter, $deanEmail ?? '');
         }
 

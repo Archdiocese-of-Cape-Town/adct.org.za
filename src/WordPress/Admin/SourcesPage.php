@@ -10,14 +10,17 @@ use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
 use ADCT\ParishIntake\Core\Sources\SourceRole;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Sources\SourceType;
+use ADCT\ParishIntake\Infra\Admin\AdminScreen;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use DomainException;
 use InvalidArgumentException;
 
-final class SourcesPage
+final class SourcesPage extends AdminScreen
 {
-    private const PAGE_SLUG = 'adct-parish-intake-sources';
+    protected const PAGE_SLUG = 'adct-parish-intake-sources';
+    protected const CAPABILITY = Capabilities::MANAGE_DIRECTORY;
+    protected const DENIED = 'You do not have permission to manage sources.';
     private const PAGE_SIZE = 20;
 
     public function __construct(
@@ -41,7 +44,7 @@ final class SourcesPage
 
     public function renderPage(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         $action = sanitize_key($this->getText('action'));
 
         if ($action === 'add') {
@@ -65,7 +68,7 @@ final class SourcesPage
         }
 
         $filters = $this->filters();
-        $page = max(1, absint($this->getText('paged')));
+        $page = $this->queryPage();
         $total = $this->sources->countForAdmin($filters);
         $rows = $this->sources->findForAdmin(
             $filters,
@@ -260,7 +263,7 @@ final class SourcesPage
 
     public function handleSaveSource(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         $sourceId = absint($this->postText('source_id'));
         $parishText = trim($this->postText('parish_id'));
 
@@ -517,26 +520,9 @@ final class SourcesPage
         );
     }
 
-    private function pageUrl(array $arguments = []): string
-    {
-        return add_query_arg(
-            array_merge(['page' => self::PAGE_SLUG], $arguments),
-            admin_url('admin.php')
-        );
-    }
-
     private function nonceAction(?int $parishId, int $sourceId): string
     {
         return 'adct_pi_source_save_' . ($parishId ?? 0) . '_' . $sourceId;
-    }
-
-    private function requireDirectoryCapability(): void
-    {
-        if (! current_user_can(Capabilities::MANAGE_DIRECTORY)) {
-            wp_die(esc_html__('You do not have permission to manage sources.', 'adct-parish-intake'), '', [
-                'response' => 403,
-            ]);
-        }
     }
 
     private function pollIntervalLabel(mixed $value, ?string $type = null): string
@@ -558,24 +544,5 @@ final class SourcesPage
     private function nullableString(mixed $value): ?string
     {
         return $value === null || $value === '' ? null : (string) $value;
-    }
-
-    private function label(string $value): string
-    {
-        return ucwords(str_replace(['_', '-'], ' ', $value));
-    }
-
-    private function getText(string $key): string
-    {
-        $value = $_GET[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
-    }
-
-    private function postText(string $key): string
-    {
-        $value = $_POST[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
     }
 }

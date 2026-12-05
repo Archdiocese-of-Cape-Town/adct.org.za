@@ -171,3 +171,86 @@ namespace ADCT\ParishIntake\WordPress\Admin {
         }
     }
 }
+
+namespace ADCT\ParishIntake\Infra\Admin {
+    // AdminScreen runs on behalf of the screens above, so each of its WordPress calls is answered by the
+    // screens' own namespace stub (whichever test declared it), falling back to the global one.
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\screen_stub')) {
+        function screen_stub(string $name, array $arguments): mixed
+        {
+            $screen = 'ADCT\ParishIntake\WordPress\Admin\\' . $name;
+
+            return (function_exists($screen) ? $screen : $name)(...$arguments);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\absint')) {
+        function absint(mixed $value): int
+        {
+            return screen_stub('absint', [$value]);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\add_query_arg')) {
+        function add_query_arg(array $arguments, string $url): string
+        {
+            return screen_stub('add_query_arg', [$arguments, $url]);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\admin_url')) {
+        function admin_url(string $path = ''): string
+        {
+            return screen_stub('admin_url', [$path]);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\current_user_can')) {
+        function current_user_can(string $capability): bool
+        {
+            return screen_stub('current_user_can', [$capability]);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\esc_html')) {
+        function esc_html(mixed $text): string
+        {
+            return screen_stub('esc_html', [$text]);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\esc_html__')) {
+        function esc_html__(string $text, string $domain = 'default'): string
+        {
+            return screen_stub('esc_html__', [$text, $domain]);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\esc_url')) {
+        function esc_url(mixed $url): string
+        {
+            return screen_stub('esc_url', [$url]);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\wp_die')) {
+        function wp_die(string $message = '', string $title = '', array $arguments = []): mixed
+        {
+            return screen_stub('wp_die', [$message, $title, $arguments]);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\wp_safe_redirect')) {
+        function wp_safe_redirect(string $location, int $status = 302): bool
+        {
+            return screen_stub('wp_safe_redirect', [$location, $status]);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Admin\wp_unslash')) {
+        function wp_unslash(mixed $value): mixed
+        {
+            return screen_stub('wp_unslash', [$value]);
+        }
+    }
+}

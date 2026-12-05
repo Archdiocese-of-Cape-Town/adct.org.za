@@ -5,11 +5,6 @@ namespace ADCT\ParishIntake\WordPress;
 use ADCT\ParishIntake\Core\Approval\ApprovalReminderSettings;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
 use ADCT\ParishIntake\Core\Attachments\CandidateSourceImageResolver;
-use ADCT\ParishIntake\Core\Auth\ActionTokenHandlerRegistry;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
 use ADCT\ParishIntake\Core\Auth\MagicLinkLoginService;
 use ADCT\ParishIntake\Core\Auth\RoleInstaller;
 use ADCT\ParishIntake\Core\Auth\VersionedRoleInstaller;
@@ -38,19 +33,13 @@ use ADCT\ParishIntake\Core\Ingestion\MessageContentHasher;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
 use ADCT\ParishIntake\Core\Jobs\ConfirmationEmailPreviewJob;
-use ADCT\ParishIntake\Core\Jobs\FrameworkHeartbeatJob;
 use ADCT\ParishIntake\Core\Jobs\InboundMessageProcessingJob;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
 use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
-use ADCT\ParishIntake\Core\Jobs\MailQueueSenderJob;
 use ADCT\ParishIntake\Core\Jobs\OccurrenceExpansionJob;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailComposer;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailPreviewService;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendService;
-use ADCT\ParishIntake\Core\Mail\MailQueueConfiguration;
-use ADCT\ParishIntake\Core\Mail\MailQueueDispatcher;
-use ADCT\ParishIntake\Core\Mail\MailQueueService;
 use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
 use ADCT\ParishIntake\Core\Parsing\Stages\ConfidenceScoringStage;
@@ -60,10 +49,30 @@ use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
 use ADCT\ParishIntake\Core\Publishing\ReviewRequiredPublicationAuthority;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
-use ADCT\ParishIntake\Core\Security\SecretRegistry;
 use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
 use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
 use ADCT\ParishIntake\Core\Support\SystemClock;
+use ADCT\ParishIntake\Infra\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
+use ADCT\ParishIntake\Infra\Jobs\FrameworkHeartbeatJob;
+use ADCT\ParishIntake\Infra\Jobs\JobLock;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Jobs\JobScheduler;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
+use ADCT\ParishIntake\Infra\Mail\MailQueue;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
+use ADCT\ParishIntake\Infra\Mail\MailQueueSenderJob;
+use ADCT\ParishIntake\Infra\Settings\Secrets;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenImageEndpoint;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\WordPress\Admin\AuditLogPage;
 use ADCT\ParishIntake\WordPress\Admin\DeaneriesPage;
 use ADCT\ParishIntake\WordPress\Admin\HealthPage;
@@ -85,16 +94,11 @@ use ADCT\ParishIntake\WordPress\Approval\ApprovalReminderJob;
 use ADCT\ParishIntake\WordPress\Approval\ApprovalReminderOptionReader;
 use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
 use ADCT\ParishIntake\WordPress\Approval\ReviewerNotificationPreference;
-use ADCT\ParishIntake\WordPress\Attachments\ActionTokenImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
 use ADCT\ParishIntake\WordPress\Attachments\WordPressCandidateSourceMessage;
 use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
-use ADCT\ParishIntake\WordPress\Audit\ActorResolver;
-use ADCT\ParishIntake\WordPress\Audit\AuditLogRepository;
 use ADCT\ParishIntake\WordPress\Audit\ContactAuditRecorder;
-use ADCT\ParishIntake\WordPress\Audit\WordPressActorResolver;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
 use ADCT\ParishIntake\WordPress\Auth\ApprovalDecisionHandler;
 use ADCT\ParishIntake\WordPress\Auth\ApprovalEditHandler;
 use ADCT\ParishIntake\WordPress\Auth\ConfirmationDecisionHandler;
@@ -103,8 +107,6 @@ use ADCT\ParishIntake\WordPress\Auth\MagicLinkLoginRequestPage;
 use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
 use ADCT\ParishIntake\WordPress\Auth\RevertChangeHandler;
 use ADCT\ParishIntake\WordPress\Auth\UnpublishEventHandler;
-use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRateLimitKeyProvider;
-use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRenewalDelivery;
 use ADCT\ParishIntake\WordPress\Auth\WordPressConfirmationActionLinkProvider;
 use ADCT\ParishIntake\WordPress\Auth\WordPressLoginSubjectResolver;
 use ADCT\ParishIntake\WordPress\Auth\WordPressMagicLinkDelivery;
@@ -129,12 +131,9 @@ use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
 use ADCT\ParishIntake\WordPress\Database\Schema;
 use ADCT\ParishIntake\WordPress\Database\SchemaInstaller;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenStore;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\WordPress\Database\WordPressEventCandidateStore;
 use ADCT\ParishIntake\WordPress\Database\WordPressInboundMessageStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressMailQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressProcessedMailboxMessageStore;
 use ADCT\ParishIntake\WordPress\Directory\CachedDirectorySnapshotProvider;
 use ADCT\ParishIntake\WordPress\Directory\DeaneryApproverAssignmentService;
@@ -154,7 +153,6 @@ use ADCT\ParishIntake\WordPress\Events\PublicIcsFeed;
 use ADCT\ParishIntake\WordPress\Events\WordPressEventOccurrenceMaintenance;
 use ADCT\ParishIntake\WordPress\Export\StaticReportGenerator;
 use ADCT\ParishIntake\WordPress\Http\WordPressHttpClient;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
 use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailJobSource;
 use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailResendSource;
 use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
@@ -162,12 +160,6 @@ use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionCleanupJob;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
 use ADCT\ParishIntake\WordPress\Jobs\WordPressInboundMessageProcessingFailureLogger;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressJobLock;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressJobScheduler;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressJobStateStore;
-use ADCT\ParishIntake\WordPress\Mail\WordPressMailDeliveryAdapter;
-use ADCT\ParishIntake\WordPress\Mail\WordPressMailQueueImmediateDispatch;
-use ADCT\ParishIntake\WordPress\Mail\WordPressTestModeRecipientPolicy;
 use ADCT\ParishIntake\WordPress\Ocr\LazyOcrProvider;
 use ADCT\ParishIntake\WordPress\Ocr\OcrSpaceProvider;
 use ADCT\ParishIntake\WordPress\Ocr\WordPressImageOcrExtractionStore;
@@ -178,7 +170,6 @@ use ADCT\ParishIntake\WordPress\Publishing\WordPressEventMeta;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressMediaLibraryGateway;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressPublicationStore;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressSourceMaterialStore;
-use ADCT\ParishIntake\WordPress\Security\WordPressSecretResolver;
 use Closure;
 use DateTimeZone;
 
@@ -275,19 +266,19 @@ final class Context
         return $this->once(__FUNCTION__, static fn () => new WordPressHttpClient());
     }
 
-    public function secrets(): WordPressSecretResolver
+    public function secrets(): Secrets
     {
-        return $this->once(__FUNCTION__, static fn () => new WordPressSecretResolver());
+        return $this->once(__FUNCTION__, static fn () => new Secrets());
     }
 
-    public function storage(): ProtectedInboundMailStorage
+    public function storage(): PrivateStorage
     {
-        return $this->once(__FUNCTION__, static fn () => new ProtectedInboundMailStorage());
+        return $this->once(__FUNCTION__, static fn () => new PrivateStorage());
     }
 
-    public function rateLimitStore(): WordPressActionTokenRateLimitStore
+    public function rateLimitStore(): ActionTokenRateLimitStore
     {
-        return $this->once(__FUNCTION__, fn () => new WordPressActionTokenRateLimitStore($this->database()));
+        return $this->once(__FUNCTION__, fn () => new ActionTokenRateLimitStore($this->database()));
     }
 
     public function rruleValidator(): RRuleValidator
@@ -434,7 +425,7 @@ final class Context
     /** One resolver for every screen that writes a row, so they agree on the actor. */
     public function actorResolver(): ActorResolver
     {
-        return $this->once(__FUNCTION__, fn () => $this->auditLog()->actorResolver());
+        return $this->once(__FUNCTION__, fn () => new ActorResolver());
     }
 
     public function contactAudit(): ContactAuditRecorder
@@ -521,7 +512,7 @@ final class Context
     private function mailboxPassword(): Closure
     {
         return $this->once(__FUNCTION__, fn () => fn (MailboxSettings $settings): string => $this->secrets()->resolve(
-            SecretRegistry::IMAP_PASSWORD,
+            Secrets::IMAP_PASSWORD,
             $settings->secretScope()
         ));
     }
@@ -615,7 +606,7 @@ final class Context
                     $settings = OcrSettings::current();
 
                     return new OcrSpaceProvider(
-                        $this->secrets()->resolve(SecretRegistry::OCR_API_KEY),
+                        $this->secrets()->resolve(Secrets::OCR_API_KEY),
                         $this->httpClient(),
                         new WordPressOcrCallGate(
                             $this->rateLimitStore(),
@@ -736,7 +727,7 @@ final class Context
             $this->storage(),
             new WordPressMediaLibraryGateway(),
             new WordPressEventMeta(),
-            new WordPressActorResolver(),
+            new ActorResolver(),
             $this->auditLog()
         ));
     }
@@ -904,35 +895,25 @@ final class Context
 
     // Mail.
 
-    public function mailQueueRepository(): WordPressMailQueueRepository
+    public function mailQueueRepository(): MailQueueRepository
     {
-        return $this->once(__FUNCTION__, fn () => new WordPressMailQueueRepository($this->database()));
-    }
-
-    public function mailRecipientPolicy(): WordPressTestModeRecipientPolicy
-    {
-        return $this->once(__FUNCTION__, static fn () => new WordPressTestModeRecipientPolicy());
+        return $this->once(__FUNCTION__, fn () => new MailQueueRepository($this->database()));
     }
 
     public function mailQueueSenderJob(): MailQueueSenderJob
     {
-        return $this->once(__FUNCTION__, fn () => new MailQueueSenderJob(new MailQueueDispatcher(
-            $this->mailQueueRepository(),
-            new WordPressMailDeliveryAdapter(),
-            $this->mailRecipientPolicy(),
-            $this->clock(),
-            self::mailQueueConfiguration()
-        )));
+        return $this->once(__FUNCTION__, fn () => new MailQueueSenderJob($this->mailer()));
     }
 
     /** The capped outbound mail queue; every plugin email goes through it. */
-    public function mailer(): MailQueueService
+    public function mailer(): MailQueue
     {
-        return $this->once(__FUNCTION__, fn () => new MailQueueService(
+        return $this->once(__FUNCTION__, fn () => new MailQueue(
             $this->mailQueueRepository(),
-            $this->mailRecipientPolicy(),
             $this->clock(),
-            new WordPressMailQueueImmediateDispatch($this->jobRunner(), $this->mailQueueSenderJob())
+            self::mailHourlyCap(),
+            null,
+            fn () => $this->mailQueueSenderJob()->runNow($this->jobRunner())
         ));
     }
 
@@ -1012,20 +993,16 @@ final class Context
     {
         return $this->once(
             __FUNCTION__,
-            fn () => new ActionTokenService(new WordPressActionTokenStore($this->database()), $this->clock())
+            fn () => new ActionTokenService(new ActionTokenStore($this->database()), $this->clock())
         );
     }
 
     public function actionTokenRateLimiter(): ActionTokenRateLimiter
     {
-        return $this->once(__FUNCTION__, fn () => new ActionTokenRateLimiter(
-            $this->rateLimitStore(),
-            $this->clock(),
-            new WordPressActionTokenRateLimitKeyProvider()
-        ));
+        return $this->once(__FUNCTION__, fn () => new ActionTokenRateLimiter($this->rateLimitStore(), $this->clock()));
     }
 
-    /** Every purpose a token can be minted for; ActionTokenPurposeReservationTest reads this block. */
+    /** Every purpose a token can be minted for; ActionTokenPurposeTest reads this block. */
     public function actionTokenHandlers(): ActionTokenHandlerRegistry
     {
         return $this->once(__FUNCTION__, function (): ActionTokenHandlerRegistry {
@@ -1101,7 +1078,7 @@ final class Context
             new ActionTokenRenewalService(
                 $this->actionTokenService(),
                 $this->actionTokenRateLimiter(),
-                new WordPressActionTokenRenewalDelivery($this->mailer())
+                $this->mailer()
             ),
             new ActionTokenImageEndpoint(
                 $this->actionTokenService(),
@@ -1115,15 +1092,15 @@ final class Context
 
     // Ops: jobs, health and help.
 
-    public function jobStateStore(): WordPressJobStateStore
+    public function jobStateStore(): JobStateStore
     {
-        return $this->once(__FUNCTION__, static fn () => new WordPressJobStateStore());
+        return $this->once(__FUNCTION__, static fn () => new JobStateStore());
     }
 
     public function jobRunner(): JobRunner
     {
         return $this->once(__FUNCTION__, fn () => new JobRunner(
-            new WordPressJobLock(),
+            new JobLock($this->database()),
             $this->jobStateStore(),
             $this->clock(),
             JobRunner::DEFAULT_TIME_BUDGET_SECONDS,
@@ -1147,9 +1124,9 @@ final class Context
         ));
     }
 
-    public function jobScheduler(): WordPressJobScheduler
+    public function jobScheduler(): JobScheduler
     {
-        return $this->once(__FUNCTION__, fn () => new WordPressJobScheduler(
+        return $this->once(__FUNCTION__, fn () => new JobScheduler(
             [
                 new FrameworkHeartbeatJob(),
                 $this->mailboxPollingJob(),
@@ -1260,27 +1237,23 @@ final class Context
         return (float) $value;
     }
 
-    private static function mailQueueConfiguration(): MailQueueConfiguration
+    private static function mailHourlyCap(): int
     {
-        if (! defined('ADCT_PI_MAIL_HOURLY_CAP')) {
-            return new MailQueueConfiguration();
+        $cap = defined('ADCT_PI_MAIL_HOURLY_CAP') ? constant('ADCT_PI_MAIL_HOURLY_CAP') : MailQueue::DEFAULT_HOURLY_CAP;
+
+        if (is_string($cap) && preg_match('/\A\d+\z/D', $cap) === 1) {
+            $cap = (int) $cap;
         }
 
-        $cap = constant('ADCT_PI_MAIL_HOURLY_CAP');
-
-        if (is_int($cap) || (is_string($cap) && preg_match('/\A\d+\z/D', $cap) === 1)) {
-            try {
-                return new MailQueueConfiguration((int) $cap);
-            } catch (\InvalidArgumentException) {
-                // Out of range: fall through to the default.
-            }
+        if (is_int($cap) && $cap >= 1 && $cap <= MailQueue::MAX_HOURLY_CAP) {
+            return $cap;
         }
 
         error_log(
             '[ADCT Parish Intake] ADCT_PI_MAIL_HOURLY_CAP must be an integer from 1 to 500; using default 100.'
         );
 
-        return new MailQueueConfiguration();
+        return MailQueue::DEFAULT_HOURLY_CAP;
     }
 
     /** Local hour from which daily approval digests may be sent. */

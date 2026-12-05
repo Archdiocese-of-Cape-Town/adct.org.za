@@ -5,21 +5,20 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\WordPress\Approval;
 
 use ADCT\ParishIntake\Core\Approval\Approver;
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-use ADCT\ParishIntake\Core\Jobs\AbstractJob;
-use ADCT\ParishIntake\Core\Jobs\JobRunLifecycleInterface;
-use ADCT\ParishIntake\Core\Jobs\JobStepResult;
-use ADCT\ParishIntake\Core\Mail\MailPriority;
-use ADCT\ParishIntake\Core\Mail\OutboundEmail;
 use ADCT\ParishIntake\Core\Matching\MatchReviewPolicy;
-use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\MailerInterface;
-use ADCT\ParishIntake\Core\Ports\MailQueueRepositoryInterface;
 use ADCT\ParishIntake\Core\Parsing\UnparsedDateTimeCandidate;
+use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Support\Text;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
+use ADCT\ParishIntake\Infra\Jobs\Job;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Infra\Mail\MailPriority;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
@@ -27,7 +26,7 @@ use DateTimeZone;
 use OutOfBoundsException;
 use RuntimeException;
 
-final class ApprovalNoticeJob extends AbstractJob implements JobRunLifecycleInterface
+final class ApprovalNoticeJob extends Job
 {
     private const BATCH_SIZE = 20;
 

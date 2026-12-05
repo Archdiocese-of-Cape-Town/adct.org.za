@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Events;
 
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Core\Events\EventDetails;
 use ADCT\ParishIntake\Core\Events\EventValidationResult;
 use ADCT\ParishIntake\Core\Events\EventValidator;

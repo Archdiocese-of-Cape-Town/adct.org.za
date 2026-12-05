@@ -4,7 +4,7 @@ namespace ADCT\ParishIntake\WordPress\Ai;
 
 use ADCT\ParishIntake\Core\Ports\AiCallGateInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use DateTimeZone;
 
 final class WordPressAiCallGate implements AiCallGateInterface
@@ -12,7 +12,7 @@ final class WordPressAiCallGate implements AiCallGateInterface
     private const COOLDOWN_OPTION = 'adct_parish_intake_ai_backoff_until';
 
     public function __construct(
-        private WordPressActionTokenRateLimitStore $limits,
+        private ActionTokenRateLimitStore $limits,
         private ClockInterface $clock,
         private int $dailyCap = 50
     ) {

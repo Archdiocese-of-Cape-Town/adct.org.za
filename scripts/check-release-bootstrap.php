@@ -73,7 +73,11 @@ if (! class_exists(ADCT\ParishIntake\WordPress\Autoloader::class, false)
     || ! class_exists(ADCT\ParishIntake\WordPress\Admin\ParserPage::class, false)
     || ! class_exists(ADCT\ParishIntake\WordPress\Admin\ScheduledJobsPage::class, false)
     || ! class_exists(ADCT\ParishIntake\WordPress\Database\Schema::class, false)
-    || ! class_exists(ADCT\ParishIntake\WordPress\Jobs\WordPressJobScheduler::class, false)
+    || ! class_exists(ADCT\ParishIntake\Infra\Jobs\JobScheduler::class, false)
+    || ! class_exists(ADCT\ParishIntake\Infra\Jobs\JobLock::class, false)
+    || ! class_exists(ADCT\ParishIntake\Infra\Jobs\JobStateStore::class, false)
+    || ! class_exists(ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint::class)
+    || ! class_exists(ADCT\ParishIntake\Infra\Tokens\ActionTokenService::class)
     || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\ImapMailbox::class)
     || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\ImapProtocolClient::class)
     || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig::class)
@@ -125,13 +129,11 @@ if (
 foreach ([
     ADCT\ParishIntake\Core\Ports\ClockInterface::class,
     ADCT\ParishIntake\Core\Ports\MailboxInterface::class,
-    ADCT\ParishIntake\Core\Ports\MailerInterface::class,
+    ADCT\ParishIntake\Infra\Mail\MailerInterface::class,
     ADCT\ParishIntake\Core\Ports\EventRepositoryInterface::class,
     ADCT\ParishIntake\Core\Ports\AiProviderInterface::class,
     ADCT\ParishIntake\Core\Ports\OcrProviderInterface::class,
     ADCT\ParishIntake\Core\Ports\HttpClientInterface::class,
-    ADCT\ParishIntake\Core\Ports\JobLockInterface::class,
-    ADCT\ParishIntake\Core\Ports\JobStateStoreInterface::class,
 ] as $coreInterface) {
     if (! interface_exists($coreInterface)) {
         fwrite(STDERR, "Plugin source autoloader did not load {$coreInterface}.\n");

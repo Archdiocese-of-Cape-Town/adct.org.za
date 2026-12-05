@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $root = $PWD.Path
 $handler = 'src/WordPress/Auth/NotifyModeChangeHandler.php'
-$endpoint = 'src/WordPress/Auth/ActionTokenEndpoint.php'
+$endpoint = 'src/Infra/Tokens/ActionTokenEndpoint.php'
 
 $guards = @(
     @{ name = 'preview re-resolves the live user'; file = $handler
@@ -146,13 +146,8 @@ $guards = @(
     @{ name = 'the endpoint verifies the nonce before acting'; file = $endpoint
        from = @'
         if (! $this->verifyNonce($postAction, $postToken, $nonce)) {
-            return new ActionTokenHttpResponse(
-                403,
-                $this->renderPage(
-                    __('Request could not be verified', 'adct-parish-intake'),
-                    __('Please reopen the link from the original email and try again.', 'adct-parish-intake')
-                )
-            );
+            return $this->page(403, __('Request could not be verified', 'adct-parish-intake'),
+                __('Please reopen the link from the original email and try again.', 'adct-parish-intake'));
         }
 '@
        to = ''
@@ -169,21 +164,18 @@ $guards = @(
 
     @{ name = 'the endpoint refuses a replayed token on POST'; file = $endpoint
        from = @'
-            if ($inspection->status !== ActionTokenStatus::VALID) {
-                return $this->statusResponse($inspection, $token);
-            }
-            try {
-                $outcome = $handler->save($inspection->binding, $token, $this->tokens, $notifyMode);
+            return $valid
+                ? $this->respondToSave($handler, $binding, $token, $edits, $notifyMode)
+                : $this->statusResponse($inspection, $token);
 '@
        to = @'
-            try {
-                $outcome = $handler->save($inspection->binding, $token, $this->tokens, $notifyMode);
+            return $this->respondToSave($handler, $binding, $token, $edits, $notifyMode);
 '@
        filter = 'NotifyModeChangeEndpoint' },
 
     @{ name = 'the endpoint re-checks the preview before acting'; file = $endpoint
        from = @'
-        if ($inspection->status === ActionTokenStatus::VALID && $handler->preview($inspection->binding) === null) {
+        if ($valid && $handler->preview($binding) === null) {
             return $this->invalidResponse();
         }
 '@

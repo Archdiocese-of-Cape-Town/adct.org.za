@@ -13,10 +13,10 @@ namespace ADCT\ParishIntake\WordPress\Audit {
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Audit {
 
-use ADCT\ParishIntake\Core\Audit\AuditAction;
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Core\Audit\AuditWriter;
-use ADCT\ParishIntake\WordPress\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Infra\Audit\AuditWriter;
 use ADCT\ParishIntake\WordPress\Audit\ContactAuditRecorder;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -68,22 +68,9 @@ final class ContactAuditRecorderTest extends TestCase
     {
         $writer = $this->writer();
         $calls = 0;
-        $resolver = new class ($calls) implements ActorResolver {
-            /** @var int */
-            private $calls;
-
-            public function __construct(int &$calls)
-            {
-                $this->calls = &$calls;
-            }
-
-            public function actor(): string
-            {
-                $this->calls++;
-
-                return $this->calls === 1 ? 'first@example.test' : 'second@example.test';
-            }
-        };
+        $resolver = new ActorResolver(static function () use (&$calls): string {
+            return ++$calls === 1 ? 'first@example.test' : 'second@example.test';
+        });
         $recorder = new ContactAuditRecorder($writer, $resolver);
 
         $recorder->record(AuditAction::CONTACT_VERIFIED, 'a@example.test', 1, 1, 'verified');
@@ -124,16 +111,7 @@ final class ContactAuditRecorderTest extends TestCase
 
     private function resolver(string $actor): ActorResolver
     {
-        return new class ($actor) implements ActorResolver {
-            public function __construct(private string $actor)
-            {
-            }
-
-            public function actor(): string
-            {
-                return $this->actor;
-            }
-        };
+        return new ActorResolver(static fn (): string => $actor);
     }
 }
 

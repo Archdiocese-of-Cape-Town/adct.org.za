@@ -18,14 +18,9 @@ use ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria;
 use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
 use ADCT\ParishIntake\Core\Ingestion\MessageContentHasher;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
-use ADCT\ParishIntake\Core\Jobs\JobRunStatus;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
-use ADCT\ParishIntake\Core\Jobs\JobState;
 use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMessageStoreInterface;
-use ADCT\ParishIntake\Core\Ports\JobLockInterface;
-use ADCT\ParishIntake\Core\Ports\JobStateStoreInterface;
 use ADCT\ParishIntake\Core\Ports\MailboxCheckpointStoreInterface;
 use ADCT\ParishIntake\Core\Ports\MailboxInterface;
 use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
@@ -35,8 +30,14 @@ use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
 use ADCT\ParishIntake\Core\Sources\SourceHealthState;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Support\SystemClock;
+use ADCT\ParishIntake\Infra\Jobs\JobLock;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Jobs\JobRunStatus;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../../Support/WordPressOptionsStubs.php';
 
 #[Group('greenmail')]
 final class GreenMailMailboxPollingTest extends TestCase
@@ -69,9 +70,9 @@ final class GreenMailMailboxPollingTest extends TestCase
         $health = new GreenMailPollingHealthStore();
         $files = new GreenMailPollingFileStorage();
         $job = $this->job($settings, $messages, $checkpoints, $health, $files);
-        $stateStore = new GreenMailPollingJobStateStore();
+        $stateStore = new JobStateStore();
         $runner = new JobRunner(
-            new GreenMailPollingJobLock(),
+            new JobLock(new_options_database()),
             $stateStore,
             new SystemClock()
         );
@@ -137,8 +138,8 @@ final class GreenMailMailboxPollingTest extends TestCase
         $files = new GreenMailPollingFileStorage();
         $job = $this->job($this->settings($processedFolder), $messages, $checkpoints, $health, $files);
         $runner = new JobRunner(
-            new GreenMailPollingJobLock(),
-            new GreenMailPollingJobStateStore(),
+            new JobLock(new_options_database()),
+            new JobStateStore(),
             new SystemClock()
         );
 
@@ -568,54 +569,6 @@ final class GreenMailPollingHealthStore implements SourceHealthStoreInterface
         $this->state = $replacement;
 
         return true;
-    }
-}
-
-final class GreenMailPollingJobLock implements JobLockInterface
-{
-    private bool $held = false;
-
-    public function acquire(string $jobId, \DateTimeImmutable $now, int $expiresInSeconds): ?string
-    {
-        if ($this->held) {
-            return null;
-        }
-
-        $this->held = true;
-
-        return 'polling-job-lock';
-    }
-
-    public function isHeldBy(string $jobId, string $token, \DateTimeImmutable $now): bool
-    {
-        return $this->held && $token === 'polling-job-lock';
-    }
-
-    public function release(string $jobId, string $token): bool
-    {
-        if (! $this->isHeldBy($jobId, $token, new \DateTimeImmutable())) {
-            return false;
-        }
-
-        $this->held = false;
-
-        return true;
-    }
-}
-
-final class GreenMailPollingJobStateStore implements JobStateStoreInterface
-{
-    /** @var array<string, JobState> */
-    private array $states = [];
-
-    public function load(string $jobId): JobState
-    {
-        return $this->states[$jobId] ?? JobState::empty();
-    }
-
-    public function save(string $jobId, JobState $state): void
-    {
-        $this->states[$jobId] = $state;
     }
 }
 

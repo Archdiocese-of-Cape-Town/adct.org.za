@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\WordPress\Admin;
 
 use ADCT\ParishIntake\Core\Auth\Capabilities;
-use ADCT\ParishIntake\WordPress\Database\WordPressMailQueueRepository;
-use ADCT\ParishIntake\WordPress\Mail\WordPressTestModeSettings;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
+use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
 
 final class OutboundMailPage
 {
@@ -19,7 +19,7 @@ final class OutboundMailPage
     private ?string $settingsSaveError = null;
 
     public function __construct(
-        private readonly WordPressMailQueueRepository $mailQueue
+        private readonly MailQueueRepository $mailQueue
     ) {
     }
 
@@ -67,11 +67,11 @@ final class OutboundMailPage
             static fn (string $entry): bool => $entry !== ''
         ));
 
-        update_option(WordPressTestModeSettings::TEST_MODE_OPTION, $mode, false);
-        update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, $allowlist, false);
+        update_option(TestModeSettings::TEST_MODE_OPTION, $mode, false);
+        update_option(TestModeSettings::ALLOWLIST_OPTION, $allowlist, false);
 
-        $storedMode = get_option(WordPressTestModeSettings::TEST_MODE_OPTION, null);
-        $storedAllowlist = get_option(WordPressTestModeSettings::ALLOWLIST_OPTION, null);
+        $storedMode = get_option(TestModeSettings::TEST_MODE_OPTION, null);
+        $storedAllowlist = get_option(TestModeSettings::ALLOWLIST_OPTION, null);
 
         if ($storedMode !== $mode || $storedAllowlist !== $allowlist) {
             $this->settingsSaveError = 'The outbound email settings could not be saved. The stored values do not match the submitted settings; review the current settings before continuing.';
@@ -80,7 +80,7 @@ final class OutboundMailPage
         }
 
         if (
-            WordPressTestModeSettings::fromValues($storedMode, $storedAllowlist)
+            TestModeSettings::fromValues($storedMode, $storedAllowlist)
                 ->configurationError() !== null
         ) {
             return;
@@ -95,7 +95,7 @@ final class OutboundMailPage
             return;
         }
 
-        $settings = WordPressTestModeSettings::current();
+        $settings = TestModeSettings::current();
 
         if (! $settings->isEnabled() && $settings->configurationError() === null) {
             return;
@@ -125,7 +125,7 @@ final class OutboundMailPage
             wp_die(esc_html__('You do not have permission to access this page.', 'adct-parish-intake'));
         }
 
-        $settings = WordPressTestModeSettings::current();
+        $settings = TestModeSettings::current();
         $suppressedMessages = $this->mailQueue->findRecentSuppressed();
         ?>
         <div class="wrap">
@@ -158,8 +158,8 @@ final class OutboundMailPage
                         <td>
                             <select id="adct-pi-test-mode" name="test_mode">
                                 <option value="" <?php selected($settings->modeValue(), ''); ?>>Invalid configuration (mail blocked)</option>
-                                <option value="<?php echo esc_attr(WordPressTestModeSettings::MODE_DISABLED); ?>" <?php selected($settings->modeValue(), WordPressTestModeSettings::MODE_DISABLED); ?>>Off — normal production delivery</option>
-                                <option value="<?php echo esc_attr(WordPressTestModeSettings::MODE_ENABLED); ?>" <?php selected($settings->modeValue(), WordPressTestModeSettings::MODE_ENABLED); ?>>On — allow-listed recipients only</option>
+                                <option value="<?php echo esc_attr(TestModeSettings::MODE_DISABLED); ?>" <?php selected($settings->modeValue(), TestModeSettings::MODE_DISABLED); ?>>Off — normal production delivery</option>
+                                <option value="<?php echo esc_attr(TestModeSettings::MODE_ENABLED); ?>" <?php selected($settings->modeValue(), TestModeSettings::MODE_ENABLED); ?>>On — allow-listed recipients only</option>
                             </select>
                             <p class="description">When enabled, non-allow-listed Parish Intake messages are recorded as suppressed and are never passed to <code>wp_mail()</code>.</p>
                         </td>
@@ -200,7 +200,7 @@ final class OutboundMailPage
                                         <summary>Show message preview</summary>
                                         <p><strong>Subject</strong></p>
                                         <pre><?php echo esc_html($message['subject']); ?></pre>
-                                        <p><strong>Body (up to <?php echo esc_html((string) WordPressMailQueueRepository::SUPPRESSED_PREVIEW_BODY_LIMIT); ?> characters)</strong></p>
+                                        <p><strong>Body (up to <?php echo esc_html((string) MailQueueRepository::SUPPRESSED_PREVIEW_BODY_LIMIT); ?> characters)</strong></p>
                                         <pre><?php echo esc_html($message['body_preview']); ?></pre>
                                     </details>
                                 </td>
@@ -209,7 +209,7 @@ final class OutboundMailPage
                     <?php endif; ?>
                 </tbody>
             </table>
-            <p class="description">Showing at most <?php echo esc_html((string) WordPressMailQueueRepository::SUPPRESSED_PREVIEW_LIMIT); ?> recent suppressed messages.</p>
+            <p class="description">Showing at most <?php echo esc_html((string) MailQueueRepository::SUPPRESSED_PREVIEW_LIMIT); ?> recent suppressed messages.</p>
         </div>
         <?php
     }

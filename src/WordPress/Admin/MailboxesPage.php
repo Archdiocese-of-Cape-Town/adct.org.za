@@ -10,30 +10,31 @@ use ADCT\ParishIntake\Core\Ingestion\AuthenticationResult;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
 use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
 use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestResult;
-use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestStatus;
 use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestService;
+use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestStatus;
 use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
 use ADCT\ParishIntake\Core\Ingestion\MailboxSettingsValidator;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Security\SecretRegistry;
 use ADCT\ParishIntake\Core\Sources\Source;
 use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
 use ADCT\ParishIntake\Core\Sources\SourceRole;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Sources\SourceType;
-use ADCT\ParishIntake\WordPress\Database\Repository\MailboxRepository;
+use ADCT\ParishIntake\Infra\Admin\AdminScreen;
+use ADCT\ParishIntake\Infra\Settings\Secrets;
 use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
+use ADCT\ParishIntake\WordPress\Database\Repository\MailboxRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
-use ADCT\ParishIntake\WordPress\Security\WordPressSecretResolver;
-use DateTimeZone;
 use DomainException;
 use InvalidArgumentException;
 use JsonException;
 use RuntimeException;
 
-final class MailboxesPage
+final class MailboxesPage extends AdminScreen
 {
-    private const PAGE_SLUG = 'adct-parish-intake-mailboxes';
+    protected const PAGE_SLUG = 'adct-parish-intake-mailboxes';
+    protected const CAPABILITY = Capabilities::MANAGE_SETTINGS;
+    protected const DENIED = 'You do not have permission to manage mailboxes.';
 
     public function __construct(
         private MailboxRepository $mailboxes,
@@ -42,7 +43,7 @@ final class MailboxesPage
         private SourceRegistryService $sourceRegistry,
         private MailboxSettingsValidator $validator,
         private MailboxConnectionTestService $connectionTest,
-        private WordPressSecretResolver $secrets,
+        private Secrets $secrets,
         private ClockInterface $clock
     ) {
     }
@@ -61,7 +62,7 @@ final class MailboxesPage
 
     public function renderPage(): void
     {
-        $this->requireSettingsCapability();
+        $this->requireCapability();
         $action = sanitize_key($this->getText('action'));
 
         if ($action === 'add') {
@@ -123,7 +124,7 @@ final class MailboxesPage
 
     public function handleSaveMailbox(): void
     {
-        $this->requireSettingsCapability();
+        $this->requireCapability();
         $mailboxId = $this->postedId();
         check_admin_referer($this->nonceAction('save', $mailboxId), 'mailbox_nonce');
         $current = $mailboxId > 0 ? $this->mailboxes->findMailboxById($mailboxId) : null;
@@ -156,7 +157,7 @@ final class MailboxesPage
             ], $current?->id ?? 0, $current?->sourceId ?? 0);
             $source = $this->saveSourceForMailbox($settings, $current);
             $settings = $settings->withIdentity($current?->id ?? 0, $source->id);
-            $saved = $this->mailboxes->saveMailbox($settings, $this->timestamp());
+            $saved = $this->mailboxes->saveMailbox($settings, self::utcTimestamp($this->clock));
             $this->savePassword($saved, $password, isset($_POST['remove_password']));
         } catch (DomainException | InvalidArgumentException $failure) {
             wp_die(esc_html($failure->getMessage()), esc_html__('Mailbox update failed', 'adct-parish-intake'), [
@@ -164,8 +165,7 @@ final class MailboxesPage
             ]);
         }
 
-        wp_safe_redirect($this->pageUrl(['saved' => 1, 'mailbox_id' => $saved->id]));
-        exit;
+        $this->redirect(['saved' => 1, 'mailbox_id' => $saved->id]);
     }
 
     public function handleTestConnection(): void
@@ -180,7 +180,7 @@ final class MailboxesPage
 
     private function handleConnectionAction(bool $createProcessedFolder): void
     {
-        $this->requireSettingsCapability();
+        $this->requireCapability();
         $mailboxId = $this->postedId();
         $operation = $createProcessedFolder ? 'create_processed_folder' : 'test';
         check_admin_referer($this->nonceAction($operation, $mailboxId), 'mailbox_nonce');
@@ -192,17 +192,16 @@ final class MailboxesPage
             ]);
         }
 
-        $password = $this->secrets->resolve(SecretRegistry::IMAP_PASSWORD, $settings->secretScope());
+        $password = $this->secrets->resolve(Secrets::IMAP_PASSWORD, $settings->secretScope());
         $result = $createProcessedFolder
             ? $this->connectionTest->createProcessedFolder($settings, $password)
             : $this->connectionTest->test($settings, $password);
 
-        wp_safe_redirect($this->pageUrl([
+        $this->redirect([
             'test_result' => $result->status->value,
             'mailbox_id' => $settings->id,
             'waiting_count' => $result->waitingCount,
-        ]));
-        exit;
+        ]);
     }
 
     private function renderMailboxRow(MailboxSettings $settings): void
@@ -465,12 +464,12 @@ final class MailboxesPage
         $prefix = 'mailbox-' . ($mailboxId > 0 ? (string) $mailboxId : 'new');
         $encryption = $settings?->encryption ?? MailboxEncryption::SSL;
         $scope = $settings?->secretScope();
-        $constantName = $this->secrets->configuredConstantName(SecretRegistry::IMAP_PASSWORD, $scope);
+        $constantName = $this->secrets->configuredConstantName(Secrets::IMAP_PASSWORD, $scope);
         $mailboxConstantName = $scope === null
             ? null
-            : SecretRegistry::constantName(SecretRegistry::IMAP_PASSWORD, $scope);
+            : Secrets::constantName(Secrets::IMAP_PASSWORD, $scope);
         $hasStoredPassword = $scope !== null
-            && $this->secrets->hasStoredOption(SecretRegistry::IMAP_PASSWORD, $scope);
+            && $this->secrets->hasStoredOption(Secrets::IMAP_PASSWORD, $scope);
         ?>
         <div class="wrap">
             <h1><?php echo $settings === null ? 'Add mailbox' : 'Edit mailbox'; ?></h1>
@@ -621,9 +620,9 @@ final class MailboxesPage
         bool $removePassword
     ): void {
         $scope = $settings->secretScope();
-        $optionName = SecretRegistry::optionName(SecretRegistry::IMAP_PASSWORD, $scope);
+        $optionName = Secrets::optionName(Secrets::IMAP_PASSWORD, $scope);
 
-        if ($this->secrets->configuredConstantName(SecretRegistry::IMAP_PASSWORD, $scope) !== null) {
+        if ($this->secrets->configuredConstantName(Secrets::IMAP_PASSWORD, $scope) !== null) {
             $this->deleteSavedPassword($optionName);
 
             return;
@@ -639,9 +638,7 @@ final class MailboxesPage
             return;
         }
 
-        $updated = update_option($optionName, $password, false);
-
-        if (! $updated && get_option($optionName, false) !== $password) {
+        if (! $this->secrets->store(Secrets::IMAP_PASSWORD, $scope, $password)) {
             throw new RuntimeException('The mailbox password could not be saved.');
         }
     }
@@ -668,26 +665,9 @@ final class MailboxesPage
         return (int) $value;
     }
 
-    private function pageUrl(array $arguments = []): string
-    {
-        return add_query_arg(
-            array_merge(['page' => self::PAGE_SLUG], $arguments),
-            admin_url('admin.php')
-        );
-    }
-
     private function nonceAction(string $operation, int $mailboxId): string
     {
         return 'adct_pi_mailbox_' . $operation . '_' . $mailboxId;
-    }
-
-    private function requireSettingsCapability(): void
-    {
-        if (! current_user_can(Capabilities::MANAGE_SETTINGS)) {
-            wp_die(esc_html__('You do not have permission to manage mailboxes.', 'adct-parish-intake'), '', [
-                'response' => 403,
-            ]);
-        }
     }
 
     private function encryptionLabel(MailboxEncryption $encryption): string
@@ -707,26 +687,5 @@ final class MailboxesPage
             AttachmentStoragePolicy::STATUS_SKIPPED_SIGNATURE => 'content does not match the declared MIME type',
             default => 'attachment was not stored',
         };
-    }
-
-    private function timestamp(): string
-    {
-        return $this->clock->now()
-            ->setTimezone(new DateTimeZone('UTC'))
-            ->format('Y-m-d H:i:s');
-    }
-
-    private function getText(string $key): string
-    {
-        $value = $_GET[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
-    }
-
-    private function postText(string $key): string
-    {
-        $value = $_POST[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
     }
 }

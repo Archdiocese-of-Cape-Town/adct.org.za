@@ -48,6 +48,108 @@ namespace ADCT\ParishIntake\WordPress\Auth {
     }
 }
 
+namespace ADCT\ParishIntake\Infra\Tokens {
+
+    /*
+     * The token endpoint's WordPress calls forward to the WordPress\Auth doubles the handler tests declare
+     * (falling back to the global function), so one set of doubles serves both namespaces.
+     */
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\home_url')) {
+        function home_url(string $path = ''): string
+        {
+            return \ADCT\ParishIntake\WordPress\Auth\home_url($path);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\add_query_arg')) {
+        function add_query_arg(string $key, string $value, string $url): string
+        {
+            return \ADCT\ParishIntake\WordPress\Auth\add_query_arg($key, $value, $url);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\__')) {
+        function __(string $text, string $domain = 'default'): string
+        {
+            return function_exists('ADCT\ParishIntake\WordPress\Auth\__')
+                ? \ADCT\ParishIntake\WordPress\Auth\__($text, $domain)
+                : \__($text, $domain);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\esc_html__')) {
+        function esc_html__(string $text, string $domain = 'default'): string
+        {
+            return function_exists('ADCT\ParishIntake\WordPress\Auth\esc_html__')
+                ? \ADCT\ParishIntake\WordPress\Auth\esc_html__($text, $domain)
+                : \esc_html__($text, $domain);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\esc_html')) {
+        function esc_html(mixed $text): string
+        {
+            return function_exists('ADCT\ParishIntake\WordPress\Auth\esc_html')
+                ? \ADCT\ParishIntake\WordPress\Auth\esc_html($text)
+                : \esc_html((string) $text);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\esc_attr')) {
+        function esc_attr(mixed $text): string
+        {
+            return function_exists('ADCT\ParishIntake\WordPress\Auth\esc_attr')
+                ? \ADCT\ParishIntake\WordPress\Auth\esc_attr($text)
+                : \esc_attr((string) $text);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\esc_url')) {
+        function esc_url(mixed $url): string
+        {
+            return function_exists('ADCT\ParishIntake\WordPress\Auth\esc_url')
+                ? \ADCT\ParishIntake\WordPress\Auth\esc_url($url)
+                : \esc_url((string) $url);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\esc_textarea')) {
+        function esc_textarea(mixed $text): string
+        {
+            return function_exists('ADCT\ParishIntake\WordPress\Auth\esc_textarea')
+                ? \ADCT\ParishIntake\WordPress\Auth\esc_textarea($text)
+                : \esc_textarea((string) $text);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\wp_create_nonce')) {
+        function wp_create_nonce(string $action): string
+        {
+            return function_exists('ADCT\ParishIntake\WordPress\Auth\wp_create_nonce')
+                ? \ADCT\ParishIntake\WordPress\Auth\wp_create_nonce($action)
+                : \wp_create_nonce($action);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\wp_verify_nonce')) {
+        function wp_verify_nonce(string $nonce, string $action): string|int|false
+        {
+            return function_exists('ADCT\ParishIntake\WordPress\Auth\wp_verify_nonce')
+                ? \ADCT\ParishIntake\WordPress\Auth\wp_verify_nonce($nonce, $action)
+                : \wp_verify_nonce($nonce, $action);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\error_log')) {
+        function error_log(string $message): bool
+        {
+            return function_exists('ADCT\ParishIntake\WordPress\Auth\error_log')
+                ? \ADCT\ParishIntake\WordPress\Auth\error_log($message)
+                : \error_log($message);
+        }
+    }
+}
+
 namespace {
 
     if (! class_exists('WP_Screen', false)) {

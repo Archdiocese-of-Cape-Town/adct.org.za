@@ -39,20 +39,19 @@ namespace {
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
 
     use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenHandlerRegistry;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalService;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
     use ADCT\ParishIntake\Core\Auth\Capabilities;
-    use ADCT\ParishIntake\Core\Auth\IssuedActionToken;
-    use ADCT\ParishIntake\Core\Ports\ActionTokenRateLimitStoreInterface;
-    use ADCT\ParishIntake\Core\Ports\ActionTokenRenewalDeliveryInterface;
+    use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenHttpResponse;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
     use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
-    use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
-    use ADCT\ParishIntake\WordPress\Auth\ActionTokenHttpResponse;
     use ADCT\ParishIntake\WordPress\Auth\UnpublishEventHandler;
     use ADCT\ParishIntake\WordPress\Events\EventListingGeneration;
     use DateTimeImmutable;
@@ -375,7 +374,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
 
         /**
          * The registry the plugin builds, not an empty one: the empty registry in
-         * ActionTokenEndpointUnhandledPurposeTest is a drift alarm, and a test that
+         * ActionTokenEndpointTest is a drift alarm, and a test that
          * reached an unpublish through it would prove nothing.
          */
         private function endpoint(RevertDatabase $database, ?array $heldParishIds = null): ActionTokenEndpoint
@@ -407,7 +406,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
                         new RevertClock(),
                         str_repeat('k', 32)
                     ),
-                    new UnusedRenewalDeliveryForUnpublish()
+                    $this->createStub(MailerInterface::class)
                 )
             );
         }
@@ -506,10 +505,4 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
         }
     }
 
-    final class UnusedRenewalDeliveryForUnpublish implements ActionTokenRenewalDeliveryInterface
-    {
-        public function deliver(ActionTokenBinding $binding, IssuedActionToken $issuedToken): void
-        {
-        }
-    }
 }

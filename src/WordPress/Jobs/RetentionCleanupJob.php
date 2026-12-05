@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\WordPress\Jobs;
 
 use ADCT\ParishIntake\Core\Ingestion\MailboxCheckpoint;
-use ADCT\ParishIntake\Core\Jobs\AbstractJob;
-use ADCT\ParishIntake\Core\Jobs\JobState;
-use ADCT\ParishIntake\Core\Jobs\JobStepResult;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Ports\MailboxInterface;
 use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
 use ADCT\ParishIntake\Core\Ports\ProcessedMailboxMessageStoreInterface;
+use ADCT\ParishIntake\Infra\Jobs\Job;
+use ADCT\ParishIntake\Infra\Jobs\JobState;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -20,7 +20,7 @@ use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
-final class RetentionCleanupJob extends AbstractJob
+final class RetentionCleanupJob extends Job
 {
     private const DEFAULT_INTERVAL_SECONDS = 86400;
     private const BATCH_SIZE = 25;

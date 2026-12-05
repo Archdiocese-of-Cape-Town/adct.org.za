@@ -227,19 +227,18 @@ namespace ADCT\ParishIntake\WordPress\Admin {
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
 
-    use ADCT\ParishIntake\Core\Security\SecretLookupInterface;
+    use ADCT\ParishIntake\Infra\Settings\Secrets;
     require_once __DIR__ . '/../../../Support/WordPressStubs.php';
 
     use ADCT\ParishIntake\Core\Auth\Capabilities;
-    use ADCT\ParishIntake\Core\Audit\AuditAction;
-    use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
-    use ADCT\ParishIntake\Core\Audit\AuditWriter;
+    use ADCT\ParishIntake\Infra\Audit\AuditAction;
+    use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+    use ADCT\ParishIntake\Infra\Audit\AuditWriter;
     use ADCT\ParishIntake\Core\Ports\AiCallGateInterface;
     use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
     use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
     use ADCT\ParishIntake\Core\Parsing\SectionSkipper;
         use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
-        use ADCT\ParishIntake\Core\Security\SecretRegistry;
     use ADCT\ParishIntake\WordPress\Admin\ParserPage;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
     use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
@@ -280,6 +279,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
                         // unaffected.
                         \new_options_database($GLOBALS['parser_page_options']);
                         $GLOBALS['parser_page_updates'] = [];
+            $GLOBALS['parser_page_secret_writes'] = [];
             $GLOBALS['parser_page_logs'] = [];
             // These tests are about what happens once a user reaches the page,
             // so the shared capability stub grants everything they need. The
@@ -357,7 +357,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
                 json_encode($audit->rows[0]['details'], JSON_THROW_ON_ERROR)
             );
 
-            $secret = SecretRegistry::optionName(SecretRegistry::AI_API_KEY);
+            $secret = Secrets::optionName(Secrets::AI_API_KEY);
             $written = array_column($GLOBALS['parser_page_updates'], 'value', 'option');
             self::assertArrayHasKey($secret, $written);
             self::assertSame('sk-live-do-not-log-me', $written[$secret]);
@@ -367,13 +367,13 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
         {
             $_POST = $this->settingsPost();
             $_POST['remove_openrouter_api_key'] = '1';
-            $GLOBALS['parser_page_options'][SecretRegistry::optionName(SecretRegistry::AI_API_KEY)] = 'sk-stored';
+            $GLOBALS['parser_page_options'][Secrets::optionName(Secrets::AI_API_KEY)] = 'sk-stored';
 
             $audit = new RecordingAuditWriter();
             $this->page(audit: $audit)->maybeHandleSettings();
 
             $options = array_column($audit->rows[0]['details']['changed'] ?? [], 'option', 'option');
-            self::assertArrayHasKey(SecretRegistry::optionName(SecretRegistry::AI_API_KEY), $options);
+            self::assertArrayHasKey(Secrets::optionName(Secrets::AI_API_KEY), $options);
         }
 
         public function testASettingsAuditFailureIsLoggedAndDoesNotUndoTheSave(): void
@@ -527,13 +527,13 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
             );
             self::assertSame(
                 'K811-do-not-log-ocr',
-                $GLOBALS['parser_page_options'][SecretRegistry::optionName(SecretRegistry::OCR_API_KEY)]
+                $GLOBALS['parser_page_options'][Secrets::optionName(Secrets::OCR_API_KEY)]
             );
         }
 
         public function testRemovingTheOcrApiKeyIsRecordedAsRemovalRatherThanSilently(): void
         {
-            $GLOBALS['parser_page_options'][SecretRegistry::optionName(SecretRegistry::OCR_API_KEY)] = 'K811-old';
+            $GLOBALS['parser_page_options'][Secrets::optionName(Secrets::OCR_API_KEY)] = 'K811-old';
 
             $_POST = $this->settingsPost();
             $_POST['remove_ocr_api_key'] = '1';
@@ -541,7 +541,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
             $audit = new RecordingAuditWriter();
             $this->page(audit: $audit)->maybeHandleSettings();
 
-            $option = SecretRegistry::optionName(SecretRegistry::OCR_API_KEY);
+            $option = Secrets::optionName(Secrets::OCR_API_KEY);
             self::assertArrayNotHasKey($option, $GLOBALS['parser_page_options']);
             self::assertCount(1, $audit->rows);
             self::assertStringNotContainsString(
@@ -566,13 +566,75 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
 
                     self::assertSame(
                         'K811-writable',
-                        $GLOBALS['parser_page_options'][SecretRegistry::optionName(SecretRegistry::OCR_API_KEY)]
+                        $GLOBALS['parser_page_options'][Secrets::optionName(Secrets::OCR_API_KEY)]
                     );
                     self::assertStringNotContainsString(
                         'K811-writable',
                         json_encode($audit->rows[0]['details'], JSON_THROW_ON_ERROR)
                     );
                 }
+
+        public function testApiKeysAreStoredExactlyAsTypedAndThroughTheNonAutoloadedSecretStore(): void
+        {
+            $_POST = $this->settingsPost();
+            $_POST['openrouter_api_key'] = "  sk-or-v1-%2Fab<c>d\n";
+            $_POST['ocr_api_key'] = 'K811%41<x>';
+
+            $this->page(audit: new RecordingAuditWriter())->maybeHandleSettings();
+
+            self::assertSame('sk-or-v1-%2Fab<c>d', $GLOBALS['parser_page_options'][Secrets::optionName(Secrets::AI_API_KEY)]);
+            self::assertSame('K811%41<x>', $GLOBALS['parser_page_options'][Secrets::optionName(Secrets::OCR_API_KEY)]);
+            self::assertSame(
+                [Secrets::optionName(Secrets::AI_API_KEY), Secrets::optionName(Secrets::OCR_API_KEY)],
+                $GLOBALS['parser_page_secret_writes']
+            );
+        }
+
+        public function testAnApiKeyWithAControlCharacterIsRejectedAndNothingIsSaved(): void
+        {
+            $_POST = $this->settingsPost();
+            $_POST['ai_provider'] = 'openrouter';
+            $_POST['ocr_api_key'] = "K811\tpasted-with-a-tab";
+
+            $page = $this->page(audit: $audit = new RecordingAuditWriter());
+            $page->maybeHandleSettings();
+
+            self::assertStringContainsString('control character', (string) $this->privateProperty($page, 'settingsSaveError'));
+            self::assertSame([], $GLOBALS['parser_page_updates']);
+            self::assertArrayNotHasKey(Secrets::optionName(Secrets::OCR_API_KEY), $GLOBALS['parser_page_options']);
+            self::assertSame([], $audit->rows);
+        }
+
+        /** A key that would not be stored is never validated, so it cannot block the removal or the other options. */
+        public function testAMangledKeyDoesNotBlockItsRemovalOrTheRestOfTheForm(): void
+        {
+            $GLOBALS['parser_page_options'][Secrets::optionName(Secrets::AI_API_KEY)] = 'sk-stored';
+            $_POST = $this->settingsPost();
+            $_POST['ai_provider'] = 'openrouter';
+            $_POST['openrouter_api_key'] = "sk\tstray-tab";
+            $_POST['remove_openrouter_api_key'] = '1';
+            $_POST['ocr_api_key'] = "K811\tignored";
+
+            $page = $this->page(secrets: $this->secrets([Secrets::constantName(Secrets::OCR_API_KEY)]));
+            $page->maybeHandleSettings();
+
+            self::assertNull($this->privateProperty($page, 'settingsSaveError'));
+            self::assertArrayNotHasKey(Secrets::optionName(Secrets::AI_API_KEY), $GLOBALS['parser_page_options']);
+            self::assertArrayNotHasKey(Secrets::optionName(Secrets::OCR_API_KEY), $GLOBALS['parser_page_options']);
+            self::assertSame('openrouter', $GLOBALS['parser_page_options']['adct_parish_intake_ai_provider']);
+            self::assertSame([], $GLOBALS['parser_page_secret_writes']);
+        }
+
+        public function testAKeyIsNotStoredWhileItsConstantIsDefined(): void
+        {
+            $_POST = $this->settingsPost();
+            $_POST['ocr_api_key'] = 'K811-ignored';
+
+            $this->page(secrets: $this->secrets([Secrets::constantName(Secrets::OCR_API_KEY)]))->maybeHandleSettings();
+
+            self::assertArrayNotHasKey(Secrets::optionName(Secrets::OCR_API_KEY), $GLOBALS['parser_page_options']);
+            self::assertSame([], $GLOBALS['parser_page_secret_writes']);
+        }
 
         public function testAnUnreadablePosterLookupFailureIsLoggedWithoutExposingDatabaseDetails(): void
         {
@@ -658,7 +720,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
 
         public function testTheSettingsPageNeverEchoesASavedOcrKey(): void
         {
-            $html = $this->renderSettings(storedKeys: [SecretRegistry::OCR_API_KEY => 'K811-never-shown']);
+            $html = $this->renderSettings(storedKeys: [Secrets::OCR_API_KEY => 'K811-never-shown']);
 
             // The field stays empty and the key appears nowhere, so the secret never
             // reaches the page HTML or the admin DOM.
@@ -670,7 +732,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
 
         public function testTheSettingsPageOffersToRemoveASavedOcrKey(): void
         {
-            $html = $this->renderSettings(storedKeys: [SecretRegistry::OCR_API_KEY => 'K811-saved']);
+            $html = $this->renderSettings(storedKeys: [Secrets::OCR_API_KEY => 'K811-saved']);
 
             // Without this control a saved key can only be removed by editing the
             // database, which is exactly what the no-WP-CLI rule rules out.
@@ -705,12 +767,8 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
          * secret is not rendered: a value can be absent from the settings array
          * and still be printed by the template.
          *
-         * The secret state is injected as a lookup rather than staged into an
-         * options table. `WordPressSecretResolver` reads the *global* WordPress
-         * `get_option`, and this suite deliberately declares several different
-         * stand-ins for that function, so whichever one PHPUnit happened to
-         * include first used to decide what the screen rendered. Injecting the
-         * port makes the saved-key branch reachable no matter the load order.
+         * The secret state is injected through Secrets' readers rather than staged into the global
+         * options table, so the saved-key branch is reachable whatever stub PHPUnit loaded first.
          *
          * @param array<string, string> $storedKeys Secret ids that have a non-empty
          *                                           value in the options table.
@@ -718,24 +776,15 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
          */
         private function renderSettings(array $storedKeys = [], array $constants = []): string
         {
-            $page = $this->page(secretLookup: new class ($storedKeys, $constants) implements SecretLookupInterface {
-                /** @param array<string, string> $stored */
-                public function __construct(
-                    private array $stored,
-                    private array $constants
-                ) {
-                }
-
-                public function isConstantConfigured(string $secretId, ?string $scope = null): bool
-                {
-                    return in_array($secretId, $this->constants, true);
-                }
-
-                public function hasStoredOption(string $secretId, ?string $scope = null): bool
-                {
-                    return ($this->stored[$secretId] ?? '') !== '';
-                }
-            });
+            $options = [];
+            foreach ($storedKeys as $secretId => $value) {
+                $options[Secrets::optionName($secretId)] = $value;
+            }
+            $constantNames = array_map(static fn (string $secretId): string => Secrets::constantName($secretId), $constants);
+            $page = $this->page(secrets: new Secrets(
+                static fn (string $name): ?string => in_array($name, $constantNames, true) ? 'from-wp-config' : null,
+                static fn (string $name): ?string => $options[$name] ?? null
+            ));
 
             ob_start();
             try {
@@ -839,7 +888,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
         private function page(
             ?AttachmentRepository $attachments = null,
             ?AuditWriter $audit = null,
-            ?SecretLookupInterface $secretLookup = null
+            ?Secrets $secrets = null
         ): ParserPage {
             return new ParserPage(
                 new Schema(),
@@ -871,7 +920,27 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
                 null,
                 $audit,
                 null,
-                $secretLookup
+                $secrets ?? $this->secrets()
+            );
+        }
+
+        /**
+         * Secrets over this suite's option store; a write also records its option in parser_page_secret_writes.
+         *
+         * @param list<string> $constants Constant names wp-config.php defines.
+         */
+        private function secrets(array $constants = []): Secrets
+        {
+            return new Secrets(
+                static fn (string $name): ?string => in_array($name, $constants, true) ? 'from-wp-config' : null,
+                static fn (string $name): mixed => $GLOBALS['parser_page_options'][$name] ?? null,
+                static function (string $name, string $value): bool {
+                    $GLOBALS['parser_page_options'][$name] = $value;
+                    $GLOBALS['parser_page_updates'][] = ['option' => $name, 'value' => $value];
+                    $GLOBALS['parser_page_secret_writes'][] = $name;
+
+                    return true;
+                }
             );
         }
 

@@ -6,14 +6,14 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Publishing;
 
 require_once __DIR__ . '/../../../Support/WordPressMediaStubs.php';
 
-use ADCT\ParishIntake\Core\Audit\AuditAction;
-use ADCT\ParishIntake\Core\Audit\AuditWriter;
 use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
 use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
-use ADCT\ParishIntake\WordPress\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditWriter;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use ADCT\ParishIntake\WordPress\Database\WordPressRetentionStore;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressEventMeta;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressMediaLibraryGateway;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressSourceMaterialStore;
@@ -37,7 +37,7 @@ use PHPUnit\Framework\TestCase;
  *
  * The exemption turns out to be structural rather than a flag somebody has to
  * remember to set. `WordPressRetentionStore` can only ever delete through
- * `ProtectedInboundMailStorage`, which accepts exactly one shape of name --
+ * `PrivateStorage`, which accepts exactly one shape of name --
  * 64 hex characters plus a known extension. A promoted copy is named
  * `adct-source-...`, and it lives in the uploads directory rather than the
  * private inbound one, so retention has no route to it even by accident.
@@ -123,10 +123,10 @@ final class PromotedMediaRetentionTest extends TestCase
 
         $this->store = new WordPressSourceMaterialStore(
             $reader,
-            new ProtectedInboundMailStorage($this->intakeDir),
+            new PrivateStorage($this->intakeDir),
             new WordPressMediaLibraryGateway(),
             new WordPressEventMeta(),
-            new RetentionTestActorResolver(),
+            new ActorResolver(static fn (): string => 'dean@example.test'),
             new RetentionTestAuditWriter()
         );
     }
@@ -218,7 +218,7 @@ final class PromotedMediaRetentionTest extends TestCase
 
         // If this assertion ever starts failing, the exemption stopped being a
         // guarantee and became a convention.
-        $storage = new ProtectedInboundMailStorage($this->intakeDir);
+        $storage = new PrivateStorage($this->intakeDir);
         $storedName = $this->storedCopyName($promoted->mediaId);
 
         self::assertNotSame('', $storedName, 'the copy does have a name');
@@ -281,7 +281,7 @@ final class PromotedMediaRetentionTest extends TestCase
 
         (new WordPressRetentionStore(
             $database,
-            new ProtectedInboundMailStorage($this->intakeDir)
+            new PrivateStorage($this->intakeDir)
         ))->removeExpiredMessageFiles($messageId, $cutoff);
 
         self::assertContains(
@@ -366,14 +366,6 @@ final class RetentionTestAttachmentReader implements IntakeAttachmentReaderInter
             return [];
         }
     }
-
-final class RetentionTestActorResolver implements ActorResolver
-{
-    public function actor(): string
-    {
-        return 'dean@example.test';
-    }
-}
 
 final class RetentionTestAuditWriter implements AuditWriter
 {

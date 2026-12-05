@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Audit;
 
-use ADCT\ParishIntake\Core\Audit\AuditAction;
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Core\Audit\AuditWriter;
+use ADCT\ParishIntake\Infra\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Infra\Audit\AuditWriter;
 use RuntimeException;
 
 /**

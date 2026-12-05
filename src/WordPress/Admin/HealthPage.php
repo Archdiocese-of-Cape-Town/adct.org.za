@@ -6,11 +6,13 @@ namespace ADCT\ParishIntake\WordPress\Admin;
 
 use ADCT\ParishIntake\Core\Admin\AdminGuideLinks;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
-use ADCT\ParishIntake\Core\Jobs\JobRunStatus;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\JobStateStoreInterface;
-use ADCT\ParishIntake\Core\Mail\MailQueueService;
+use ADCT\ParishIntake\Infra\Admin\AdminScreen;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Jobs\JobRunStatus;
+use ADCT\ParishIntake\Infra\Jobs\JobScheduler;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
+use ADCT\ParishIntake\Infra\Mail\MailQueue;
 use ADCT\ParishIntake\WordPress\Approval\ApprovalReminderOptionReader;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
@@ -18,23 +20,23 @@ use ADCT\ParishIntake\WordPress\Database\Repository\MailboxRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressJobScheduler;
 use DateTimeImmutable;
 use DateTimeZone;
 
-final class HealthPage
+final class HealthPage extends AdminScreen
 {
     public const SLUG = 'adct-parish-intake-health';
+    protected const PAGE_SLUG = self::SLUG;
     private const ACTION = 'adct_pi_health_check_now';
 
     public function __construct(
-        private readonly WordPressJobScheduler $scheduler,
+        private readonly JobScheduler $scheduler,
         private readonly JobRunner $runner,
-        private readonly JobStateStoreInterface $states,
+        private readonly JobStateStore $states,
         private readonly SourceRepository $sources,
         private readonly MailboxRepository $mailboxes,
         private readonly InboundMessageRepository $inbound,
-        private readonly MailQueueService $mail,
+        private readonly MailQueue $mail,
         private readonly DeaneryRepository $deaneries,
         private readonly HealthAlerts $alerts,
         private readonly ClockInterface $clock,
@@ -61,9 +63,7 @@ final class HealthPage
 
     public function handleCheckNow(): void
     {
-        if (! current_user_can(Capabilities::MANAGE_SETTINGS)) {
-            wp_die('You do not have permission to check intake now.', '', ['response' => 403]);
-        }
+        $this->requireCapability(Capabilities::MANAGE_SETTINGS, 'You do not have permission to check intake now.');
         check_admin_referer(self::ACTION);
         $results = [];
         foreach (['poll_mailboxes', 'process_inbound_messages', 'send_mail'] as $id) {
@@ -74,18 +74,12 @@ final class HealthPage
             $results[] = $this->runner->run($job, true, 25, 100, 'manual')->status->value;
         }
         $this->alerts->check();
-        wp_safe_redirect(add_query_arg([
-            'page' => self::SLUG,
-            'checked' => implode(',', $results),
-        ], admin_url('admin.php')));
-        exit;
+        $this->redirect(['checked' => implode(',', $results)]);
     }
 
     public function render(): void
     {
-        if (! current_user_can(Capabilities::VIEW_REPORTS)) {
-            wp_die('You do not have permission to view intake health.', '', ['response' => 403]);
-        }
+        $this->requireCapability(Capabilities::VIEW_REPORTS, 'You do not have permission to view intake health.');
         $queue = $this->inbound->healthStats();
         $mail = $this->mail->stats();
         $mailboxes = $this->mailboxes->findAllMailboxes();

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Core\Mail;
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Ingestion\EmailAddressSafety;
 use ADCT\ParishIntake\Core\Ingestion\InboundMailPolicy;
 use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
 use ADCT\ParishIntake\Core\Ports\ConfirmationActionLinkProviderInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use JsonException;
 use RuntimeException;
 

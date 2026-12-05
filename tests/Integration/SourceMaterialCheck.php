@@ -1,15 +1,15 @@
 <?php
 
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\WordPress\Audit\WordPressActorResolver;
+use ADCT\ParishIntake\Infra\Audit\ActorResolver;
 use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Audit\AuditLogRepository;
+use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressRetentionStore;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressEventMeta;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressMediaLibraryGateway;
 use ADCT\ParishIntake\WordPress\Publishing\WordPressSourceMaterialStore;
@@ -52,7 +52,7 @@ final class SourceMaterialCheck
         }
 
         $storageDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'adct-source-material-' . bin2hex(random_bytes(8));
-        $storage = new ProtectedInboundMailStorage($storageDirectory);
+        $storage = new PrivateStorage($storageDirectory);
         $eventId = 0;
         $mediaIds = [];
         $attachmentIds = [];
@@ -114,7 +114,7 @@ final class SourceMaterialCheck
                 $storage,
                 new WordPressMediaLibraryGateway(),
                 new WordPressEventMeta(),
-                new WordPressActorResolver(),
+                new ActorResolver(),
                 new AuditLogRepository($connection, new SystemClock())
             );
 
@@ -618,7 +618,7 @@ final class SourceMaterialCheck
      * precisely what lets the private original be reclaimed without breaking the
      * public event.
      */
-    private static function runRetentionSweep($wpdb, ProtectedInboundMailStorage $storage): void
+    private static function runRetentionSweep($wpdb, PrivateStorage $storage): void
     {
         $messages = $wpdb->prefix . 'adct_pi_inbound_messages';
         $attachments = $wpdb->prefix . 'adct_pi_attachments';

@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Core\Admin;
 
-use ADCT\ParishIntake\Core\Audit\AuditQuery;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Events\NearMePoint;
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
 use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
-use ADCT\ParishIntake\Core\Mail\MailQueueConfiguration;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
 use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits;
 use ADCT\ParishIntake\Core\Pdf\PdfTextEnrichmentService;
 use ADCT\ParishIntake\Core\Sources\Source;
 use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
+use ADCT\ParishIntake\Infra\Audit\AuditQuery;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Mail\MailQueue;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
 use ADCT\ParishIntake\WordPress\Approval\ApprovalNoticeJob;
 use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
 use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
@@ -78,21 +78,21 @@ final class AdminGuideClaimsTest extends TestCase
     private const MAIL_FIGURES = [
     [
     'default hourly cap',
-    MailQueueConfiguration::DEFAULT_HOURLY_CAP,
+    MailQueue::DEFAULT_HOURLY_CAP,
     self::OPERATOR_GUIDE,
     'The default is **100 per hour**',
     '100',
     ],
     [
     'maximum hourly cap',
-    MailQueueConfiguration::MAX_HOURLY_CAP,
+    MailQueue::MAX_HOURLY_CAP,
     self::OPERATOR_GUIDE,
     'an integer from `1` to `500`',
     '500',
     ],
     [
     'terminal attempts',
-    MailQueueConfiguration::MAX_ATTEMPTS,
+    MailQueue::MAX_ATTEMPTS,
     self::OPERATOR_GUIDE,
     'terminally failed after five attempts',
     '5',
@@ -384,7 +384,7 @@ final class AdminGuideClaimsTest extends TestCase
     yield 'mail hourly cap' => [
     'an integer from `1` to `500`',
     1,
-    MailQueueConfiguration::MAX_HOURLY_CAP,
+    MailQueue::MAX_HOURLY_CAP,
     ];
     }
 
@@ -487,7 +487,7 @@ final class AdminGuideClaimsTest extends TestCase
     $guide = self::guide(self::OPERATOR_GUIDE);
 
     foreach ([
-    ['terminally failed after five attempts', MailQueueConfiguration::MAX_ATTEMPTS, 'terminal send attempts'],
+    ['terminally failed after five attempts', MailQueue::MAX_ATTEMPTS, 'terminal send attempts'],
     ['after five consecutive failures', SourceHealthRecorder::UNRELIABLE_FAILURE_THRESHOLD, 'unreliable-source failures'],
     ] as [$sentence, $actual, $label]) {
     self::assertStringContainsString($sentence, $guide, $guide . ' no longer states "' . $sentence . '".');

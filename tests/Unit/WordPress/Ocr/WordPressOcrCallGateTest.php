@@ -25,7 +25,7 @@ namespace ADCT\ParishIntake\WordPress\Ocr {
 }
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Ocr {
-    use ADCT\ParishIntake\Core\Ports\ActionTokenRateLimitStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
         use ADCT\ParishIntake\Core\Ports\ClockInterface;
         use ADCT\ParishIntake\WordPress\Ocr\OcrCallGateOptionsFixture;
     use ADCT\ParishIntake\WordPress\Ocr\WordPressOcrCallGate;

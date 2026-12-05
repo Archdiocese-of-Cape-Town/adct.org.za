@@ -32,20 +32,19 @@ namespace ADCT\ParishIntake\WordPress\Auth {
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
 
     use ADCT\ParishIntake\Core\Approval\Approver;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenHandlerRegistry;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalService;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
     use ADCT\ParishIntake\Core\Auth\Capabilities;
-    use ADCT\ParishIntake\Core\Auth\IssuedActionToken;
-    use ADCT\ParishIntake\Core\Ports\ActionTokenRateLimitStoreInterface;
-    use ADCT\ParishIntake\Core\Ports\ActionTokenRenewalDeliveryInterface;
+    use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenHttpResponse;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
     use ADCT\ParishIntake\Tests\Support\NotifyModeClock;
     use ADCT\ParishIntake\Tests\Support\NotifyModeDatabase;
-    use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
-    use ADCT\ParishIntake\WordPress\Auth\ActionTokenHttpResponse;
     use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
     use ADCT\ParishIntake\WordPress\Auth\NotifyModeField;
     use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
@@ -659,12 +658,12 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
         {
             return new ActionTokenRenewalService(
                 $tokens,
-                new \ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter(
+                new \ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter(
                     new NotifyModeRateLimitStore(),
                     new NotifyModeClock(self::NOW),
                     str_repeat('k', 32)
                 ),
-                new NotifyModeUnusedRenewalDelivery()
+                $this->createStub(MailerInterface::class)
             );
         }
     }
@@ -677,10 +676,4 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
         }
     }
 
-    final class NotifyModeUnusedRenewalDelivery implements ActionTokenRenewalDeliveryInterface
-    {
-        public function deliver(ActionTokenBinding $binding, IssuedActionToken $issuedToken): void
-        {
-        }
-    }
 }

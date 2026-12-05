@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Core\Jobs;
 
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailPreviewService;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailHeaderUnavailableException;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailOutcome;
+use ADCT\ParishIntake\Core\Mail\ConfirmationEmailPreviewService;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailQueueConflictException;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailReason;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResult;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\ConfirmationEmailJobSourceInterface;
+use ADCT\ParishIntake\Infra\Jobs\Job;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 
-final class ConfirmationEmailPreviewJob extends AbstractJob
+final class ConfirmationEmailPreviewJob extends Job
 {
     public const DEFAULT_INTERVAL_SECONDS = 600;
 

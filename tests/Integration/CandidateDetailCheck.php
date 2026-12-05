@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailComposer;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
@@ -20,10 +20,10 @@ use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\WordPressMailQueueRepository;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailResendSource;
 use ADCT\ParishIntake\WordPress\Plugin;
 
@@ -58,7 +58,7 @@ final class CandidateDetailCheck
         $queue = new ReviewQueueRepository($db, new SystemClock(), new ReviewQueuePolicy(), 0.55);
         $messages = new InboundMessageRepository($db);
         $attachments = new AttachmentRepository($db);
-        $storage = new ProtectedInboundMailStorage();
+        $storage = new PrivateStorage();
         $pluginFile = 'adct-parish-intake/adct-parish-intake.php';
         // The same collaborators Plugin.php injects, so the poster panel and
         // its hand-typed-event button are built exactly as they are in
@@ -1748,19 +1748,19 @@ final class CandidateDetailCheck
         WordPressDatabaseConnection $database,
         ReviewQueueRepository $queue,
         InboundMessageRepository $messages,
-        ProtectedInboundMailStorage $storage
+        PrivateStorage $storage
     ): ConfirmationEmailResendService {
         $timezone = function_exists('wp_timezone')
             ? wp_timezone()
             : new DateTimeZone('Africa/Johannesburg');
         $clock = new SystemClock();
-        $mailQueue = new WordPressMailQueueRepository($database);
+        $mailQueue = new MailQueueRepository($database);
 
         return new ConfirmationEmailResendService(
             $clock,
             Plugin::context()->mailer(),
             new ConfirmationEmailComposer(
-                new ActionTokenService(new WordPressActionTokenStore($database), $clock),
+                new ActionTokenService(new ActionTokenStore($database), $clock),
                 new WordPressConfirmationActionLinkProvider(),
                 new ConfirmationEmailRenderer()
             ),

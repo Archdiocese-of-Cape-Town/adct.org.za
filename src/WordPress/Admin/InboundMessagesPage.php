@@ -7,18 +7,21 @@ namespace ADCT\ParishIntake\WordPress\Admin;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
 use ADCT\ParishIntake\Core\Jobs\InboundMessageProcessingJob;
-use ADCT\ParishIntake\Core\Jobs\JobRunStatus;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMessageProcessingStoreInterface;
+use ADCT\ParishIntake\Infra\Admin\AdminScreen;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Jobs\JobRunStatus;
 use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Throwable;
 
-final class InboundMessagesPage
+final class InboundMessagesPage extends AdminScreen
 {
-    private const PAGE_SLUG = 'adct-parish-intake-inbox';
+    protected const PAGE_SLUG = 'adct-parish-intake-inbox';
+    protected const CAPABILITY = Capabilities::REVIEW;
+    protected const DENIED = 'You do not have permission to access the inbox.';
     private const ACTION = 'adct_pi_reprocess_inbound_messages';
     private const NONCE_FIELD = 'adct_pi_reprocess_nonce';
     private const PAGE_SIZE = 25;
@@ -46,10 +49,10 @@ final class InboundMessagesPage
 
     public function handleReprocess(): void
     {
-        $this->requireReviewCapability();
+        $this->requireCapability();
         check_admin_referer(self::ACTION, self::NONCE_FIELD);
         $messageIds = $this->postedMessageIds();
-        $requeuedIds = $this->messageStore->requeueFailedMessages($messageIds, $this->timestamp());
+        $requeuedIds = $this->messageStore->requeueFailedMessages($messageIds, self::utcTimestamp($this->clock));
         $runStatus = null;
 
         if ($requeuedIds !== []) {
@@ -68,7 +71,6 @@ final class InboundMessagesPage
         }
 
         $arguments = [
-            'page' => self::PAGE_SLUG,
             'requeued' => count($requeuedIds),
             'run_status' => $runStatus?->value ?? 'none',
         ];
@@ -78,13 +80,12 @@ final class InboundMessagesPage
             $arguments['status'] = $status;
         }
 
-        wp_safe_redirect(add_query_arg($arguments, admin_url('admin.php')));
-        exit;
+        $this->redirect($arguments);
     }
 
     public function renderPage(): void
     {
-        $this->requireReviewCapability();
+        $this->requireCapability();
         $status = $this->queryStatus();
         $invalidStatus = $this->hasInvalidQueryStatus();
         $total = $this->inboundMessages->countForInbox($status);
@@ -162,7 +163,7 @@ final class InboundMessagesPage
                 </p>
             </form>
 
-            <?php $this->renderPagination($page, $totalPages, $total, $status); ?>
+            <?php $this->renderPrevNext($status === null ? [] : ['status' => $status], $page, $totalPages, sprintf('%d messages', $total)); ?>
         </div>
         <?php
     }
@@ -292,39 +293,6 @@ final class InboundMessagesPage
         ];
     }
 
-    private function renderPagination(int $page, int $totalPages, int $total, ?string $status): void
-    {
-        if ($totalPages <= 1) {
-            return;
-        }
-
-        $baseArguments = [];
-
-        if ($status !== null) {
-            $baseArguments['status'] = $status;
-        }
-        ?>
-        <div class="tablenav">
-            <div class="tablenav-pages">
-                <span class="displaying-num"><?php echo esc_html(sprintf('%d messages', $total)); ?></span>
-                <span class="pagination-links">
-                    <?php if ($page > 1) : ?>
-                        <a class="prev-page" href="<?php echo esc_url($this->pageUrl($baseArguments + ['paged' => $page - 1])); ?>">Previous</a>
-                    <?php else : ?>
-                        <span class="tablenav-pages-navspan">Previous</span>
-                    <?php endif; ?>
-                    <span class="paging-input"><?php echo esc_html(sprintf('Page %d of %d', $page, $totalPages)); ?></span>
-                    <?php if ($page < $totalPages) : ?>
-                        <a class="next-page" href="<?php echo esc_url($this->pageUrl($baseArguments + ['paged' => $page + 1])); ?>">Next</a>
-                    <?php else : ?>
-                        <span class="tablenav-pages-navspan">Next</span>
-                    <?php endif; ?>
-                </span>
-            </div>
-        </div>
-        <?php
-    }
-
     /**
      * @return array<string, string>
      */
@@ -373,15 +341,6 @@ final class InboundMessagesPage
 
         return $status !== ''
             && ! in_array($status, InboundMessageRecord::FILTER_STATUSES, true);
-    }
-
-    private function queryPage(): int
-    {
-        if (! isset($_GET['paged']) || ! is_string($_GET['paged'])) {
-            return 1;
-        }
-
-        return max(1, absint(wp_unslash($_GET['paged'])));
     }
 
     private function postedStatus(): ?string
@@ -470,33 +429,5 @@ final class InboundMessagesPage
             : new DateTimeZone('Africa/Johannesburg');
 
         return $date->setTimezone($timezone)->format('Y-m-d H:i T');
-    }
-
-    private function timestamp(): string
-    {
-        return $this->clock
-            ->now()
-            ->setTimezone(new DateTimeZone('UTC'))
-            ->format('Y-m-d H:i:s');
-    }
-
-    /**
-     * @param array<string, int|string> $arguments
-     */
-    private function pageUrl(array $arguments = []): string
-    {
-        return add_query_arg(
-            array_merge(['page' => self::PAGE_SLUG], $arguments),
-            admin_url('admin.php')
-        );
-    }
-
-    private function requireReviewCapability(): void
-    {
-        if (! current_user_can(Capabilities::REVIEW)) {
-            wp_die(esc_html__('You do not have permission to access the inbox.', 'adct-parish-intake'), '', [
-                'response' => 403,
-            ]);
-        }
     }
 }

@@ -65,10 +65,10 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Attachments {
     use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
     use ADCT\ParishIntake\Core\Auth\Capabilities;
     use ADCT\ParishIntake\Core\Ports\PreviewableImageRepositoryInterface;
-    use ADCT\ParishIntake\WordPress\Attachments\ActionTokenImageEndpoint;
+    use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenImageEndpoint;
     use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
     use ADCT\ParishIntake\WordPress\Attachments\ImageRequestRefused;
-    use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
     use PHPUnit\Framework\Attributes\DataProvider;
     use PHPUnit\Framework\TestCase;
 
@@ -236,7 +236,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Attachments {
                 new KnownImages([
                     $this->image(11, 42, self::STORAGE_A, 'image/jpeg'),
                 ]),
-                new ProtectedInboundMailStorage($directory ?? $this->directory)
+                new PrivateStorage($directory ?? $this->directory)
             );
         }
 

@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Admin;
 
-use ADCT\ParishIntake\Core\Audit\AuditAction;
-use ADCT\ParishIntake\Core\Audit\AuditEntry;
-use ADCT\ParishIntake\Core\Audit\AuditLogReader;
-use ADCT\ParishIntake\Core\Audit\AuditQuery;
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
+use ADCT\ParishIntake\Infra\Admin\AdminScreen;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditEntry;
+use ADCT\ParishIntake\Infra\Audit\AuditLogReader;
+use ADCT\ParishIntake\Infra\Audit\AuditQuery;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use DateTimeImmutable;
 use DateTimeZone;
 use Throwable;
@@ -29,9 +30,11 @@ use Throwable;
  * repository caps how many rows one request will read. An unbounded audit table
  * on shared hosting with a 90 second limit is a timeout, not a screen.
  */
-final class AuditLogPage
+final class AuditLogPage extends AdminScreen
 {
-    private const PAGE_SLUG = 'adct-parish-intake-audit-log';
+    protected const PAGE_SLUG = 'adct-parish-intake-audit-log';
+    protected const CAPABILITY = Capabilities::VIEW_REPORTS;
+    protected const DENIED = 'You do not have permission to view the audit log.';
 
     /**
      * Rows per page. Small enough that a page renders well inside the request
@@ -76,7 +79,7 @@ final class AuditLogPage
 
     public function renderPage(): void
     {
-        $this->requireReportsCapability();
+        $this->requireCapability();
 
         $now = $this->currentTime();
         $filters = $this->filters($now);
@@ -227,7 +230,7 @@ final class AuditLogPage
      */
     private function filters(DateTimeImmutable $now): array
     {
-        $action = $this->text('action');
+        $action = $this->getText('action');
         $invalid = false;
 
         if ($action !== '' && ! in_array($action, AuditAction::values(), true)) {
@@ -235,7 +238,7 @@ final class AuditLogPage
             $invalid = true;
         }
 
-        $subjectType = $this->text('subject_type');
+        $subjectType = $this->getText('subject_type');
 
         if ($subjectType !== '' && ! in_array($subjectType, AuditSubjectType::values(), true)) {
             $subjectType = '';
@@ -249,7 +252,7 @@ final class AuditLogPage
             $invalid = true;
         }
 
-        $windowText = $this->text('window');
+        $windowText = $this->getText('window');
         $window = $windowText === '' ? self::DEFAULT_WINDOW_MONTHS : absint($windowText);
 
         if ($window < 1 || $window > self::MAXIMUM_WINDOW_MONTHS) {
@@ -257,7 +260,7 @@ final class AuditLogPage
             $invalid = $windowText !== '';
         }
 
-        $actor = sanitize_text_field($this->text('actor'));
+        $actor = sanitize_text_field($this->getText('actor'));
 
         return [
             'action' => $action,
@@ -381,10 +384,6 @@ final class AuditLogPage
      */
     private function renderPagination(int $page, int $totalPages, int $total, array $filters): void
     {
-        if ($totalPages <= 1) {
-            return;
-        }
-
         $arguments = [
             'action' => $filters['action'],
             'subject_type' => $filters['subjectType'],
@@ -395,26 +394,8 @@ final class AuditLogPage
         if ($filters['subjectId'] > 0) {
             $arguments['subject_id'] = (string) $filters['subjectId'];
         }
-        ?>
-        <div class="tablenav">
-            <div class="tablenav-pages">
-                <span class="displaying-num"><?php echo esc_html(sprintf('%d entries', $total)); ?></span>
-                <span class="pagination-links">
-                    <?php if ($page > 1) : ?>
-                        <a class="prev-page" href="<?php echo esc_url($this->pageUrl($arguments + ['paged' => $page - 1])); ?>">Previous</a>
-                    <?php else : ?>
-                        <span class="tablenav-pages-navspan">Previous</span>
-                    <?php endif; ?>
-                    <span class="paging-input"><?php echo esc_html(sprintf('Page %d of %d', $page, $totalPages)); ?></span>
-                    <?php if ($page < $totalPages) : ?>
-                        <a class="next-page" href="<?php echo esc_url($this->pageUrl($arguments + ['paged' => $page + 1])); ?>">Next</a>
-                    <?php else : ?>
-                        <span class="tablenav-pages-navspan">Next</span>
-                    <?php endif; ?>
-                </span>
-            </div>
-        </div>
-        <?php
+
+        $this->renderPrevNext($arguments, $page, $totalPages, sprintf('%d entries', $total));
     }
 
     private function currentTime(): DateTimeImmutable
@@ -425,54 +406,13 @@ final class AuditLogPage
             ->setTimezone($this->currentTimeZone());
     }
 
-    private function queryPage(): int
-    {
-        if (! isset($_GET['paged']) || ! is_string($_GET['paged'])) {
-            return 1;
-        }
-
-        return max(1, absint(wp_unslash($_GET['paged'])));
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function pageUrl(array $arguments = []): string
-    {
-        return add_query_arg(
-            array_merge(['page' => self::PAGE_SLUG], $arguments),
-            admin_url('admin.php')
-        );
-    }
-
-    private function requireReportsCapability(): void
-    {
-        if (! current_user_can(Capabilities::VIEW_REPORTS)) {
-            // No markup is echoed: the message is escaped by wp_die() as text
-            // when no response flag asks for markup, and escaping it first
-            // would show the entities to an administrator reading the screen.
-            wp_die(
-                esc_html__('You do not have permission to view the audit log.', 'adct-parish-intake'),
-                '',
-                ['response' => 403]
-            );
-        }
-    }
-
-    private function text(string $key): string
-    {
-        $value = $_GET[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
-    }
-
     /**
      * The subject id filter, or -1 when the query string held something that is
      * not a row identifier.
      */
     private function subjectId(): int
     {
-        $value = $this->text('subject_id');
+        $value = $this->getText('subject_id');
 
         if ($value === '') {
             return 0;

@@ -63,11 +63,11 @@ namespace ADCT\ParishIntake\WordPress\Admin {
 }
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
-    use ADCT\ParishIntake\Core\Audit\AuditEntry;
-    use ADCT\ParishIntake\Core\Audit\AuditLogReader;
-    use ADCT\ParishIntake\Core\Audit\AuditQuery;
         use ADCT\ParishIntake\Core\Auth\Capabilities;
         use ADCT\ParishIntake\Core\Ports\ClockInterface;
+    use ADCT\ParishIntake\Infra\Audit\AuditEntry;
+    use ADCT\ParishIntake\Infra\Audit\AuditLogReader;
+    use ADCT\ParishIntake\Infra\Audit\AuditQuery;
     use ADCT\ParishIntake\WordPress\Admin\AuditLogPage;
     use DateTimeImmutable;
     use DateTimeZone;

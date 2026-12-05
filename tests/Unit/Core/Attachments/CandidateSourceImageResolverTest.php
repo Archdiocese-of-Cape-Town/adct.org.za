@@ -6,10 +6,10 @@ namespace ADCT\ParishIntake\Tests\Unit\Core\Attachments;
 
 use ADCT\ParishIntake\Core\Attachments\CandidateSourceImageResolver;
 use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
 use ADCT\ParishIntake\Core\Ports\CandidateSourceMessageInterface;
 use ADCT\ParishIntake\Core\Ports\PreviewableImageRepositoryInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use PHPUnit\Framework\TestCase;
 
 /**

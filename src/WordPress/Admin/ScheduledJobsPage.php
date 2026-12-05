@@ -5,28 +5,29 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\WordPress\Admin;
 
 use ADCT\ParishIntake\Core\Auth\Capabilities;
-use ADCT\ParishIntake\Core\Jobs\JobInterface;
-use ADCT\ParishIntake\Core\Jobs\JobRunStatus;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
-use ADCT\ParishIntake\Core\Ports\JobStateStoreInterface;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressJobScheduler;
+use ADCT\ParishIntake\Infra\Admin\AdminScreen;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Jobs\JobRunStatus;
+use ADCT\ParishIntake\Infra\Jobs\JobScheduler;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
 use DateTimeImmutable;
 
-final class ScheduledJobsPage
+final class ScheduledJobsPage extends AdminScreen
 {
-    private const CAPABILITY = Capabilities::VIEW_REPORTS;
+    protected const CAPABILITY = Capabilities::VIEW_REPORTS;
+    protected const DENIED = 'You do not have permission to view scheduled jobs.';
     private const RUN_CAPABILITY = Capabilities::MANAGE_SETTINGS;
-    private const PAGE_SLUG = 'adct-parish-intake-jobs';
+    protected const PAGE_SLUG = 'adct-parish-intake-jobs';
     private const ACTION = 'adct_pi_run_job';
 
-    private WordPressJobScheduler $scheduler;
+    private JobScheduler $scheduler;
     private JobRunner $runner;
-    private JobStateStoreInterface $stateStore;
+    private JobStateStore $stateStore;
 
     public function __construct(
-        WordPressJobScheduler $scheduler,
+        JobScheduler $scheduler,
         JobRunner $runner,
-        JobStateStoreInterface $stateStore
+        JobStateStore $stateStore
     ) {
         $this->scheduler = $scheduler;
         $this->runner = $runner;
@@ -47,11 +48,7 @@ final class ScheduledJobsPage
 
     public function handleRunNow(): void
     {
-        if (! current_user_can(self::RUN_CAPABILITY)) {
-            wp_die(esc_html__('You do not have permission to run scheduled jobs.', 'adct-parish-intake'), '', [
-                'response' => 403,
-            ]);
-        }
+        $this->requireCapability(self::RUN_CAPABILITY, 'You do not have permission to run scheduled jobs.');
 
         if (! isset($_POST['job_id']) || ! is_string($_POST['job_id'])) {
             wp_die(esc_html__('A scheduled job was not selected.', 'adct-parish-intake'), '', [
@@ -62,7 +59,7 @@ final class ScheduledJobsPage
         $jobId = sanitize_key(wp_unslash($_POST['job_id']));
         $job = $this->scheduler->findJob($jobId);
 
-        if (! $job instanceof JobInterface) {
+        if ($job === null) {
             wp_die(esc_html__('The selected scheduled job does not exist.', 'adct-parish-intake'), '', [
                 'response' => 404,
             ]);
@@ -71,23 +68,15 @@ final class ScheduledJobsPage
         check_admin_referer($this->nonceAction($jobId));
 
         $result = $this->runner->run($job, true, null, null, 'manual');
-        $redirect = add_query_arg([
-            'page' => self::PAGE_SLUG,
+        $this->redirect([
             'adct_pi_job_id' => $jobId,
             'adct_pi_job_result' => $result->status->value,
-        ], admin_url('admin.php'));
-
-        wp_safe_redirect($redirect);
-        exit;
+        ]);
     }
 
     public function render(): void
     {
-        if (! current_user_can(self::CAPABILITY)) {
-            wp_die(esc_html__('You do not have permission to view scheduled jobs.', 'adct-parish-intake'), '', [
-                'response' => 403,
-            ]);
-        }
+        $this->requireCapability();
 
         $jobs = $this->scheduler->registeredJobs();
         $canRunJobs = current_user_can(self::RUN_CAPABILITY);

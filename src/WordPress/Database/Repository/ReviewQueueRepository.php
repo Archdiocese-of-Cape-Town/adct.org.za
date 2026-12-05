@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\WordPress\Database\Repository;
 
-use ADCT\ParishIntake\Core\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Core\Matching\MatchReviewPolicy;
 use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendCooldownException;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;

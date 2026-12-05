@@ -66,8 +66,8 @@ namespace ADCT\ParishIntake\WordPress\Auth {
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
 
-    use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenService;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Core\Auth\MagicLinkLoginService;
     use ADCT\ParishIntake\Core\Auth\MagicLinkLoginStatus;
     use ADCT\ParishIntake\WordPress\Auth\MagicLinkLoginRequestPage;
@@ -464,15 +464,15 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
         {
         }
 
-        public function bindingFor(string $email): ?\ADCT\ParishIntake\Core\Auth\ActionTokenBinding
+        public function bindingFor(string $email): ?\ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding
         {
             $this->asked[] = strtolower(trim($email));
             $id = $this->accounts[strtolower(trim($email))] ?? null;
 
             return $id === null
                 ? null
-                : new \ADCT\ParishIntake\Core\Auth\ActionTokenBinding(
-                    \ADCT\ParishIntake\Core\Auth\ActionTokenPurpose::LOGIN,
+                : new \ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding(
+                    \ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose::LOGIN,
                     'user',
                     $id,
                     $email
@@ -484,8 +484,8 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
         \ADCT\ParishIntake\Core\Ports\ActionTokenLoginDeliveryInterface
     {
         public function deliver(
-            \ADCT\ParishIntake\Core\Auth\ActionTokenBinding $binding,
-            \ADCT\ParishIntake\Core\Auth\IssuedActionToken $issuedToken
+            \ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding $binding,
+            \ADCT\ParishIntake\Infra\Tokens\IssuedActionToken $issuedToken
         ): void {
             // The page tests care about the response, not the mail body.
         }
@@ -498,7 +498,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
              *
              * @param list<string> $seen filled with the remote address of each consume() call
              */
-            final class PageRateLimitStore implements \ADCT\ParishIntake\Core\Ports\ActionTokenRateLimitStoreInterface
+            final class PageRateLimitStore implements \ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface
         {
             public function __construct(
                 private bool $allowed,
@@ -522,24 +522,24 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
         }
     }
 
-    final class PageTokenStore implements \ADCT\ParishIntake\Core\Ports\ActionTokenStoreInterface
+    final class PageTokenStore implements \ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface
     {
-        /** @var array<string, \ADCT\ParishIntake\Core\Auth\ActionTokenRecord> */
+        /** @var array<string, \ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord> */
         private array $records = [];
 
-        public function create(\ADCT\ParishIntake\Core\Auth\ActionTokenRecord $record): void
+        public function create(\ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord $record): void
         {
             $this->records[$record->tokenHash] = $record;
         }
 
-        public function findByHash(string $tokenHash): ?\ADCT\ParishIntake\Core\Auth\ActionTokenRecord
+        public function findByHash(string $tokenHash): ?\ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord
         {
             return $this->records[$tokenHash] ?? null;
         }
 
         public function consume(
             string $tokenHash,
-            \ADCT\ParishIntake\Core\Auth\ActionTokenBinding $binding,
+            \ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding $binding,
             \DateTimeImmutable $now
         ): bool {
             $record = $this->records[$tokenHash] ?? null;
@@ -553,7 +553,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
                 return false;
             }
 
-            $this->records[$tokenHash] = new \ADCT\ParishIntake\Core\Auth\ActionTokenRecord(
+            $this->records[$tokenHash] = new \ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord(
                 $record->tokenHash,
                 $record->binding,
                 $record->expiresAt,

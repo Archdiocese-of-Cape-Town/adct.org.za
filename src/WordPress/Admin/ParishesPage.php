@@ -6,8 +6,6 @@ namespace ADCT\ParishIntake\WordPress\Admin;
 
 use ADCT\ParishIntake\Core\Approval\ApprovalRoute;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
-use ADCT\ParishIntake\Core\Audit\AuditAction;
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Directory\ContactService;
 use ADCT\ParishIntake\Core\Directory\CsvFormulaGuard;
@@ -20,19 +18,23 @@ use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Directory\Venue;
 use ADCT\ParishIntake\Core\Directory\VenueAdministrationService;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
+use ADCT\ParishIntake\Infra\Admin\AdminScreen;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\WordPress\Audit\ContactAuditRecorder;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
 use ADCT\ParishIntake\WordPress\Directory\DirectoryImportService;
-use DateTimeZone;
 use DomainException;
 use InvalidArgumentException;
 
-final class ParishesPage
+final class ParishesPage extends AdminScreen
 {
-    private const PAGE_SLUG = 'adct-parish-intake-parishes';
+    protected const PAGE_SLUG = 'adct-parish-intake-parishes';
+    protected const CAPABILITY = Capabilities::MANAGE_DIRECTORY;
+    protected const DENIED = 'You do not have permission to manage the parish directory.';
     private const IMPORT_TRANSIENT_PREFIX = 'adct_pi_directory_import_';
     private const MAXIMUM_UPLOAD_BYTES = 1048576;
     private const IMPORT_PREVIEW_TTL = 900;
@@ -68,7 +70,7 @@ final class ParishesPage
 
     public function renderPage(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
 
         $deaneries = $this->deaneries->findAll();
         $parishRows = $this->parishes->findAllForImport();
@@ -121,7 +123,7 @@ final class ParishesPage
             'deanery_id' => absint($this->getText('deanery_id')),
             'status' => sanitize_key($this->getText('status')),
         ];
-        $page = max(1, absint($this->getText('paged')));
+        $page = $this->queryPage();
         $total = $this->parishes->countForDirectory($filters);
         $rows = $this->parishes->findForDirectory(
             $filters,
@@ -249,7 +251,7 @@ final class ParishesPage
                 </table>
             </form>
 
-            <?php $this->renderPagination($filters, $page, $total); ?>
+            <?php $this->renderPageLinks($filters, $page, $total, self::PAGE_SIZE); ?>
 
             <?php $this->renderImportSection(); ?>
 
@@ -260,7 +262,7 @@ final class ParishesPage
 
     public function handleSaveParish(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         check_admin_referer('adct_pi_save_parish', 'adct_pi_save_parish_nonce');
 
         $id = absint($this->postText('parish_id'));
@@ -336,7 +338,7 @@ final class ParishesPage
             }
         }
 
-        $timestamp = $this->timestamp();
+        $timestamp = self::utcTimestamp($this->clock);
         $values = [
             'name' => $validation->values['name'],
             'slug' => $validation->values['slug'],
@@ -365,13 +367,12 @@ final class ParishesPage
             $this->parishes->insert($values);
         }
 
-        wp_safe_redirect($this->pageUrl(['saved' => 1]));
-        exit;
+        $this->redirect(['saved' => 1]);
     }
 
     public function handleBulkAssign(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         check_admin_referer('adct_pi_bulk_assign_parishes', 'bulk_assign_nonce');
 
         $rawIds = $_POST['parish_ids'] ?? null;
@@ -414,16 +415,15 @@ final class ParishesPage
         $this->parishes->updateDeaneryForParishes(
             $parishIds,
             $deaneryId > 0 ? $deaneryId : null,
-            $this->timestamp()
+            self::utcTimestamp($this->clock)
         );
 
-        wp_safe_redirect($this->pageUrl(['bulk_assigned' => count($parishIds)]));
-        exit;
+        $this->redirect(['bulk_assigned' => count($parishIds)]);
     }
 
     public function handleVenueAction(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         $parishId = absint($this->postText('parish_id'));
         $venueId = absint($this->postText('venue_id'));
         $action = sanitize_key($this->postText('venue_action'));
@@ -464,30 +464,28 @@ final class ParishesPage
             ]);
         }
 
-        wp_safe_redirect($this->pageUrl([
+        $this->redirect([
             'action' => 'edit',
             'id' => $parishId,
             'tab' => 'venues',
             'venue_saved' => 1,
-        ]));
-        exit;
+        ]);
     }
 
     public function handleVenueBackfill(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         check_admin_referer('adct_pi_venue_backfill');
         $created = $this->importService->ensureVenuesFromDirectory();
 
-        wp_safe_redirect($this->pageUrl([
+        $this->redirect([
             'venues_seeded' => $created,
-        ]));
-        exit;
+        ]);
     }
 
     public function handleContactAction(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         $parishId = absint($this->postText('parish_id'));
         $contactId = absint($this->postText('contact_id'));
         $action = sanitize_key($this->postText('contact_action'));
@@ -575,17 +573,16 @@ final class ParishesPage
             ]);
         }
 
-        wp_safe_redirect($this->pageUrl([
+        $this->redirect([
             'action' => 'edit',
             'id' => $parishId,
             'contact_saved' => 1,
-        ]));
-        exit;
+        ]);
     }
 
     public function handleImportPreview(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         check_admin_referer(
             'adct_pi_directory_import_preview',
             'adct_pi_directory_import_nonce'
@@ -653,13 +650,12 @@ final class ParishesPage
             ]);
         }
 
-        wp_safe_redirect($this->pageUrl(['import_preview' => $importId]));
-        exit;
+        $this->redirect(['import_preview' => $importId]);
     }
 
     public function handleImportConfirm(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         $importId = sanitize_text_field($this->postText('import_id'));
 
         if (preg_match('/^[a-f0-9]{64}$/D', $importId) !== 1) {
@@ -695,11 +691,10 @@ final class ParishesPage
         if (! $plan->canImport()) {
             $stored['plan'] = $plan;
             set_transient($transientKey, $stored, self::IMPORT_PREVIEW_TTL);
-            wp_safe_redirect($this->pageUrl([
+            $this->redirect([
                 'import_preview' => $importId,
                 'import_error' => 1,
-            ]));
-            exit;
+            ]);
         }
 
         $plan = $type === 'parishes'
@@ -708,19 +703,18 @@ final class ParishesPage
         delete_transient($transientKey);
         $counts = $plan->counts();
 
-        wp_safe_redirect($this->pageUrl([
+        $this->redirect([
             'imported' => 1,
             'import_type' => $type,
             'created' => $counts[ImportRow::CREATE],
             'updated' => $counts[ImportRow::UPDATE],
             'unchanged' => $counts[ImportRow::UNCHANGED],
-        ]));
-        exit;
+        ]);
     }
 
     public function handleExport(): void
     {
-        $this->requireDirectoryCapability();
+        $this->requireCapability();
         check_admin_referer('adct_pi_directory_export');
 
         $template = $this->getText('template') === '1';
@@ -1408,35 +1402,6 @@ final class ParishesPage
         <?php
     }
 
-    private function renderPagination(array $filters, int $page, int $total): void
-    {
-        $pages = (int) ceil($total / self::PAGE_SIZE);
-
-        if ($pages <= 1) {
-            return;
-        }
-
-        $arguments = ['page' => self::PAGE_SLUG, 'paged' => '%#%'];
-
-        foreach ($filters as $key => $value) {
-            if ($value !== '' && $value !== 0) {
-                $arguments[$key] = $value;
-            }
-        }
-
-        $links = paginate_links([
-            'base' => add_query_arg($arguments, admin_url('admin.php')),
-            'format' => '',
-            'current' => $page,
-            'total' => $pages,
-            'type' => 'plain',
-        ]);
-
-        if (is_string($links)) {
-            echo '<div class="tablenav"><div class="tablenav-pages">' . wp_kses_post($links) . '</div></div>';
-        }
-    }
-
     private function renderNotices(): void
     {
         if (isset($_GET['saved'])) {
@@ -1566,14 +1531,6 @@ final class ParishesPage
         return wp_nonce_url($url, 'adct_pi_directory_export');
     }
 
-    private function pageUrl(array $arguments = []): string
-    {
-        return add_query_arg(
-            array_merge(['page' => self::PAGE_SLUG], $arguments),
-            admin_url('admin.php')
-        );
-    }
-
     /**
      * @param array<string, mixed> $record
      * @return array<int, string|null>
@@ -1689,40 +1646,5 @@ final class ParishesPage
             ApprovalRoute::REASON_DEANERY_INACTIVE => 'The assigned deanery is inactive.',
             default => 'No active deanery approver is available.',
         };
-    }
-
-    private function requireDirectoryCapability(): void
-    {
-        if (! current_user_can(Capabilities::MANAGE_DIRECTORY)) {
-            wp_die(esc_html__('You do not have permission to manage the parish directory.', 'adct-parish-intake'), '', [
-                'response' => 403,
-            ]);
-        }
-    }
-
-    private function timestamp(): string
-    {
-        return $this->clock->now()
-            ->setTimezone(new DateTimeZone('UTC'))
-            ->format('Y-m-d H:i:s');
-    }
-
-    private function label(string $value): string
-    {
-        return ucwords(str_replace(['_', '-'], ' ', $value));
-    }
-
-    private function getText(string $key): string
-    {
-        $value = $_GET[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
-    }
-
-    private function postText(string $key): string
-    {
-        $value = $_POST[$key] ?? '';
-
-        return is_scalar($value) ? (string) wp_unslash((string) $value) : '';
     }
 }

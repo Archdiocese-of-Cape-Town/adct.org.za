@@ -19,8 +19,8 @@ namespace {
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress\Approval {
 
-    use ADCT\ParishIntake\Core\Auth\ActionTokenPreview;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenPreview;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
     use ADCT\ParishIntake\Core\Parsing\UnparsedDateTimeCandidate;
     use PHPUnit\Framework\TestCase;
 

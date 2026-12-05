@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Core\Ocr;
 
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
@@ -14,6 +13,7 @@ use ADCT\ParishIntake\Core\Ports\ImageExtractionStoreInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use ADCT\ParishIntake\Core\Ports\OcrProviderInterface;
 use ADCT\ParishIntake\Core\Ports\StopwatchInterface;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 

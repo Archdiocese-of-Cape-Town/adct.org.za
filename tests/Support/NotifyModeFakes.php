@@ -13,9 +13,9 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Support {
 
     use ADCT\ParishIntake\Core\Approval\Approver;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenRecord;
-    use ADCT\ParishIntake\Core\Ports\ActionTokenStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
     use DateTimeImmutable;

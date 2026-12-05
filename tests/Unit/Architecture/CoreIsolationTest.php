@@ -13,21 +13,21 @@ use ADCT\ParishIntake\Core\Ingestion\Imap\TransportInterface;
 use ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria;
 use ADCT\ParishIntake\Core\Ingestion\RawMailMessage;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
-use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
 use ADCT\ParishIntake\Core\Ports\AiProviderInterface;
+use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
 use ADCT\ParishIntake\Core\Ports\CandidateSourceMessageInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
 use ADCT\ParishIntake\Core\Ports\EventRepositoryInterface;
 use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
-use ADCT\ParishIntake\Core\Ports\MailerInterface;
 use ADCT\ParishIntake\Core\Ports\MailboxInterface;
 use ADCT\ParishIntake\Core\Ports\OcrProviderInterface;
 use ADCT\ParishIntake\Core\Ports\PreviewableImageRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
-use PHPUnit\Framework\TestCase;
 use Throwable;
 
 final class CoreIsolationTest extends TestCase
@@ -208,9 +208,9 @@ final class CoreIsolationTest extends TestCase
 
         sort($callSites, SORT_STRING);
         self::assertSame(
-            ['src/WordPress/Mail/WordPressMailDeliveryAdapter.php'],
+            ['src/Infra/Mail/MailQueue.php'],
             $callSites,
-            'All plugin wp_mail() calls must use the queue delivery adapter.'
+            'All plugin wp_mail() calls must go through the mail queue.'
         );
     }
 

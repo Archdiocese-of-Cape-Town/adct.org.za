@@ -8,12 +8,15 @@ use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\ProcessedMailRetentionInterface;
 use ADCT\ParishIntake\Core\Ports\RetentionStoreInterface;
 use ADCT\ParishIntake\Core\Retention\RetentionSettings;
+use ADCT\ParishIntake\Infra\Jobs\Job;
+use ADCT\ParishIntake\Infra\Jobs\JobState;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use RuntimeException;
 
-final class RetentionJob extends AbstractJob
+final class RetentionJob extends Job
 {
     /** @var Closure(): RetentionSettings */
     private Closure $settings;

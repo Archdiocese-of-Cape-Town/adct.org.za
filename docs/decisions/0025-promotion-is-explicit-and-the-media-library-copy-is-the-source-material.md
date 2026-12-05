@@ -120,7 +120,7 @@ that nobody had to justify at the time.
 11. **A media-library copy is exempt from intake retention.** The retention
     window exists because an inbox is ephemeral. A promoted copy is not: it is a
     site asset on a public page. Retention cannot reach it, and this is
-    structural rather than a flag — `ProtectedInboundMailStorage` accepts exactly
+    structural rather than a flag — `PrivateStorage` accepts exactly
     one shape of name (64 hex characters plus a known extension), the copy is
     named `adct-source-…`, and it lives in the uploads directory rather than the
     private inbound one. Deleting a parish's email after the window must not

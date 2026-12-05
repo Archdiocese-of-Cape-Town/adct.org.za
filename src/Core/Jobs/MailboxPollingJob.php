@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Core\Jobs;
 
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
+use ADCT\ParishIntake\Core\Ingestion\Imap\MessageTooLarge;
 use ADCT\ParishIntake\Core\Ingestion\InboundAttachmentRecord;
 use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
 use ADCT\ParishIntake\Core\Ingestion\InspectedInboundMail;
@@ -17,7 +18,6 @@ use ADCT\ParishIntake\Core\Ingestion\MessageIdentifier;
 use ADCT\ParishIntake\Core\Ingestion\PreparedEmailAttachment;
 use ADCT\ParishIntake\Core\Ingestion\RawEmailAttachment;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MessageTooLarge;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMessageStoreInterface;
@@ -27,13 +27,15 @@ use ADCT\ParishIntake\Core\Ports\MailboxMoveReceiptProviderInterface;
 use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
 use ADCT\ParishIntake\Core\Ports\ProcessedMailboxMessageStoreInterface;
 use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
+use ADCT\ParishIntake\Infra\Jobs\Job;
+use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use RuntimeException;
 use Throwable;
 
-final class MailboxPollingJob extends AbstractJob implements JobRunLifecycleInterface
+final class MailboxPollingJob extends Job
 {
     public const DEFAULT_INTERVAL_SECONDS = 600;
     public const TOO_LARGE_FOLDER = 'Too large';

@@ -2,20 +2,19 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\WordPress\Auth\LoginHandler;
-use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRenewalDelivery;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\WordPress\Plugin;
@@ -212,7 +211,7 @@ final class FrontEndApprovalQueueCheck
                 && has_action('admin_post_' . FrontEndApprovalQueue::REVERT_ACTION) !== false,
                 'the front-end queue POST handlers must be registered on the installed plugin.');
             $check(Plugin::context()->actionTokenHandlers()->forPurpose(
-                            \ADCT\ParishIntake\Core\Auth\ActionTokenPurpose::LOGIN
+                            \ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose::LOGIN
                         ) instanceof \ADCT\ParishIntake\WordPress\Auth\LoginHandler,
                             '#72 requires the LOGIN purpose to be handled by LoginHandler on the installed plugin.');
 
@@ -268,11 +267,11 @@ final class FrontEndApprovalQueueCheck
                 new ActionTokenRenewalService(
                     $tokens,
                     new ActionTokenRateLimiter(
-                        new WordPressActionTokenRateLimitStore($database),
+                        new ActionTokenRateLimitStore($database),
                         new SystemClock(),
                         wp_salt('auth')
                     ),
-                    new WordPressActionTokenRenewalDelivery(Plugin::context()->mailer())
+                    Plugin::context()->mailer()
                 )
             );
             $binding = new ActionTokenBinding(ActionTokenPurpose::LOGIN, 'user', $dean->ID, $dean->user_email);
