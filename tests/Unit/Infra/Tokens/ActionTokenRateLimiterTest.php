@@ -21,6 +21,7 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ActionTokenRateLimiterTest extends TestCase
@@ -100,6 +101,78 @@ final class ActionTokenRateLimiterTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         new ActionTokenRateLimiter($store, new RateLimitTestClock(), 'too-short');
+    }
+
+    public function testSignInLinksAreLimitedToOneAMinutePerAddressNotThreeAnHour(): void
+    {
+        $clock = new RateLimitTestClock();
+        $limiter = new ActionTokenRateLimiter(new InMemoryActionTokenRateLimitStore(), $clock, self::SECRET);
+
+        self::assertSame(0, $limiter->loginWait('dean@example.test', '203.0.113.1'));
+        self::assertSame(60, $limiter->loginWait('DEAN@example.test', '203.0.113.2'));
+        self::assertSame(0, $limiter->loginWait('other@example.test', '203.0.113.1'));
+
+        for ($minute = 1; $minute <= ActionTokenRateLimiter::EMAIL_REQUEST_LIMIT + 1; ++$minute) {
+            $clock->advance('+1 minute');
+            self::assertSame(0, $limiter->loginWait('dean@example.test', '203.0.113.' . (10 + $minute)), 'minute ' . $minute);
+        }
+    }
+
+    public function testSignInLinksKeepTheHourlyLimitPerDevice(): void
+    {
+        $store = new InMemoryActionTokenRateLimitStore();
+        $limiter = new ActionTokenRateLimiter($store, new RateLimitTestClock(), self::SECRET);
+
+        for ($index = 0; $index < ActionTokenRateLimiter::IP_REQUEST_LIMIT; ++$index) {
+            self::assertSame(0, $limiter->loginWait('dean' . $index . '@example.test', '203.0.113.5'));
+        }
+
+        self::assertSame(ActionTokenRateLimiter::WINDOW_SECONDS, $limiter->loginWait('late@example.test', '203.0.113.5'));
+        self::assertSame(0, $limiter->loginWait('late2@example.test', '203.0.113.6'));
+        self::assertTrue($limiter->allowRequest('contact@example.test', '203.0.113.7'), 'The confirmation limits are untouched.');
+    }
+
+    /** An IP over its limit asking for a dean's address does not use up the dean's minute. */
+    public function testARefusedDeviceDoesNotSpendTheAddressCooldown(): void
+    {
+        $limiter = new ActionTokenRateLimiter(new InMemoryActionTokenRateLimitStore(), new RateLimitTestClock(), self::SECRET);
+        for ($index = 0; $index < ActionTokenRateLimiter::IP_REQUEST_LIMIT; ++$index) {
+            $limiter->loginWait('junk' . $index . '@example.test', '198.51.100.66');
+        }
+
+        self::assertSame(ActionTokenRateLimiter::WINDOW_SECONDS, $limiter->loginWait('dean@example.test', '198.51.100.66'));
+        self::assertSame(0, $limiter->loginWait('dean@example.test', '203.0.113.1'));
+    }
+
+    /** @return iterable<string, array{array<string, string>, string, string}> */
+    public static function clientAddresses(): iterable
+    {
+        $chain = ['REMOTE_ADDR' => '10.0.0.5', 'HTTP_X_FORWARDED_FOR' => '198.51.100.7, 10.0.0.9'];
+        yield 'no trusted proxies: the header is ignored' => [$chain, '', '10.0.0.5'];
+        yield 'an untrusted peer cannot forge the header' => [['REMOTE_ADDR' => '203.0.113.9', 'HTTP_X_FORWARDED_FOR' => '198.51.100.7'], '10.0.0.5', '203.0.113.9'];
+        yield 'a trusted proxy: the nearest untrusted hop' => [['REMOTE_ADDR' => '10.0.0.5', 'HTTP_X_FORWARDED_FOR' => '1.2.3.4, 198.51.100.7'], '10.0.0.5', '198.51.100.7'];
+        yield 'trusted hops are skipped by CIDR' => [$chain, ' 10.0.0.0/24 ', '198.51.100.7'];
+        yield 'a CIDR that does not cover the peer' => [$chain, '10.0.1.0/24', '10.0.0.5'];
+        yield 'an odd prefix length' => [['REMOTE_ADDR' => '10.0.0.130', 'HTTP_X_FORWARDED_FOR' => '198.51.100.7'], '10.0.0.128/25', '198.51.100.7'];
+        yield 'a garbage hop stops the walk' => [['REMOTE_ADDR' => '10.0.0.5', 'HTTP_X_FORWARDED_FOR' => '198.51.100.7, junk'], '10.0.0.5', '10.0.0.5'];
+        yield 'every hop trusted: the furthest one' => [['REMOTE_ADDR' => '10.0.0.5', 'HTTP_X_FORWARDED_FOR' => '10.0.0.8'], '10.0.0.0/8', '10.0.0.8'];
+        yield 'no header from a trusted proxy' => [['REMOTE_ADDR' => '10.0.0.5'], '10.0.0.5', '10.0.0.5'];
+        yield 'IPv6 proxy range' => [['REMOTE_ADDR' => '2001:db8::1', 'HTTP_X_FORWARDED_FOR' => '2001:db8:ffff::2'], '2001:db8::/48', '2001:db8:ffff::2'];
+        yield 'an IPv4 range never matches IPv6' => [['REMOTE_ADDR' => '::1', 'HTTP_X_FORWARDED_FOR' => '198.51.100.7'], '0.0.0.0/0', '::1'];
+        yield 'a malformed range is ignored' => [$chain, '10.0.0.5/99, nonsense', '10.0.0.5'];
+    }
+
+    /** @param array<string, string> $server */
+    #[DataProvider('clientAddresses')]
+    public function testTheClientAddressTrustsForwardedForOnlyFromAConfiguredProxy(array $server, string $trusted, string $expected): void
+    {
+        self::assertSame($expected, ActionTokenRateLimiter::clientAddress($server, $trusted));
+    }
+
+    public function testWithoutTheConstantNoProxyIsTrusted(): void
+    {
+        self::assertFalse(defined('ADCT_PI_TRUSTED_PROXIES'));
+        self::assertSame('10.0.0.5', ActionTokenRateLimiter::clientAddress(['REMOTE_ADDR' => '10.0.0.5', 'HTTP_X_FORWARDED_FOR' => '1.2.3.4']));
     }
 }
 

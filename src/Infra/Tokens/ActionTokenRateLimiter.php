@@ -10,12 +10,13 @@ use DateTimeZone;
 use InvalidArgumentException;
 use RuntimeException;
 
-/** Hourly per-email and per-IP limits on link requests; buckets are keyed by HMAC, never the raw value. */
+/** Per-email and per-IP limits on link requests; buckets are keyed by HMAC, never the raw value. */
 final class ActionTokenRateLimiter
 {
     public const EMAIL_REQUEST_LIMIT = 3;
     public const IP_REQUEST_LIMIT = 20;
     public const WINDOW_SECONDS = 3600;
+    public const LOGIN_COOLDOWN_SECONDS = 60;
 
     /** @param string|null $hmacKey null reads wp_salt('auth') on first use */
     public function __construct(
@@ -30,23 +31,86 @@ final class ActionTokenRateLimiter
 
     public function allowRequest(string $email, string $remoteAddress): bool
     {
-        $hmacKey = $this->hmacKey ??= self::assertKeyLength(self::wordPressKey());
-        $normalizedEmail = ActionTokenBinding::normalizeEmailAddress($email);
-        $timestamp = intdiv($this->clock->now()->getTimestamp(), self::WINDOW_SECONDS) * self::WINDOW_SECONDS;
-        $windowStart = (new DateTimeImmutable('@' . $timestamp))->setTimezone(new DateTimeZone('UTC'));
-
-        $emailAllowed = $this->store->consume(
-            hash_hmac('sha256', 'email:' . $normalizedEmail, $hmacKey),
-            $windowStart,
-            self::EMAIL_REQUEST_LIMIT
-        );
-        $ipAllowed = $this->store->consume(
-            hash_hmac('sha256', 'ip:' . self::normalizeIpAddress($remoteAddress), $hmacKey),
-            $windowStart,
-            self::IP_REQUEST_LIMIT
-        );
+        $emailAllowed = $this->consume('email:' . ActionTokenBinding::normalizeEmailAddress($email), self::WINDOW_SECONDS, self::EMAIL_REQUEST_LIMIT);
+        $ipAllowed = $this->consume('ip:' . self::normalizeIpAddress($remoteAddress), self::WINDOW_SECONDS, self::IP_REQUEST_LIMIT);
 
         return $emailAllowed && $ipAllowed;
+    }
+
+    /**
+     * Sign-in links: the hourly per-IP limit, then one link per address per clock minute. A refused IP
+     * never touches the address's slot, so nobody can lock a dean out. Returns seconds to wait, 0 if allowed.
+     */
+    public function loginWait(string $email, string $remoteAddress): int
+    {
+        $address = ActionTokenBinding::normalizeEmailAddress($email);
+        if (! $this->consume('ip:' . self::normalizeIpAddress($remoteAddress), self::WINDOW_SECONDS, self::IP_REQUEST_LIMIT)) {
+            return self::WINDOW_SECONDS;
+        }
+
+        return $this->consume('login-email:' . $address, self::LOGIN_COOLDOWN_SECONDS, 1) ? 0 : self::LOGIN_COOLDOWN_SECONDS;
+    }
+
+    /**
+     * The client address: REMOTE_ADDR, unless that is a proxy listed in ADCT_PI_TRUSTED_PROXIES
+     * (comma-separated IPs/CIDRs), when it is the nearest X-Forwarded-For hop that is not one.
+     *
+     * @param array<string, mixed> $server
+     */
+    public static function clientAddress(array $server, ?string $trustedProxies = null): string
+    {
+        $remote = is_string($server['REMOTE_ADDR'] ?? null) ? trim($server['REMOTE_ADDR']) : '';
+        $trusted = $trustedProxies ?? (defined('ADCT_PI_TRUSTED_PROXIES') ? (string) constant('ADCT_PI_TRUSTED_PROXIES') : '');
+        $forwarded = $server['HTTP_X_FORWARDED_FOR'] ?? null;
+        if (! is_string($forwarded) || ! self::inRanges($remote, $trusted)) {
+            return $remote;
+        }
+        $client = $remote;
+        foreach (array_reverse(array_map('trim', explode(',', $forwarded))) as $hop) {
+            if (filter_var($hop, FILTER_VALIDATE_IP) === false) {
+                break;
+            }
+            $client = $hop;
+            if (! self::inRanges($hop, $trusted)) {
+                break;
+            }
+        }
+
+        return $client;
+    }
+
+    private static function inRanges(string $ip, string $ranges): bool
+    {
+        $packed = filter_var($ip, FILTER_VALIDATE_IP) === false ? false : inet_pton($ip);
+        foreach ($packed === false ? [] : explode(',', $ranges) as $range) {
+            [$network, $bits] = array_pad(explode('/', trim($range), 2), 2, null);
+            $net = filter_var($network, FILTER_VALIDATE_IP) === false ? false : inet_pton((string) $network);
+            $max = strlen($packed) * 8;
+            $bits = $bits === null ? $max : (ctype_digit($bits) ? (int) $bits : -1);
+            if ($net === false || strlen($net) !== strlen($packed) || $bits < 0 || $bits > $max) {
+                continue;
+            }
+            $bytes = intdiv($bits, 8);
+            $mask = $bits % 8 === 0 ? 0 : (0xFF << (8 - $bits % 8)) & 0xFF;
+            if (substr($packed, 0, $bytes) === substr($net, 0, $bytes)
+                && ($mask === 0 || (ord($packed[$bytes]) & $mask) === (ord($net[$bytes]) & $mask))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function consume(string $scope, int $windowSeconds, int $limit): bool
+    {
+        $hmacKey = $this->hmacKey ??= self::assertKeyLength(self::wordPressKey());
+        $timestamp = intdiv($this->clock->now()->getTimestamp(), $windowSeconds) * $windowSeconds;
+
+        return $this->store->consume(
+            hash_hmac('sha256', $scope, $hmacKey),
+            (new DateTimeImmutable('@' . $timestamp))->setTimezone(new DateTimeZone('UTC')),
+            $limit
+        );
     }
 
     private static function wordPressKey(): string

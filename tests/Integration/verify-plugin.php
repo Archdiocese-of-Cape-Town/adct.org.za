@@ -1,10 +1,11 @@
 <?php
 
+use ADCT\ParishIntake\Confirm\ConfirmationRepository;
 use ADCT\ParishIntake\Core\Approval\ApprovalRoute;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
 use ADCT\ParishIntake\Core\Approval\ApproverSettings;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
-use ADCT\ParishIntake\Core\Auth\VersionedRoleInstaller;
+use ADCT\ParishIntake\Infra\Auth\RoleInstaller;
 use ADCT\ParishIntake\Core\Database\SchemaDefinitions;
 use ADCT\ParishIntake\Core\Directory\ContactService;
 use ADCT\ParishIntake\Core\Directory\DeaneryCsvImporter;
@@ -25,8 +26,6 @@ use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResult;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailPreviewService;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
 use ADCT\ParishIntake\Core\Parsing\Pipeline;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
@@ -62,7 +61,6 @@ use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
 use ADCT\ParishIntake\Intake\SourceHealthRecorder;
 use ADCT\ParishIntake\WordPress\Admin\OutboundMailPage;
-use ADCT\ParishIntake\WordPress\Auth\WordPressConfirmationActionLinkProvider;
 use ADCT\ParishIntake\WordPress\Change\ChangeHistoryBox;
 use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
@@ -81,7 +79,6 @@ use ADCT\ParishIntake\WordPress\Directory\WordPressDirectoryVersionStore;
 use ADCT\ParishIntake\WordPress\Events\EventEditor;
 use ADCT\ParishIntake\WordPress\Events\EventPostType;
 use ADCT\ParishIntake\WordPress\Events\WordPressEventOccurrenceMaintenance;
-use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailJobSource;
 use ADCT\ParishIntake\WordPress\Plugin;
 
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -149,7 +146,7 @@ if ((int) get_option(SchemaInstaller::VERSION_OPTION, 0) !== SchemaDefinitions::
     $fail('Activation did not set the current parish intake schema version.');
 }
 
-if ((int) get_option('adct_pi_roles_version', 0) !== VersionedRoleInstaller::CURRENT_VERSION) {
+if ((int) get_option('adct_pi_roles_version', 0) !== RoleInstaller::CURRENT_VERSION) {
     $fail('Activation did not set the parish intake roles version.');
 }
 
@@ -585,7 +582,7 @@ if (! get_role('adct_pi_intake_reviewer')->has_cap(Capabilities::VIEW_REPORTS)) 
     $fail('An admin_init role-version upgrade did not restore the missing reviewer capability.');
 }
 
-if ((int) get_option('adct_pi_roles_version', 0) !== VersionedRoleInstaller::CURRENT_VERSION) {
+if ((int) get_option('adct_pi_roles_version', 0) !== RoleInstaller::CURRENT_VERSION) {
     $fail('The admin_init role upgrade did not advance the roles version.');
 }
 
@@ -3620,7 +3617,7 @@ $unsafeConfirmationCandidateId = $insertConfirmationCandidate(
 );
 update_option(TestModeSettings::TEST_MODE_OPTION, TestModeSettings::MODE_ENABLED, false);
 update_option(TestModeSettings::ALLOWLIST_OPTION, [$confirmationRecipient], false);
-$confirmationSource = new WordPressConfirmationEmailJobSource(
+$confirmationSource = new ConfirmationRepository(
     $database,
     $contactRepository,
     $confirmationStorage
@@ -3847,14 +3844,7 @@ if ($retryBatch === null || $retryBatch->messageId !== $confirmationMessageRowId
     $fail('The confirmation preview could not be loaded for the idempotent retry integration check.');
 }
 
-$retryPreviewService = new ConfirmationEmailPreviewService(
-    Plugin::context()->actionTokenService(),
-    new WordPressConfirmationActionLinkProvider(),
-    Plugin::context()->mailer(),
-    new MailQueueRepository($database),
-    new ConfirmationEmailRenderer()
-);
-$retryResult = $retryPreviewService->enqueuePreview($retryBatch);
+$retryResult = Plugin::context()->confirmationPreviewJob()->enqueuePreview($retryBatch);
 $confirmationSource->recordResult($retryBatch->messageId, $retryResult, $clock->now());
 $confirmationQueueCountAfterRetry = (int) $wpdb->get_var($wpdb->prepare(
     "SELECT COUNT(*) FROM {$mailQueueTable} WHERE group_key = %s",

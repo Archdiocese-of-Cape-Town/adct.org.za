@@ -26,6 +26,7 @@ final class ActionTokenRenewalService
         if (
             ! in_array($inspection->status, [ActionTokenStatus::EXPIRED, ActionTokenStatus::USED], true)
             || $inspection->binding === null
+            || $inspection->binding->purpose === ActionTokenPurpose::LOGIN
         ) {
             return ActionTokenRenewalStatus::NOT_ELIGIBLE;
         }

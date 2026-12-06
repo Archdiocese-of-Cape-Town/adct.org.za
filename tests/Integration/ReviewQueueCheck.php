@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
-use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
+use ADCT\ParishIntake\Review\ReviewQueuePage;
+use ADCT\ParishIntake\Review\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\WordPress\Plugin;
 

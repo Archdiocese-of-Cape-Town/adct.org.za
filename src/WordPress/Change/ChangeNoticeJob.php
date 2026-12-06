@@ -17,7 +17,7 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
+use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
 use ADCT\ParishIntake\WordPress\Auth\RevertChangeHandler;
 use ADCT\ParishIntake\WordPress\Auth\UnpublishEventHandler;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;

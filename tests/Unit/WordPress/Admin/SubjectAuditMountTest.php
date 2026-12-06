@@ -30,14 +30,14 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
     use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
     use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
     use ADCT\ParishIntake\WordPress\Admin\ParishesPage;
-    use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
+    use ADCT\ParishIntake\Review\ReviewQueuePage;
     use ADCT\ParishIntake\WordPress\Admin\SourcesPage;
     use ADCT\ParishIntake\WordPress\Admin\SubjectAuditPanel;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
     use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
     use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
     use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
-    use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
+    use ADCT\ParishIntake\Review\ReviewQueueRepository;
     use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
     use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
     use ADCT\ParishIntake\WordPress\Directory\DirectoryImportService;

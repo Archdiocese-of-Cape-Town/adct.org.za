@@ -160,9 +160,14 @@ docker run --rm -e RELEASE_TAG=v0.1.0 -v "${PWD}:/app" -w /app composer:2 sh scr
 | `src/Infra/Audit/` | The append-only audit log: actions, subject types, queries, the table repository, the actor resolver and the settings-diff recorder |
 | `src/Infra/Storage/` | `PrivateStorage`: raw inbound mail and attachments in a web-denied uploads directory |
 | `src/Infra/Admin/` | `AdminScreen`: base class for the wp-admin screens (capability guard, request text, page URLs and redirects, UTC timestamps, pagination rows) |
+| `src/Confirm/` | The submitter's confirmation: the preview job (one email per inbound message, group key `confirmation:<message>`), composer and renderer, the reviewer's resend with its hourly cooldown, the repository they read from, and the confirm/deny link handler (including self-approval, ADR 0008) |
+| `src/Review/` | The reviewer's wp-admin queue and candidate screen (`ReviewQueuePage` on `AdminScreen`, `CandidateDetailView`), the dean's front-end queue (`FrontEndApprovalQueue`), the edit form both share (`CandidateEditForm`), the shared save/decide/acknowledgement flow (`CandidateReview`) and the scoped repository (`ReviewQueueRepository`: first-to-act-wins `decide()`, deanery scope on every read and write, including a new parish or venue in an edit) |
+| `src/Review/Approval/` | The dean's approval by email (ADR 0008): the notice and reminder jobs, the approve/reject and edit link handlers (first to act wins, role and scope re-checked on use), recipients, the reviewer's notice preference, the shared preview text and the reminder settings |
+| `src/Review/Login/` | Magic-link sign-in for deans (ADR 0007): the request form (`admin_post_nopriv_`, per-address cooldown, per-IP limit, neutral answer) and the `login` link handler, which refuses every account that is not portal-only |
+| `src/Infra/Auth/` | `RoleInstaller`: the versioned, additive role and capability installer |
 | `src/WordPress/` | Plugin bootstrap, admin UI, schema/report adapters, OpenAI-compatible provider and WordPress HTTP client |
 | `src/WordPress/Jobs/` | Health alerts, retention cleanup and OCR/retention settings |
-| `composer.json` | PSR-4 autoloading for `ADCT\ParishIntake\Core\…`, `ADCT\ParishIntake\Infra\…` and `ADCT\ParishIntake\WordPress\…`; development/tests load through Composer |
+| `composer.json` | PSR-4 autoloading for `ADCT\ParishIntake\Core\…`, `ADCT\ParishIntake\Infra\…`, the feature namespaces (`Intake`, `Confirm`, `Review`) and `ADCT\ParishIntake\WordPress\…`; development/tests load through Composer |
 | `src/WordPress/Autoloader.php` | Small PSR-4 source loader included in the release zip, where Composer's development autoloader is not shipped |
 | `tests/parser_smoke_test.php` | Prototype smoke test; keep it until its cases are ported to PHPUnit with equal or stronger assertions ([#17](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/17)). |
 | `tests/Unit/Architecture/CoreIsolationTest.php` | Token-based check that keeps WordPress APIs out of `src/Core/` |

@@ -14,7 +14,7 @@ use ADCT\ParishIntake\Core\Ingestion\AuthenticationResult;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
-use ADCT\ParishIntake\WordPress\Auth\ConfirmationDecisionHandler;
+use ADCT\ParishIntake\Confirm\ConfirmationDecisionHandler;
 use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;

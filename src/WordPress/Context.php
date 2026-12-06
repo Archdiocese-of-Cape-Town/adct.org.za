@@ -2,12 +2,15 @@
 
 namespace ADCT\ParishIntake\WordPress;
 
-use ADCT\ParishIntake\Core\Approval\ApprovalReminderSettings;
+use ADCT\ParishIntake\Confirm\ConfirmationComposer;
+use ADCT\ParishIntake\Confirm\ConfirmationDecisionHandler;
+use ADCT\ParishIntake\Confirm\ConfirmationPreviewJob;
+use ADCT\ParishIntake\Confirm\ConfirmationRenderer;
+use ADCT\ParishIntake\Confirm\ConfirmationRepository;
+use ADCT\ParishIntake\Confirm\ConfirmationResendService;
+use ADCT\ParishIntake\Review\Approval\ApprovalReminderSettings;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
 use ADCT\ParishIntake\Core\Attachments\CandidateSourceImageResolver;
-use ADCT\ParishIntake\Core\Auth\MagicLinkLoginService;
-use ADCT\ParishIntake\Core\Auth\RoleInstaller;
-use ADCT\ParishIntake\Core\Auth\VersionedRoleInstaller;
 use ADCT\ParishIntake\Core\Directory\ContactService;
 use ADCT\ParishIntake\Core\Directory\DeaneryCsvImporter;
 use ADCT\ParishIntake\Core\Directory\ParishCsvImporter;
@@ -27,12 +30,7 @@ use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
 use ADCT\ParishIntake\Core\Ingestion\MessageContentHasher;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
-use ADCT\ParishIntake\Core\Jobs\ConfirmationEmailPreviewJob;
 use ADCT\ParishIntake\Core\Jobs\OccurrenceExpansionJob;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailComposer;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailPreviewService;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendService;
 use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
 use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
@@ -45,6 +43,7 @@ use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Audit\ActorResolver;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
+use ADCT\ParishIntake\Infra\Auth\RoleInstaller;
 use ADCT\ParishIntake\Infra\Jobs\FrameworkHeartbeatJob;
 use ADCT\ParishIntake\Infra\Jobs\JobLock;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
@@ -82,6 +81,9 @@ use ADCT\ParishIntake\Intake\Pdf\PdfTextEnrichmentService;
 use ADCT\ParishIntake\Intake\Pdf\PrinsFrankPdfTextExtractor;
 use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
 use ADCT\ParishIntake\Intake\SourceHealthRecorder;
+use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
+use ADCT\ParishIntake\Review\ReviewQueuePage;
+use ADCT\ParishIntake\Review\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Admin\AuditLogPage;
 use ADCT\ParishIntake\WordPress\Admin\DeaneriesPage;
 use ADCT\ParishIntake\WordPress\Admin\HealthPage;
@@ -90,37 +92,28 @@ use ADCT\ParishIntake\WordPress\Admin\MailboxesPage;
 use ADCT\ParishIntake\WordPress\Admin\OutboundMailPage;
 use ADCT\ParishIntake\WordPress\Admin\ParishesPage;
 use ADCT\ParishIntake\WordPress\Admin\ParserPage;
-use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
 use ADCT\ParishIntake\WordPress\Admin\ScheduledJobsPage;
 use ADCT\ParishIntake\WordPress\Admin\SendersPage;
 use ADCT\ParishIntake\WordPress\Admin\SourcesPage;
 use ADCT\ParishIntake\WordPress\Admin\SubjectAuditPanel;
 use ADCT\ParishIntake\WordPress\Admin\WordPressHelp;
 use ADCT\ParishIntake\WordPress\Ai\WordPressAiCallGate;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalNoticeJob;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalReminderJob;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalReminderOptionReader;
-use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
-use ADCT\ParishIntake\WordPress\Approval\ReviewerNotificationPreference;
+use ADCT\ParishIntake\Review\Approval\ApprovalNoticeJob;
+use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
+use ADCT\ParishIntake\Review\Approval\ApprovalReminderJob;
+use ADCT\ParishIntake\Review\Approval\ReviewerNotificationPreference;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
 use ADCT\ParishIntake\WordPress\Attachments\WordPressCandidateSourceMessage;
 use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
 use ADCT\ParishIntake\WordPress\Audit\ContactAuditRecorder;
-use ADCT\ParishIntake\WordPress\Auth\ApprovalDecisionHandler;
-use ADCT\ParishIntake\WordPress\Auth\ApprovalEditHandler;
-use ADCT\ParishIntake\WordPress\Auth\ConfirmationDecisionHandler;
-use ADCT\ParishIntake\WordPress\Auth\LoginHandler;
-use ADCT\ParishIntake\WordPress\Auth\MagicLinkLoginRequestPage;
+use ADCT\ParishIntake\Review\Approval\ApprovalDecisionHandler;
+use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
+use ADCT\ParishIntake\Review\Login\LoginHandler;
+use ADCT\ParishIntake\Review\Login\MagicLinkLoginRequestPage;
 use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
 use ADCT\ParishIntake\WordPress\Auth\RevertChangeHandler;
 use ADCT\ParishIntake\WordPress\Auth\UnpublishEventHandler;
-use ADCT\ParishIntake\WordPress\Auth\WordPressConfirmationActionLinkProvider;
-use ADCT\ParishIntake\WordPress\Auth\WordPressLoginSubjectResolver;
-use ADCT\ParishIntake\WordPress\Auth\WordPressMagicLinkDelivery;
-use ADCT\ParishIntake\WordPress\Auth\WordPressRoleCapabilityStore;
-use ADCT\ParishIntake\WordPress\Auth\WordPressRoleVersionStore;
 use ADCT\ParishIntake\WordPress\Change\ChangeHistoryBox;
 use ADCT\ParishIntake\WordPress\Change\ChangeHistoryRepository;
 use ADCT\ParishIntake\WordPress\Change\ChangeNoticeJob;
@@ -132,7 +125,6 @@ use ADCT\ParishIntake\WordPress\Database\Repository\FollowUpRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\OccurrenceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
 use ADCT\ParishIntake\WordPress\Database\Schema;
@@ -156,8 +148,6 @@ use ADCT\ParishIntake\WordPress\Events\PublicIcsFeed;
 use ADCT\ParishIntake\WordPress\Events\WordPressEventOccurrenceMaintenance;
 use ADCT\ParishIntake\WordPress\Export\StaticReportGenerator;
 use ADCT\ParishIntake\WordPress\Http\WordPressHttpClient;
-use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailJobSource;
-use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailResendSource;
 use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
 use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionCleanupJob;
@@ -253,12 +243,9 @@ final class Context
         return $this->once(__FUNCTION__, fn () => new SchemaInstaller($this->database()));
     }
 
-    public function roleInstaller(): VersionedRoleInstaller
+    public function roleInstaller(): RoleInstaller
     {
-        return $this->once(__FUNCTION__, static fn () => new VersionedRoleInstaller(
-            new RoleInstaller(new WordPressRoleCapabilityStore()),
-            new WordPressRoleVersionStore()
-        ));
+        return $this->once(__FUNCTION__, static fn () => new RoleInstaller());
     }
 
     public function httpClient(): WordPressHttpClient
@@ -928,13 +915,12 @@ final class Context
         return $this->once(__FUNCTION__, fn () => new OutboundMailPage($this->mailQueueRepository()));
     }
 
-    /**
-     * Shared by the preview job and the resend service so a resend renders
-     * exactly the document the parish already has.
-     */
-    public function confirmationRenderer(): ConfirmationEmailRenderer
+    // Confirm: the submitter's preview email, its resend, and the confirm/deny links.
+
+    /** Shared by the preview job and the resend service, so a resend renders the email the parish already has. */
+    public function confirmationRenderer(): ConfirmationRenderer
     {
-        return $this->once(__FUNCTION__, fn () => new ConfirmationEmailRenderer(
+        return $this->once(__FUNCTION__, fn () => new ConfirmationRenderer(
             $this->timezone(),
             $this->confidenceOption(
                 'adct_parish_intake_field_confidence_threshold',
@@ -943,53 +929,46 @@ final class Context
         ));
     }
 
-    public function confirmationLinks(): WordPressConfirmationActionLinkProvider
+    public function confirmationComposer(): ConfirmationComposer
     {
-        return $this->once(__FUNCTION__, static fn () => new WordPressConfirmationActionLinkProvider());
+        return $this->once(
+            __FUNCTION__,
+            fn () => new ConfirmationComposer($this->actionTokenService(), $this->confirmationRenderer())
+        );
     }
 
-    public function confirmationPreviewJob(): ConfirmationEmailPreviewJob
+    public function confirmations(): ConfirmationRepository
     {
-        return $this->once(__FUNCTION__, fn () => new ConfirmationEmailPreviewJob(
-            new WordPressConfirmationEmailJobSource(
-                $this->database(),
-                $this->contacts(),
-                $this->storage(),
-                $this->headerParser(),
-                $this->timezone()
-            ),
-            new ConfirmationEmailPreviewService(
-                $this->actionTokenService(),
-                $this->confirmationLinks(),
-                $this->mailer(),
-                $this->mailQueueRepository(),
-                $this->confirmationRenderer()
-            ),
+        return $this->once(__FUNCTION__, fn () => new ConfirmationRepository(
+            $this->database(),
+            $this->contacts(),
+            $this->storage(),
+            $this->headerParser(),
+            $this->timezone(),
+            $this->reviewQueue(...)
+        ));
+    }
+
+    public function confirmationPreviewJob(): ConfirmationPreviewJob
+    {
+        return $this->once(__FUNCTION__, fn () => new ConfirmationPreviewJob(
+            $this->confirmations(),
+            $this->confirmationComposer(),
+            $this->mailer(),
+            $this->mailQueueRepository(),
             $this->clock()
         ));
     }
 
     /** The review screen's "Resend confirmation" service (#176). */
-    public function confirmationResendService(): ConfirmationEmailResendService
+    public function confirmationResendService(): ConfirmationResendService
     {
-        return $this->once(__FUNCTION__, fn () => new ConfirmationEmailResendService(
+        return $this->once(__FUNCTION__, fn () => new ConfirmationResendService(
             $this->clock(),
             $this->mailer(),
-            new ConfirmationEmailComposer(
-                $this->actionTokenService(),
-                $this->confirmationLinks(),
-                $this->confirmationRenderer()
-            ),
+            $this->confirmationComposer(),
             $this->mailQueueRepository(),
-            new WordPressConfirmationEmailResendSource(
-                $this->database(),
-                $this->reviewQueue(),
-                $this->contacts(),
-                $this->storage(),
-                $this->headerParser(),
-                $this->timezone()
-            ),
-            $this->timezone()
+            $this->confirmations()
         ));
     }
 
@@ -1057,7 +1036,7 @@ final class Context
                 $this->timezone()
             ));
             // ADR 0007: the magic link that signs a dean in.
-            $handlers->register(new LoginHandler(ActionTokenPurpose::LOGIN));
+            $handlers->register(new LoginHandler());
             // #169: a dean's per-item or digest choice, by emailed link.
             $handlers->register(new NotifyModeChangeHandler($database, $this->approvers(), $clock));
             // handler registration ends
@@ -1068,12 +1047,11 @@ final class Context
 
     public function magicLinkLoginRequestPage(): MagicLinkLoginRequestPage
     {
-        return $this->once(__FUNCTION__, fn () => new MagicLinkLoginRequestPage(new MagicLinkLoginService(
+        return $this->once(__FUNCTION__, fn () => new MagicLinkLoginRequestPage(
             $this->actionTokenService(),
             $this->actionTokenRateLimiter(),
-            new WordPressLoginSubjectResolver(),
-            new WordPressMagicLinkDelivery($this->mailer())
-        )));
+            $this->mailer()
+        ));
     }
 
     public function actionTokenEndpoint(): ActionTokenEndpoint
@@ -1156,7 +1134,7 @@ final class Context
                     $this->mailQueueRepository(),
                     new FollowUpRepository($this->database(), $this->clock()),
                     $this->clock(),
-                    static fn (): ApprovalReminderSettings => (new ApprovalReminderOptionReader())->read()
+                    static fn (): ApprovalReminderSettings => ApprovalReminderSettings::fromOptions()
                 ),
                 // Same digest hour as the approval notice, so "daily" starts once.
                 new ChangeNoticeJob(

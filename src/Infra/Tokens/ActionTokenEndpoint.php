@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Infra\Tokens;
 
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
-use ADCT\ParishIntake\WordPress\Auth\ApprovalEditHandler;
+use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
 use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
 use ADCT\ParishIntake\WordPress\Auth\NotifyModeField;
 use DomainException;
@@ -70,7 +70,7 @@ final class ActionTokenEndpoint
             $edits[$field] = $this->stringInput($_POST['adct_edit_' . $field] ?? null);
         }
         $notifyMode = $this->stringInput($_POST[self::NOTIFY_MODE_FIELD] ?? null);
-        $remoteAddress = $this->stringInput($_SERVER['REMOTE_ADDR'] ?? null);
+        $remoteAddress = ActionTokenRateLimiter::clientAddress($_SERVER);
 
         $this->send($this->respond(
             $method,
@@ -326,8 +326,7 @@ final class ActionTokenEndpoint
 
         if (
             ! in_array($inspection->status, [ActionTokenStatus::EXPIRED, ActionTokenStatus::USED], true)
-            || $inspection->binding === null
-            || $this->handlers->forPurpose($inspection->binding->purpose) === null
+            || ! $this->renewable($inspection->binding)
         ) {
             return $this->statusResponse($inspection, $token);
         }
@@ -445,7 +444,10 @@ final class ActionTokenEndpoint
 
     private function renderRenewalForm(string $token, ?ActionTokenBinding $binding): string
     {
-        if ($binding === null || $this->handlers->forPurpose($binding->purpose) === null) {
+        if ($binding?->purpose === ActionTokenPurpose::LOGIN) {
+            return '<p>' . esc_html__('Please request a new sign-in link from the approval queue sign-in page.', 'adct-parish-intake') . '</p>';
+        }
+        if (! $this->renewable($binding)) {
             return '<p>' . esc_html__('Please contact the person who sent the email to request a new link.', 'adct-parish-intake') . '</p>';
         }
 
@@ -455,6 +457,12 @@ final class ActionTokenEndpoint
             . $this->nonceField('renew', $token)
             . '<button type="submit">' . esc_html__('Send me a new link', 'adct-parish-intake') . '</button>'
             . '</form>';
+    }
+
+    /** Sign-in links are only issued by the sign-in form, which applies the portal and login limits. */
+    private function renewable(?ActionTokenBinding $binding): bool
+    {
+        return $binding !== null && $binding->purpose !== ActionTokenPurpose::LOGIN && $this->handlers->forPurpose($binding->purpose) !== null;
     }
 
     private function nonceField(string $action, string $token): string

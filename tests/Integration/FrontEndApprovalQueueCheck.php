@@ -11,11 +11,11 @@ use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
+use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
-use ADCT\ParishIntake\WordPress\Auth\LoginHandler;
+use ADCT\ParishIntake\Review\Login\LoginHandler;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
-use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
+use ADCT\ParishIntake\Review\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\WordPress\Plugin;
 
@@ -212,7 +212,7 @@ final class FrontEndApprovalQueueCheck
                 'the front-end queue POST handlers must be registered on the installed plugin.');
             $check(Plugin::context()->actionTokenHandlers()->forPurpose(
                             \ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose::LOGIN
-                        ) instanceof \ADCT\ParishIntake\WordPress\Auth\LoginHandler,
+                        ) instanceof \ADCT\ParishIntake\Review\Login\LoginHandler,
                             '#72 requires the LOGIN purpose to be handled by LoginHandler on the installed plugin.');
 
             // --- The acceptance criterion, part one: a dean sees only their own
@@ -299,7 +299,7 @@ final class FrontEndApprovalQueueCheck
             // here, and what the block below pins down, is that a POST for an
             // entitled account succeeds and one for a de-privileged account is
             // refused. Which user id the cookie is minted for is asserted
-            // directly in tests/Unit/WordPress/Auth/LoginHandlerTest.php, where
+            // directly in tests/Unit/Review/Login/MagicLinkLoginTest.php, where
             // wp_set_auth_cookie() is a double that records its argument.
             $post = $endpoint->respond('POST', '', $secret, 'perform',
                 $loginNonce[1] ?? '', '203.0.113.90');
@@ -361,6 +361,21 @@ final class FrontEndApprovalQueueCheck
                 'a link refused for a suspended account must still work once the account is live again.');
             wp_clear_auth_cookie();
             wp_set_current_user(0);
+
+            // ADR 0007: staff sign in with a password (and 2FA), never by link. A LOGIN
+            // token minted for a reviewer by hand must not open a session, and the
+            // request form must answer signed-out visitors through admin_post_nopriv_.
+            $step('magic-link-staff');
+            $check(LoginHandler::portalUser($reviewer->user_email) === null,
+                'a reviewer must never be offered a sign-in link.');
+            $staffSecret = $tokens->issue(
+                new ActionTokenBinding(ActionTokenPurpose::LOGIN, 'user', $reviewer->ID, $reviewer->user_email)
+            )->token();
+            $staffGet = $endpoint->respond('GET', $staffSecret, '', '', '', '203.0.113.90');
+            $check(! str_contains(wp_strip_all_tags($staffGet->body), 'Press the button below to sign in'),
+                'a reviewer\'s login link must not offer a sign-in button.');
+            $check(has_action('admin_post_nopriv_' . \ADCT\ParishIntake\Review\Login\MagicLinkLoginRequestPage::ACTION) !== false,
+                'the sign-in form must be handled for signed-out visitors.');
             // The CLI-only cookie suppression ends here, before the scoped
             // render checks resume, so those still fail on any PHP warning.
             restore_error_handler();
@@ -566,11 +581,34 @@ final class FrontEndApprovalQueueCheck
                         throw new RuntimeException('Front-end approval queue: ' . $message);
                     }
                 };
+                // The editor is the shared candidate form, so read it the way a browser submits it:
+                // every named input (a checkbox only when ticked), each textarea's body and each
+                // select's chosen option.
                 $prefill = [];
-                if (preg_match_all('/name="([a-z_]+)" value="([^"]*)"/', $html, $matches, PREG_SET_ORDER) > 0) {
-                    foreach ($matches as $match) {
-                        $prefill[$match[1]] = html_entity_decode((string) $match[2], ENT_QUOTES);
+                $dom = new \DOMDocument();
+                $previous = libxml_use_internal_errors(true);
+                $dom->loadHTML('<?xml encoding="utf-8"?>' . $html);
+                libxml_use_internal_errors($previous);
+                foreach ($dom->getElementsByTagName('input') as $input) {
+                    $type = strtolower($input->getAttribute('type'));
+                    if ($input->getAttribute('name') === '' || $input->hasAttribute('disabled')
+                        || (in_array($type, ['checkbox', 'radio'], true) && ! $input->hasAttribute('checked'))) {
+                        continue;
                     }
+                    $prefill[$input->getAttribute('name')] = $input->getAttribute('value');
+                }
+                foreach ($dom->getElementsByTagName('textarea') as $textarea) {
+                    $prefill[$textarea->getAttribute('name')] = $textarea->textContent;
+                }
+                foreach ($dom->getElementsByTagName('select') as $select) {
+                    $chosen = null;
+                    foreach ($select->getElementsByTagName('option') as $option) {
+                        $chosen ??= $option->getAttribute('value');
+                        if ($option->hasAttribute('selected')) {
+                            $chosen = $option->getAttribute('value');
+                        }
+                    }
+                    $prefill[$select->getAttribute('name')] = (string) $chosen;
                 }
                 if ($id === $unchangedThenApprove) {
                     $check(($prefill['title'] ?? '') === self::EVENT_TITLE_PREFIX

@@ -116,6 +116,16 @@ final class ActionTokenRenewalServiceTest extends TestCase
         );
     }
 
+    public function testASignInLinkIsNeverRenewedHere(): void
+    {
+        $login = new ActionTokenBinding(ActionTokenPurpose::LOGIN, 'user', 42, 'dean@example.test');
+        $expired = $this->tokens->issue($login, $this->clock->now()->modify('+1 minute'));
+        $this->clock->advance('+1 minute');
+
+        self::assertSame(ActionTokenRenewalStatus::NOT_ELIGIBLE, $this->service()->request($expired->token(), '203.0.113.5'));
+        self::assertSame([], $this->mailer->sent);
+    }
+
     private function binding(): ActionTokenBinding
     {
         return new ActionTokenBinding(ActionTokenPurpose::CONFIRM, 'candidate', 17, 'events@example.test');

@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
+use ADCT\ParishIntake\Confirm\ConfirmationComposer;
+use ADCT\ParishIntake\Confirm\ConfirmationRenderer;
+use ADCT\ParishIntake\Confirm\ConfirmationRepository;
+use ADCT\ParishIntake\Confirm\ConfirmationResendService;
 use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailComposer;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendService;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
@@ -16,15 +17,13 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Intake\InboundMessageRepository;
-use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
+use ADCT\ParishIntake\Review\ReviewQueuePage;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
 use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
-use ADCT\ParishIntake\WordPress\Auth\WordPressConfirmationActionLinkProvider;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
+use ADCT\ParishIntake\Review\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailResendSource;
 use ADCT\ParishIntake\WordPress\Plugin;
 
 /**
@@ -1749,31 +1748,28 @@ final class CandidateDetailCheck
         ReviewQueueRepository $queue,
         InboundMessageRepository $messages,
         PrivateStorage $storage
-    ): ConfirmationEmailResendService {
+    ): ConfirmationResendService {
         $timezone = function_exists('wp_timezone')
             ? wp_timezone()
             : new DateTimeZone('Africa/Johannesburg');
         $clock = new SystemClock();
-        $mailQueue = new MailQueueRepository($database);
 
-        return new ConfirmationEmailResendService(
+        return new ConfirmationResendService(
             $clock,
             Plugin::context()->mailer(),
-            new ConfirmationEmailComposer(
+            new ConfirmationComposer(
                 new ActionTokenService(new ActionTokenStore($database), $clock),
-                new WordPressConfirmationActionLinkProvider(),
-                new ConfirmationEmailRenderer()
+                new ConfirmationRenderer()
             ),
-            $mailQueue,
-            new WordPressConfirmationEmailResendSource(
+            new MailQueueRepository($database),
+            new ConfirmationRepository(
                 $database,
-                $queue,
                 new ParishContactRepository($database),
                 $storage,
                 new InboundHeaderBlockParser(),
-                $timezone
-            ),
-            $timezone
+                $timezone,
+                static fn (): ReviewQueueRepository => $queue
+            )
         );
     }
 

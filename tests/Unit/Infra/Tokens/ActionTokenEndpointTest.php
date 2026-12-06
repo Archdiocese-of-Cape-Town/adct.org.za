@@ -194,9 +194,9 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
         /** The token is already spent, so the failure page must offer a new link, never claim a retry is safe. */
         public function testANonAtomicHandlerThatFailsOffersANewLinkAndLogs(): void
         {
-            $handler = new EndpointTestHandler(ActionTokenPurpose::LOGIN, new RuntimeException('database gone'));
+            $handler = new EndpointTestHandler(ActionTokenPurpose::CONFIRM, new RuntimeException('database gone'));
             $endpoint = $this->endpoint($handler);
-            $token = $this->issue(ActionTokenPurpose::LOGIN);
+            $token = $this->issue(ActionTokenPurpose::CONFIRM);
 
             $response = $this->post($endpoint, $token);
             $retry = $this->post($endpoint, $token);
@@ -253,15 +253,30 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
 
         public function testAnExpiredLinkOffersARenewalForm(): void
         {
-            $token = $this->issue(ActionTokenPurpose::LOGIN);
-            $this->clock->advance('+31 minutes');
+            $token = $this->issue(ActionTokenPurpose::CONFIRM);
+            $this->clock->advance('+15 days');
 
-            $response = $this->endpoint(new EndpointTestHandler(ActionTokenPurpose::LOGIN))
+            $response = $this->endpoint(new EndpointTestHandler(ActionTokenPurpose::CONFIRM))
                 ->respond('GET', $token, '', '', '', '203.0.113.5');
 
             self::assertStringContainsString('This link has expired', $response->body);
             self::assertStringContainsString('Send me a new link', $response->body);
             self::assertStringContainsString('nonce-for-adct_pi_action_token_renew_', $response->body);
+        }
+
+        /** A sign-in link is never renewed here, where the portal-only check and login limits would be skipped. */
+        public function testAnExpiredSignInLinkPointsToTheSignInFormInsteadOfRenewing(): void
+        {
+            $token = $this->issue(ActionTokenPurpose::LOGIN);
+            $this->clock->advance('+31 minutes');
+            $endpoint = $this->endpoint(new EndpointTestHandler(ActionTokenPurpose::LOGIN));
+
+            $get = $endpoint->respond('GET', $token, '', '', '', '203.0.113.5');
+            $renew = $endpoint->respond('POST', '', $token, 'renew', 'nonce-for-adct_pi_action_token_renew_' . hash('sha256', $token), '203.0.113.5');
+
+            self::assertStringNotContainsString('Send me a new link', $get->body);
+            self::assertStringContainsString('sign-in page', $get->body);
+            self::assertStringNotContainsString('Link request received', $renew->body);
         }
 
         private function endpoint(?ActionTokenActionHandlerInterface $handler = null): ActionTokenEndpoint

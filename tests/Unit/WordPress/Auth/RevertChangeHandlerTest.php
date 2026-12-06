@@ -99,7 +99,7 @@ require_once __DIR__ . '/../../../Support/WordPressCapabilityStubs.php';
 /**
  * No Approval stubs live here. tests/Support/WordPressStubs.php already declares
  * get_userdata(), user_can(), get_users() and get_user_meta() in
- * ADCT\ParishIntake\WordPress\Approval, and a second declaration in the same
+ * ADCT\ParishIntake\Review\Approval, and a second declaration in the same
  * namespace is a fatal, not a shadow. This harness drives that copy through the
  * same globals it reads, so there is one WordPress stand-in for the whole suite
  * and no test order dependency: nothing here reads a global before setUp() sets
@@ -229,7 +229,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
-    use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
+    use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
     use ADCT\ParishIntake\WordPress\Auth\RevertChangeHandler;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
     use ADCT\ParishIntake\WordPress\Events\EventListingGeneration;

@@ -55,7 +55,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
-    use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
+    use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
     use ADCT\ParishIntake\WordPress\Auth\RevertChangeHandler;
     use ADCT\ParishIntake\WordPress\Events\EventListingGeneration;
     use DateTimeImmutable;

@@ -19,8 +19,8 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
 use ADCT\ParishIntake\Intake\MailboxPollingJob;
 use ADCT\ParishIntake\Intake\Pdf\PdfTextEnrichmentService;
 use ADCT\ParishIntake\Intake\SourceHealthRecorder;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalNoticeJob;
-use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
+use ADCT\ParishIntake\Review\Approval\ApprovalNoticeJob;
+use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
 use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
 use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
 use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
@@ -701,10 +701,9 @@ final class AdminGuideClaimsTest extends TestCase
 
     /**
     * The rate limits on emailed action links bound how fast one address can
-    * spend the 500-recipient allowance. The guide deliberately does not quote
-    * the numbers — it only promises that repeated requests are stopped — so
-    * what is asserted here is that the limits still exist and are ordered the
-    * way the code orders them.
+    * spend the 500-recipient allowance. The sign-in form has its own
+    * one-a-minute cooldown per address and shares the hourly per-device limit;
+    * the guide quotes those two numbers, so they are asserted against the code.
     */
     public function testTheActionTokenRateLimitsStillBoundRepeatedRequests(): void
     {
@@ -718,10 +717,17 @@ final class AdminGuideClaimsTest extends TestCase
     'One address may now request as often as one IP, so a single mailbox is no longer the tighter bound.'
     );
 
+    self::assertSame(60, ActionTokenRateLimiter::LOGIN_COOLDOWN_SECONDS, 'The sign-in cooldown is no longer a minute.');
     self::assertStringContainsString(
-    'Repeated requests for one address are rate limited in the normal way',
+    'One device (IP address) can request ' . ActionTokenRateLimiter::IP_REQUEST_LIMIT
+    . ' links an hour, and one address one link per clock minute',
     self::guide(self::OPERATOR_GUIDE),
-    'The operator guide no longer says repeated sign-in requests are rate limited.'
+    'The operator guide no longer states the sign-in limits the code enforces.'
+    );
+    self::assertStringContainsString(
+    "define('ADCT_PI_TRUSTED_PROXIES'",
+    self::guide(self::OPERATOR_GUIDE),
+    'The operator guide no longer explains how to trust a reverse proxy for the device limit.'
     );
     }
 
@@ -807,7 +813,7 @@ final class AdminGuideClaimsTest extends TestCase
 
     self::assertStringContainsString(
     "esc_html('" . $link . "')",
-    self::source('src/WordPress/Approval/ApprovalNoticeJob.php'),
+    self::source('src/Review/Approval/ApprovalNoticeJob.php'),
     'The emailed frequency link no longer reads "' . $link . '".'
     );
     self::assertStringContainsString(
@@ -828,7 +834,7 @@ final class AdminGuideClaimsTest extends TestCase
     * reads the guide, waits for a link that is never going to arrive, and
     * concludes the plugin is broken.
     *
-    * The code gate is `count($userIds) !== 1`, so the guard is asserted
+    * The code gate is `count($userIds) === 1`, so the guard is asserted
     * against the real expression rather than a paraphrase of it.
     */
     public function testTheGuideExplainsWhenTheFrequencyLinkIsOffered(): void
@@ -840,8 +846,8 @@ final class AdminGuideClaimsTest extends TestCase
     );
 
     self::assertStringContainsString(
-    'count($userIds) !== 1',
-    self::source('src/WordPress/Approval/ApprovalNoticeJob.php'),
+    'count($userIds) === 1',
+    self::source('src/Review/Approval/ApprovalNoticeJob.php'),
     'The frequency link is no longer restricted to exactly one live approver.'
     );
     }
@@ -881,7 +887,7 @@ final class AdminGuideClaimsTest extends TestCase
     */
     public function testTheRevertButtonAsksRatherThanReverting(): void
     {
-    $queue = self::source('src/WordPress/Approval/FrontEndApprovalQueue.php');
+    $queue = self::source('src/Review/FrontEndApprovalQueue.php');
 
     self::assertStringContainsString(
     "esc_html__('Ask to revert'",
@@ -908,7 +914,7 @@ final class AdminGuideClaimsTest extends TestCase
     public function testTheRevertRequestValidatesThenOnlyRedirects(): void
     {
     $body = self::methodBody(
-    'src/WordPress/Approval/FrontEndApprovalQueue.php',
+    'src/Review/FrontEndApprovalQueue.php',
     'public function handleRevertRequest'
     );
 
@@ -1064,11 +1070,11 @@ final class AdminGuideClaimsTest extends TestCase
     {
     self::assertStringContainsString(
     "esc_html__('Recent changes'",
-    self::source('src/WordPress/Approval/FrontEndApprovalQueue.php')
+    self::source('src/Review/FrontEndApprovalQueue.php')
     );
     self::assertStringContainsString(
     'public function recentChanges(',
-    self::source('src/WordPress/Database/Repository/ReviewQueueRepository.php'),
+    self::source('src/Review/ReviewQueueRepository.php'),
     'The front-end Recent changes list has no repository method behind it.'
     );
     }
@@ -1079,7 +1085,7 @@ final class AdminGuideClaimsTest extends TestCase
     */
     public function testTheAdminRecentChangesTabIsStillAnEmptyPlaceholder(): void
     {
-    $repository = self::source('src/WordPress/Database/Repository/ReviewQueueRepository.php');
+    $repository = self::source('src/Review/ReviewQueueRepository.php');
 
     // The guard returns before it builds any query, so no row can reach the
     // admin tab. Line endings are normalised first: the file is CRLF on
@@ -1109,7 +1115,7 @@ final class AdminGuideClaimsTest extends TestCase
 
     self::assertStringContainsString(
     '<h2>Resolve this match</h2>',
-    self::source('src/WordPress/Admin/CandidateDetailView.php'),
+    self::source('src/Review/CandidateDetailView.php'),
     'The candidate page no longer renders the Resolve this match panel.'
     );
     }
@@ -1722,7 +1728,7 @@ final class AdminGuideClaimsTest extends TestCase
     {
     $names = [];
 
-    foreach (self::phpFilesIn('src/WordPress') as $file) {
+    foreach ([...self::phpFilesIn('src/WordPress'), ...self::phpFilesIn('src/Review')] as $file) {
     $contents = self::normaliseLineEndings(self::source($file));
 
     // Both name arguments of add_(sub)menu_page: the page title and the

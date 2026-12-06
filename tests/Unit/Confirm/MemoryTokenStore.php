@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ADCT\ParishIntake\Tests\Unit\Confirm;
+
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+use DateTimeImmutable;
+
+final class MemoryTokenStore implements ActionTokenStoreInterface
+{
+    /** @var array<string, ActionTokenRecord> */
+    public array $records = [];
+
+    public function create(ActionTokenRecord $record): void
+    {
+        $this->records[$record->tokenHash] = $record;
+    }
+
+    public function findByHash(string $tokenHash): ?ActionTokenRecord
+    {
+        return $this->records[$tokenHash] ?? null;
+    }
+
+    public function consume(string $tokenHash, ActionTokenBinding $binding, DateTimeImmutable $now): bool
+    {
+        $record = $this->records[$tokenHash] ?? null;
+        if ($record === null || ! $record->binding->equals($binding) || $record->usedAt !== null) {
+            return false;
+        }
+        $this->records[$tokenHash] = new ActionTokenRecord($tokenHash, $record->binding, $record->expiresAt, $now, $record->createdAt);
+
+        return true;
+    }
+
+    /** @return list<string> purpose|subject type|subject id|email */
+    public function bindings(): array
+    {
+        return array_values(array_map(
+            static fn (ActionTokenRecord $r): string => $r->binding->purpose->value . '|' . $r->binding->subjectType
+                . '|' . $r->binding->subjectId . '|' . $r->binding->email,
+            $this->records
+        ));
+    }
+}

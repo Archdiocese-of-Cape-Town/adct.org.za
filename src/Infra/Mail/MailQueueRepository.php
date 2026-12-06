@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Infra\Mail;
 
-use ADCT\ParishIntake\Core\Mail\EmailThreadHeaders;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use DateTimeImmutable;
 use DateTimeZone;

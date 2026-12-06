@@ -13,11 +13,11 @@ use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
 use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
-use ADCT\ParishIntake\WordPress\Auth\ApprovalDecisionHandler;
-use ADCT\ParishIntake\WordPress\Auth\ApprovalEditHandler;
-use ADCT\ParishIntake\WordPress\Auth\ConfirmationDecisionHandler;
-use ADCT\ParishIntake\WordPress\Auth\LoginHandler;
+use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
+use ADCT\ParishIntake\Review\Approval\ApprovalDecisionHandler;
+use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
+use ADCT\ParishIntake\Confirm\ConfirmationDecisionHandler;
+use ADCT\ParishIntake\Review\Login\LoginHandler;
 use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
 use ADCT\ParishIntake\WordPress\Auth\RevertChangeHandler;
 use ADCT\ParishIntake\WordPress\Auth\UnpublishEventHandler;
@@ -77,13 +77,14 @@ final class ActionTokenPurposeTest extends TestCase
             $registered[] = constant(ActionTokenPurpose::class . '::' . $case)->value;
         }
 
-        // ApprovalEditHandler, RevertChangeHandler, UnpublishEventHandler and
-                // NotifyModeChangeHandler are registered for their own fixed purposes, so
-                // those purposes never appear as a name in the registration block.
+        // ApprovalEditHandler, LoginHandler, RevertChangeHandler, UnpublishEventHandler and
+        // NotifyModeChangeHandler are registered for their own fixed purposes, so those
+        // purposes never appear as a name in the registration block.
         $registered[] = self::editHandler()->purpose()->value;
+        $registered[] = self::loginHandler()->purpose()->value;
         $registered[] = self::revertHandler()->purpose()->value;
-                $registered[] = self::unpublishHandler()->purpose()->value;
-                $registered[] = self::notifyModeHandler()->purpose()->value;
+        $registered[] = self::unpublishHandler()->purpose()->value;
+        $registered[] = self::notifyModeHandler()->purpose()->value;
 
         $registered = array_values(array_unique($registered));
         $expected = array_keys(self::handledPurposes());
@@ -168,7 +169,7 @@ final class ActionTokenPurposeTest extends TestCase
 
     private static function loginHandler(): LoginHandler
     {
-        return new LoginHandler(ActionTokenPurpose::LOGIN);
+        return new LoginHandler();
     }
 
     private static function revertHandler(): RevertChangeHandler

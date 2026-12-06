@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\WordPress;
 
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendService;
-use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
+use ADCT\ParishIntake\Confirm\ConfirmationResendService;
+use ADCT\ParishIntake\Review\ReviewQueuePage;
 use ADCT\ParishIntake\WordPress\Context;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -33,7 +33,7 @@ final class ContextTest extends TestCase
         $page = $context->reviewQueuePage();
         $service = (new ReflectionMethod(ReviewQueuePage::class, 'resendService'))->invoke($page);
 
-        self::assertInstanceOf(ConfirmationEmailResendService::class, $service);
+        self::assertInstanceOf(ConfirmationResendService::class, $service);
         self::assertSame($context->confirmationResendService(), $service, 'The page must share the one service.');
     }
 

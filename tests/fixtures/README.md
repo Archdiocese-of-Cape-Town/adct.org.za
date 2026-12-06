@@ -26,7 +26,7 @@ Test inputs for the parsing pipeline.
 | `posters/` | A re-created image-only poster PNG, the email carrying it, and a recorded OCR reply | `tests/Unit/Ocr/OcrPosterFixtureReplayTest.php` |
 | `directory.json` | Shared invented parish/venue/sender directory | many directory-resolution fixtures |
 | `change-notice-directory.json` | Directory used by cancellation/postponement fixtures | `cancellation`, `postponement` |
-| `confirmation-email/` | Local HTML/plain-text snapshots of the submitter preview | `ConfirmationEmailRendererTest` |
+| `confirmation-email/` | Local HTML/plain-text snapshots of the submitter preview | `ConfirmationRendererTest` |
 | `matching/notices.json` | Repeat-matching scenarios | `EventNoticeMatcherTest` |
 | `pdfs/generate.php` | Regenerates the committed PDFs | run by hand: `php tests/fixtures/pdfs/generate.php` |
 | `posters/generate.php` | Regenerates the committed poster PNG | run by hand: `php tests/fixtures/posters/generate.php` |

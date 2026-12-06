@@ -4,10 +4,10 @@ namespace ADCT\ParishIntake\WordPress;
 
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Infra\Settings\Secrets;
-use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
-use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
+use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
+use ADCT\ParishIntake\Review\ReviewQueuePage;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
-use ADCT\ParishIntake\WordPress\Auth\MagicLinkLoginRequestPage;
+use ADCT\ParishIntake\Review\Login\MagicLinkLoginRequestPage;
 use ADCT\ParishIntake\WordPress\Database\SchemaInstaller;
 use ADCT\ParishIntake\WordPress\Events\EventEditor;
 use ADCT\ParishIntake\WordPress\Events\EventPostType;
@@ -136,7 +136,7 @@ final class LegacyModule implements Module
         $this->hook('admin_post_adct_pi_candidate_save', $page, 'handleSave');
         $this->hook('admin_post_adct_pi_candidate_raw_message', $page, 'handleRawMessage');
         $this->hook('admin_post_adct_pi_candidate_attachment', $page, 'handleAttachment');
-        $this->hook(ReviewQueuePage::PROMOTE_SOURCE_ACTION, $page, 'handlePromoteSource');
+        $this->hook('admin_post_' . ReviewQueuePage::PROMOTE_SOURCE_ACTION, $page, 'handlePromoteSource');
         $this->hook('admin_post_' . ReviewQueuePage::CREATE_MANUAL_ACTION, $page, 'handleCreateManual');
         $this->hook('admin_post_' . ReviewQueuePage::RESOLVE_MATCH_ACTION, $page, 'handleResolveMatch');
         $this->hook('admin_post_' . ReviewQueuePage::RESEND_CONFIRMATION_ACTION, $page, 'handleResendConfirmation');
@@ -148,6 +148,8 @@ final class LegacyModule implements Module
         $this->hook('admin_post_' . FrontEndApprovalQueue::REVERT_ACTION, $queue, 'handleRevertRequest');
         $this->hook('init', $login, 'register', 11);
         $this->hook('admin_post_' . MagicLinkLoginRequestPage::ACTION, $login, 'handleRequest');
+        // Signed-out deans are the point: admin-post.php runs only the nopriv hook for them.
+        $this->hook('admin_post_nopriv_' . MagicLinkLoginRequestPage::ACTION, $login, 'handleRequest');
     }
 
     private function intake(): void

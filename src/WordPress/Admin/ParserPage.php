@@ -2,7 +2,7 @@
 
 namespace ADCT\ParishIntake\WordPress\Admin;
 
-use ADCT\ParishIntake\Core\Approval\ApprovalReminderSettings;
+use ADCT\ParishIntake\Review\Approval\ApprovalReminderSettings;
 use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
@@ -25,7 +25,6 @@ use ADCT\ParishIntake\Infra\Audit\SettingsAuditRecorder;
 use ADCT\ParishIntake\Infra\Settings\Secrets;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Ai\OpenAiCompatibleProvider;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalReminderOptionReader;
 use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
 use ADCT\ParishIntake\WordPress\Database\Schema;
@@ -479,7 +478,7 @@ final class ParserPage
         // Checkbox absence is the "off" signal, so the switch is always written
         // and never silently left at a previous value.
         update_option(
-            ApprovalReminderOptionReader::ENABLED_OPTION,
+            ApprovalReminderSettings::ENABLED_OPTION,
             isset($_POST['approval_reminders_enabled']) ? '1' : '0'
         );
 
@@ -492,7 +491,7 @@ final class ParserPage
         // An unusable submitted period keeps the stored one rather than
         // silently reverting the operator's other settings.
         if (is_int($reminderDays)) {
-            update_option(ApprovalReminderOptionReader::DAYS_OPTION, (string) $reminderDays);
+            update_option(ApprovalReminderSettings::DAYS_OPTION, (string) $reminderDays);
         }
 
         foreach (self::CONFIDENCE_SETTINGS as $key => [$option, $default]) {
@@ -1164,7 +1163,7 @@ final class ParserPage
             'ocr_api_key_is_constant' => $secretLookup->isConstantConfigured(Secrets::OCR_API_KEY),
             'ocr_api_key_is_saved' => $secretLookup->hasStoredOption(Secrets::OCR_API_KEY),
             'approval_reminders_enabled' => get_option(
-                ApprovalReminderOptionReader::ENABLED_OPTION,
+                ApprovalReminderSettings::ENABLED_OPTION,
                 '1'
             ) === '1',
             'approval_reminders_days' => $this->reminderDays(),
@@ -1180,7 +1179,7 @@ final class ParserPage
     {
         $days = filter_var(
             get_option(
-                ApprovalReminderOptionReader::DAYS_OPTION,
+                ApprovalReminderSettings::DAYS_OPTION,
                 ApprovalReminderSettings::DEFAULT_DAYS
             ),
             FILTER_VALIDATE_INT,

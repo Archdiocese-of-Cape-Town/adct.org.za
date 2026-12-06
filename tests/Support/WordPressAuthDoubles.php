@@ -183,6 +183,10 @@ namespace ADCT\ParishIntake\WordPress\Auth {
             public int $ID = 0;
             public string $user_email = '';
             public int $user_status = 0;
+            /** @var list<string> */
+            public array $roles = [];
+            /** @var array<string, bool> */
+            public array $caps = [];
 
             public function __construct(int $id = 0, string $email = '', int $userStatus = 0)
             {

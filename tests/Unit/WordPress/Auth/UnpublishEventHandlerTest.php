@@ -21,7 +21,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Auth {
     use ADCT\ParishIntake\Infra\Mail\MailPriority;
     use ADCT\ParishIntake\Core\Ports\OccurrenceMaintenanceInterface;
     use ADCT\ParishIntake\Infra\Mail\MailerInterface;
-    use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
+    use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
     use ADCT\ParishIntake\WordPress\Auth\UnpublishEventHandler;
     use ADCT\ParishIntake\WordPress\Events\EventListingGeneration;
     use ADCT\ParishIntake\WordPress\Events\EventOccurrenceHooks;

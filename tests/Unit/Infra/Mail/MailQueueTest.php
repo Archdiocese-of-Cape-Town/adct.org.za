@@ -6,7 +6,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Mail {
 
     require_once __DIR__ . '/../../../Support/MailQueueWordPressStubs.php';
 
-    use ADCT\ParishIntake\Core\Mail\EmailThreadHeaders;
+    use ADCT\ParishIntake\Infra\Mail\EmailThreadHeaders;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
     use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
     use ADCT\ParishIntake\Infra\Mail\MailPriority;

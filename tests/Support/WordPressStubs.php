@@ -450,7 +450,7 @@ namespace ADCT\ParishIntake\WordPress\Admin {
     }
 }
 
-namespace ADCT\ParishIntake\WordPress\Approval {
+namespace ADCT\ParishIntake\Review\Approval {
 
     /**
      * Stand-ins for the WordPress functions the approval surfaces call.
@@ -468,7 +468,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
      * again in tearDown().
      */
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\wp_die')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\wp_die')) {
         /**
          * Real wp_die() ends the request, which no assertion could observe.
          * Throwing \AdctTestWpDie instead carries the response status a guard
@@ -483,7 +483,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\selected')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\selected')) {
         function selected(mixed $current, mixed $value, bool $echo = true): string
         {
             $markup = (string) $current === (string) $value ? " selected='selected'" : '';
@@ -496,7 +496,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\checked')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\checked')) {
         function checked(mixed $current, mixed $value, bool $echo = true): string
         {
             $markup = (string) $current === (string) $value ? " checked='checked'" : '';
@@ -509,7 +509,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\add_action')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\add_action')) {
         /**
          * Records the hook rather than firing it, so a test can assert that
          * registration happened on the right hook with the right callable.
@@ -522,35 +522,35 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\__')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\__')) {
         function __(string $text, string $domain = 'default'): string
         {
             return $text;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\esc_html__')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\esc_html__')) {
         function esc_html__(string $text, string $domain = 'default'): string
         {
             return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\esc_html')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\esc_html')) {
         function esc_html(mixed $value): string
         {
             return htmlspecialchars(is_string($value) ? $value : '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\wp_unslash')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\wp_unslash')) {
         function wp_unslash(mixed $value): mixed
         {
             return is_string($value) ? stripslashes($value) : $value;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\wp_nonce_field')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\wp_nonce_field')) {
         /**
          * Same contract as the global copy above, declared again in this
          * namespace because FrontEndApprovalQueueTest already declared one that
@@ -569,7 +569,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\wp_verify_nonce')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\wp_verify_nonce')) {
         /**
          * Answers only for the nonce minted for exactly this action, so a
          * handler that verifies the wrong action — here the one carrying the

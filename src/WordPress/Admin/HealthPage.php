@@ -15,9 +15,9 @@ use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
 use ADCT\ParishIntake\Infra\Mail\MailQueue;
 use ADCT\ParishIntake\Intake\InboundMessageRepository;
 use ADCT\ParishIntake\Intake\MailboxRepository;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalReminderOptionReader;
+use ADCT\ParishIntake\Review\ReviewQueueRepository;
+use ADCT\ParishIntake\Review\Approval\ApprovalReminderSettings;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
 use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
 use DateTimeImmutable;
@@ -93,7 +93,7 @@ final class HealthPage extends AdminScreen
         $page = (int) $requestedPage;
         $sources = $this->sources->findForAdmin([], 100, ($page - 1) * 100);
         $sourceCount = $this->sources->countForAdmin([]);
-        $reminders = (new ApprovalReminderOptionReader())->read();
+        $reminders = ApprovalReminderSettings::fromOptions();
         $overdueApprovals = $reminders->enabled
             ? ($this->reviewQueue)()->countOverdueApprovals($this->reminderCutoff($reminders->days))
             : 0;
