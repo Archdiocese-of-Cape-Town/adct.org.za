@@ -32,7 +32,7 @@ use ADCT\ParishIntake\Tests\Support\NotifyModeClock;
 use ADCT\ParishIntake\Tests\Support\NotifyModeDatabase;
 use ADCT\ParishIntake\Review\Approval\ApprovalNoticeJob;
 use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
-use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
+use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
 use DateTimeImmutable;

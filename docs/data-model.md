@@ -195,7 +195,7 @@ The Inbox shows received, extracting, parsed, failed and ignored messages to use
 
 Normal intake persists `possible_missed_event_after_skipped_section` as a generic count-only warning in the existing `error` operator-note column, including when no candidate is created. The warning and normalized body are written together in the guarded `extracting` → `parsed` transition; a write failure remains a processing failure. A clean retry clears the old note, while candidate replacement and non-draft preservation are unchanged. No new schema or migration is needed.
 
-Browser OCR writes nothing here (ADR 0018). tesseract.js runs in the reviewer's browser and populates the description field on screen; the text is never posted back, so `extracted_text` and `extraction_method` are left exactly as ingestion and PDF extraction set them (an image keeps `none`), and OCR itself adds no schema. The only new server-side effect of showing a poster is that `WordPressPreviewableImageRepository` reads the existing row — selecting the fields needed to validate and serve it — without modifying it.
+Browser OCR writes nothing here (ADR 0018). tesseract.js runs in the reviewer's browser and populates the description field on screen; the text is never posted back, so `extracted_text` and `extraction_method` are left exactly as ingestion and PDF extraction set them (an image keeps `none`), and OCR itself adds no schema. The only new server-side effect of showing a poster is that `Review\Attachments\PosterImages` reads the existing row — selecting the fields needed to validate and serve it — without modifying it.
 
 ### `adct_pi_event_candidates`
 | Column | Notes |
@@ -281,7 +281,7 @@ An event's link to the poster or bulletin it came from is **not a column**. It i
 
 `post_parent` records *that* a file belongs to an event. It cannot record *which* of three files is the poster — a bulletin PDF parented to an event and its poster image parented to the same event are indistinguishable to WordPress — so the ordered meta key carries the role. Both are written on promotion and cleared together on removal, and the front end reads **only** the meta key. A broad `get_children()` over the event would render whatever happened to be attached, promoted or not, so it is never used ([ADR 0025](decisions/0025-promotion-is-explicit-and-the-media-library-copy-is-the-source-material.md) decision 6).
 
-The `poster` role is the only one that calls `set_post_thumbnail()`, which is what fills the existing `<figure class="adct-event__poster">` in `templates/single-adct_event.php` and the JSON-LD `image` in `PublicEventPage::jsonLd()`.
+The `poster` role is the only one that calls `set_post_thumbnail()`, which is what fills the existing `<figure class="adct-event__poster">` in `templates/single-adct_event.php` and the JSON-LD `image` in `Public\EventPage::jsonLd()`.
 
 The media copy is a real file in `wp-content/uploads`, named `adct-source-<hex>.<ext>` by the plugin. `original_filename` is the parish-supplied name kept as **display text only**: no path component of the stored file derives from it, and it is escaped on every render. Parish filenames are attacker-controlled and land in a web-servable directory.
 
@@ -297,7 +297,7 @@ The `latitude` / `longitude` pair is also what makes the public "near me" sort w
 ### `adct_pi_event_changes`
 event_id, candidate_id (nullable), actor (user id / email), kind (`update`, `contact_change`, `cancel`, `postpone`, `revert`, `unpublish`), before_payload JSON, after_payload JSON, notified_at, reverted_by, reverted_at. The JSON snapshots are stored as `longtext`. Every change to a published event is written here, so approvers can see what changed and **revert with one click** ([ADR 0008](decisions/0008-approval-by-dean-or-archdiocese-reviewer.md)).
 
-`notified_at` is written by the `queue_change_notices` job, not by the change itself: it records that the before/after notice reached the people entitled to read it, which is a fact about mail and not about the event. A NULL there means the change is still owed a notice, which is what lets the job resume after a crash without mailing twice — the write is the checkpoint. The trail is also readable in the admin: `ChangeHistoryRepository` selects this table's newest 25 rows for one event and `ChangeHistoryBox` renders them on the event edit screen, so a dean answering "what did this look like before?" reads the event rather than searching an old inbox. Both sides of a row must decode before anything is diffed; a row whose payloads cannot be read says so rather than reporting every field as cleared, which is what `ChangeDiff` would otherwise do ([ADR 0023](decisions/0023-injected-publication-authority-policy.md)). The box is read-only by design: a revert or unpublish button there would be a second, unaudited path to the same transitions that the mailed token flow already performs permissioned.
+`notified_at` is written by the `queue_change_notices` job, not by the change itself: it records that the before/after notice reached the people entitled to read it, which is a fact about mail and not about the event. A NULL there means the change is still owed a notice, which is what lets the job resume after a crash without mailing twice — the write is the checkpoint. The trail is also readable in the admin: `ChangeHistoryBox` selects this table's newest 25 rows for one event and renders them on the event edit screen, so a dean answering "what did this look like before?" reads the event rather than searching an old inbox. Both sides of a row must decode before anything is diffed; a row whose payloads cannot be read says so rather than reporting every field as cleared, which is what `ChangeDiff` would otherwise do ([ADR 0023](decisions/0023-injected-publication-authority-policy.md)). The box is read-only by design: a revert or unpublish button there would be a second, unaudited path to the same transitions that the mailed token flow already performs permissioned.
 
 ### `adct_pi_action_tokens`
 token_hash, purpose, subject_type/subject_id, normalized email, expires_at, used_at, created_ip. The link contains 32 cryptographically random bytes encoded as unpadded base64url; only its SHA-256 hash is stored here. Tokens are single-use and bound to all four values: hash, purpose, subject and email. `created_ip` is NULL; rate limits use keyed hashes rather than storing raw IP addresses.
@@ -371,9 +371,9 @@ filter dropdown and the tests cannot drift apart:
 | `candidate_created_by_hand` | event candidate | `ReviewQueueRepository::createManualCandidate()` |
 | `change_reverted` | event change | `RevertChangeHandler` |
 | `approver_notify_mode_changed` | approval preference | `NotifyModeChangeHandler`, in the save transaction |
-| `event_published` | event | `WordPressPublicationStore`, in the publish transaction |
-| `source_material_promoted` | event | `WordPressSourceMaterialStore`, at promotion time, naming the media id, role and intake attachment id |
-| `source_material_removed` | event | `WordPressSourceMaterialStore`, on removal, naming the same three values |
+| `event_published` | event | `PublicationStore`, in the publish transaction |
+| `source_material_promoted` | event | `SourceMaterialStore`, at promotion time, naming the media id, role and intake attachment id |
+| `source_material_removed` | event | `SourceMaterialStore`, on removal, naming the same three values |
 | `contact_verified`, `contact_blocked`, `contact_unblocked`, `contact_linked`, `contact_confirmed`, `contact_edited`, `contact_removed` | parish contact | `ContactAuditRecorder` on the senders screen |
 | `settings_updated` | settings | `SettingsAuditRecorder` |
 

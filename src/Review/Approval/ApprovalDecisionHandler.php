@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Review\Approval;
 
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
+use ADCT\ParishIntake\Publish\CandidatePublisher;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Mail\MailPriority;
 use ADCT\ParishIntake\Infra\Mail\OutboundEmail;

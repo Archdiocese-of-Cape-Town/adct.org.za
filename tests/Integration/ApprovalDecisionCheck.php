@@ -17,7 +17,7 @@ use ADCT\ParishIntake\Review\Approval\ReviewerNotificationPreference;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Review\Approval\ApprovalDecisionHandler;
 use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
-use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
+use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
 use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;

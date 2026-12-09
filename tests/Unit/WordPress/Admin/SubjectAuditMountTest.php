@@ -26,8 +26,8 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
     use ADCT\ParishIntake\Core\Events\RRulePresetMapper;
     use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
-    use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
-    use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
+    use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+    use ADCT\ParishIntake\Publish\CandidatePublisher;
     use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
     use ADCT\ParishIntake\WordPress\Admin\ParishesPage;
     use ADCT\ParishIntake\Review\ReviewQueuePage;
@@ -41,7 +41,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
     use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
     use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
     use ADCT\ParishIntake\WordPress\Directory\DirectoryImportService;
-    use ADCT\ParishIntake\WordPress\Events\EventEditor;
+    use ADCT\ParishIntake\Publish\Events\EventEditor;
     use DateTimeImmutable;
     use DateTimeZone;
     use PHPUnit\Framework\TestCase;

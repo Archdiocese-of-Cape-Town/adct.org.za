@@ -8,9 +8,8 @@ use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
 use ADCT\ParishIntake\Core\Events\EventValidator;
 use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\OccurrenceMaintenanceInterface;
-use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
-use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
+use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+use ADCT\ParishIntake\Publish\CandidatePublisher;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
@@ -18,12 +17,13 @@ use ADCT\ParishIntake\Review\Approval\ApprovalDecisionHandler;
 use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
 use ADCT\ParishIntake\Confirm\ConfirmationDecisionHandler;
 use ADCT\ParishIntake\Review\Login\LoginHandler;
-use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
-use ADCT\ParishIntake\WordPress\Auth\RevertChangeHandler;
-use ADCT\ParishIntake\WordPress\Auth\UnpublishEventHandler;
+use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
+use ADCT\ParishIntake\Publish\RevertChangeHandler;
+use ADCT\ParishIntake\Publish\UnpublishEventHandler;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
-use ADCT\ParishIntake\WordPress\Events\EventListingGeneration;
+use ADCT\ParishIntake\Publish\Events\EventListingGeneration;
+use ADCT\ParishIntake\Publish\Events\Occurrences;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
 
@@ -183,7 +183,7 @@ final class ActionTokenPurposeTest extends TestCase
             ),
             self::createStub(MailerInterface::class),
             $clock,
-            self::createStub(OccurrenceMaintenanceInterface::class),
+            self::createStub(Occurrences::class),
             new EventListingGeneration(),
             new DateTimeZone('Africa/Johannesburg')
         );
@@ -200,7 +200,7 @@ final class ActionTokenPurposeTest extends TestCase
                 ),
                 self::createStub(MailerInterface::class),
                 $clock,
-                self::createStub(OccurrenceMaintenanceInterface::class),
+                self::createStub(Occurrences::class),
                 new EventListingGeneration(),
                 new DateTimeZone('Africa/Johannesburg')
             );

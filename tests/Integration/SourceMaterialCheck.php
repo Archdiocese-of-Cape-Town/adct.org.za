@@ -1,7 +1,7 @@
 <?php
 
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
+use ADCT\ParishIntake\Publish\SourceAttachment;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Audit\ActorResolver;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
@@ -10,9 +10,7 @@ use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\WordPress\Database\WordPressRetentionStore;
-use ADCT\ParishIntake\WordPress\Publishing\WordPressEventMeta;
-use ADCT\ParishIntake\WordPress\Publishing\WordPressMediaLibraryGateway;
-use ADCT\ParishIntake\WordPress\Publishing\WordPressSourceMaterialStore;
+use ADCT\ParishIntake\Publish\SourceMaterialStore;
 
 /**
  * Promotion against a real WordPress runtime (#172).
@@ -109,11 +107,9 @@ final class SourceMaterialCheck
             }
 
             $connection = new WordPressDatabaseConnection($wpdb);
-            $store = new WordPressSourceMaterialStore(
+            $store = new SourceMaterialStore(
                 new AttachmentRepository($connection),
                 $storage,
-                new WordPressMediaLibraryGateway(),
-                new WordPressEventMeta(),
                 new ActorResolver(),
                 new AuditLogRepository($connection, new SystemClock())
             );
@@ -367,9 +363,7 @@ final class SourceMaterialCheck
                 InboundMailStorageReaderInterface $storage,
                 string $posterRelativePath
             ): void {
-        $meta = new WordPressEventMeta();
-
-        if ($meta->readSourceAttachmentIds($eventId) !== []) {
+        if (! in_array(get_post_meta($eventId, SourceMaterialStore::META_KEY, true), [[], ''], true)) {
             $fail('A published event recorded source material nobody promoted.');
         }
 

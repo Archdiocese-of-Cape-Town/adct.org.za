@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Events\EventListingGeneration;
-use ADCT\ParishIntake\WordPress\Events\EventEditor;
+use ADCT\ParishIntake\Publish\Events\EventListingGeneration;
+use ADCT\ParishIntake\Publish\Events\EventEditor;
 use ADCT\ParishIntake\WordPress\Plugin;
 
 final class PublicationCheck

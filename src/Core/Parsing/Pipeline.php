@@ -2,7 +2,7 @@
 
 namespace ADCT\ParishIntake\Core\Parsing;
 
-use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
+use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Parsing\Contracts\StageInterface;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 
@@ -164,7 +164,7 @@ final class Pipeline
     private function ocrStartIndex(array $blocks): ?int
     {
         foreach ($blocks as $position => $block) {
-            if (str_contains($block->getSourceText(), OcrTextEnrichmentService::SECTION_HEADING)) {
+            if (str_contains($block->getSourceText(), OcrExtractionResult::SECTION_HEADING)) {
                 return $position;
             }
         }

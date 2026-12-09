@@ -45,8 +45,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
 
     use ADCT\ParishIntake\Core\Events\EventValidator;
         use ADCT\ParishIntake\Core\Ports\ClockInterface;
-        use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
-        use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
+        use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+        use ADCT\ParishIntake\Publish\CandidatePublisher;
         use ADCT\ParishIntake\Review\CandidateDetailView;
         use ADCT\ParishIntake\Review\CandidateEditForm;
         use ADCT\ParishIntake\Review\ReviewQueuePage;

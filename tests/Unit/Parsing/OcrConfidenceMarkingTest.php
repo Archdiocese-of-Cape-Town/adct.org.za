@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Parsing;
 
-use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
+use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Parsing\ParseOutcome;
 use ADCT\ParishIntake\Core\Parsing\ParseResult;
@@ -41,7 +41,7 @@ final class OcrConfidenceMarkingTest extends TestCase
 
     /** The same event, with the OCR section appended exactly as the stage appends it. */
     private const OCR_BODY = self::EVENT_LINES . "\n\n"
-        . OcrTextEnrichmentService::SECTION_HEADING . "\n\n"
+        . OcrExtractionResult::SECTION_HEADING . "\n\n"
         . "parish-poster.png\n"
         . self::EVENT_LINES;
 

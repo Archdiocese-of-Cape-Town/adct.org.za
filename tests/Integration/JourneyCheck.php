@@ -22,7 +22,7 @@ use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\Intake\MailboxSettings;
 use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
 use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Events\EventPostType;
+use ADCT\ParishIntake\Publish\Events\EventPostType;
 use ADCT\ParishIntake\WordPress\Plugin;
 
 /**

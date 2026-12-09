@@ -238,9 +238,9 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
 
     use ADCT\ParishIntake\Core\Auth\Capabilities;
     use ADCT\ParishIntake\Core\Events\EventValidator;
-    use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
+    use ADCT\ParishIntake\Publish\CandidatePublisher;
         use ADCT\ParishIntake\Core\Ports\ClockInterface;
-        use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
+        use ADCT\ParishIntake\Publish\PublicationStoreInterface;
     use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
     use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;

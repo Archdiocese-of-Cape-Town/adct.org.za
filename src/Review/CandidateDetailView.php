@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Review;
 
-use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
+use ADCT\ParishIntake\Publish\SourceAttachment;
 use ADCT\ParishIntake\Core\Review\CandidateEditResult;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use DateTimeImmutable;

@@ -7,7 +7,7 @@ namespace {
 require_once __DIR__ . '/../../../Support/WordPressCapabilityStubs.php';
 
     if (! function_exists('get_permalink')) {
-            // WordPress takes a post object as well as an id. `PublicEventPage::jsonLd()`
+            // WordPress takes a post object as well as an id. `Public\EventPage::jsonLd()`
             // passes one, and `phpunit.xml.dist` has no bootstrap, so whichever of the
             // two declarations loads first has to be the union.
             function get_permalink($post = 0, bool $leavename = false): string|false
@@ -51,9 +51,9 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
     use ADCT\ParishIntake\Core\Events\EventValidator;
     use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
-    use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
-    use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
-    use ADCT\ParishIntake\Core\Publishing\Publication;
+    use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+    use ADCT\ParishIntake\Publish\CandidatePublisher;
+    use ADCT\ParishIntake\Publish\Publication;
     use ADCT\ParishIntake\Infra\Mail\MailerInterface;
     use ADCT\ParishIntake\Infra\Mail\MailPriority;
     use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
@@ -1074,7 +1074,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
 
         /**
                          * Records the publication the store performed, so a second call takes the
-                         * already-published path exactly as WordPressPublicationStore would.
+                         * already-published path exactly as PublicationStore would.
          */
                         public function markPublished(int $eventId): void
                         {
@@ -1347,12 +1347,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
      * a refusal published nothing and a recovery published only once.
      *
      * The row is read from the fake database at publish time rather than held as
-     * a snapshot, because WordPressPublicationStore reads the candidate inside the
+     * a snapshot, because PublicationStore reads the candidate inside the
      * same call and a store holding a pre-decision snapshot would refuse every
      * publication for the wrong reason.
      *
      * Re-publishing an already published candidate is idempotent here, exactly as
-     * WordPressPublicationStore::publish() is: it returns the existing event
+     * PublicationStore::publish() is: it returns the existing event
      * instead of writing a second post. Recovery re-enters complete(), so a
      * non-idempotent fake would report a double publication that the real store
      * never performs.

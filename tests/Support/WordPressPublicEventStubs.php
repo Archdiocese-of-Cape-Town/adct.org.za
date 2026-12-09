@@ -3,60 +3,76 @@
 declare(strict_types=1);
 
 /**
- * Stand-ins for the WordPress calls the public event page makes (issue #172).
+ * Stand-ins for the WordPress calls src/Public makes, so the event page, listing and ICS feed run
+ * without WordPress. `get_children()` records every call in `adct_test_children_queries`, so a test
+ * can prove the event page never asks for an event's attachments (issue #172).
  *
- * They exist for one reason: to let `PublicEventPage::viewForPost()` be
- * exercised end to end without WordPress, so the assertions can be about the
- * array the real template consumes rather than about a private method.
- *
- * Several carry the weight of the design and are therefore driven by their own
- * globals rather than answering with a constant:
- *
- *  - `get_children()` records every call in `adct_test_children_queries`. This
- *    is the trap the front end has to avoid: a promoted file is a child of the
- *    event because WordPress records the parent on the copy, so a broad "show
- *    me this event's attachments" query would find a file nobody decided to
- *    publish and put it on a public page. A stub that answered `[]` would let
- *    that bug pass; one that records the call and returns matching children
- *    will not.
- *  - `has_post_thumbnail()` and `wp_get_attachment_image_src()` read the
- *    thumbnail global, so a test can pose "promoted a poster" against the real
- *    code path that decides whether the poster figure renders.
- *  - `wp_strip_all_tags()` strips rather than escapes, exactly as WordPress
- *    does. A stub that escaped would make the escaping tests pass for the wrong
- *    reason.
+ * The Public-namespace stubs read per-test globals: `adct_public_posts` (id => post),
+ * `adct_public_terms` (list of WP_Term), `adct_public_object_terms` (event id => list of WP_Term),
+ * `adct_public_transients`, and `adct_publishing_meta` (post id => meta key => value).
  */
 namespace {
 
     if (! defined('OBJECT')) {
-        // WordPress's object-constant. The default parameter of `get_children()`
-        // names it, so the stub set has to define it before the function is even
-        // declared -- without it the file fatals at include time.
         define('OBJECT', 'OBJECT');
+    }
+    if (! defined('ARRAY_A')) {
+        define('ARRAY_A', 'ARRAY_A');
+    }
+
+    if (! class_exists('WP_Post', false)) {
+        /** The same shape as the other suites' WP_Post, whichever loads first. */
+        class WP_Post
+        {
+            public int $ID = 0;
+            public string $post_title = '';
+            public string $post_content = '';
+            public string $post_excerpt = '';
+            public string $post_status = 'publish';
+            public string $post_type = 'adct_event';
+
+            public function __construct(int $id = 0)
+            {
+                $this->ID = $id;
+            }
+        }
+    }
+
+    if (! class_exists('WP_Term', false)) {
+        class WP_Term
+        {
+            public int $term_id = 0;
+            public string $name = '';
+            public string $slug = '';
+            public int $object_id = 0;
+        }
+    }
+
+    if (! class_exists('WP_REST_Response', false)) {
+        class WP_REST_Response
+        {
+            public function __construct(public mixed $data = null)
+            {
+            }
+
+            public function get_data(): mixed
+            {
+                return $this->data;
+            }
+        }
     }
 
     if (! function_exists('get_children')) {
-        /**
-         * The broad query #172 forbids on the front end. It answers with the
-         * children the test described, so a caller that uses it gets plausible
-         * data back and the assertion that it did not use it is what fails.
-         */
+        /** Answers with the described children, so a caller that uses it gets data and the assertion fails. */
         function get_children(array $args = [], string $output = OBJECT): array
         {
             $GLOBALS['adct_test_children_queries'][] = $args;
-
             $parentId = (int) ($args['post_parent'] ?? 0);
-            if ($parentId < 1) {
-                return [];
-            }
-
             $children = [];
             foreach ($GLOBALS['adct_test_media_posts'] ?? [] as $id => $described) {
-                if ((int) ($described['post_parent'] ?? 0) !== $parentId) {
-                    continue;
+                if ($parentId > 0 && (int) ($described['post_parent'] ?? 0) === $parentId) {
+                    $children[] = (object) ['ID' => (int) $id];
                 }
-
-                $children[] = (object) ['ID' => (int) $id];
             }
 
             return $children;
@@ -73,37 +89,22 @@ namespace {
     }
 
     if (! function_exists('wp_get_attachment_image_src')) {
-        /**
-         * Answered from `adct_test_media_posts` so a test can pose a thumbnail
-         * whose file is not where WordPress would put it.
-         */
         function wp_get_attachment_image_src(int $attachmentId, string $size = 'thumbnail', bool $icon = false): array|false
         {
             $described = $GLOBALS['adct_test_media_posts'][$attachmentId] ?? [];
             $url = (string) ($described['url'] ?? ('https://adct.org.za/wp-content/uploads/site-' . $attachmentId . '.jpg'));
-            $width = (int) ($described['width'] ?? 1200);
-            $height = (int) ($described['height'] ?? 1600);
 
-            return [$url, $width, $height, false];
+            return [$url, (int) ($described['width'] ?? 1200), (int) ($described['height'] ?? 1600), false];
         }
     }
 
     if (! function_exists('wp_strip_all_tags')) {
-        /**
-         * Strips, not escapes. This is the difference the escaping assertions
-         * depend on: `wp_strip_all_tags()` must remove markup before the
-         * description is escaped again on render.
-         */
+        /** Strips rather than escapes, as WordPress does, so escaping tests cannot pass for the wrong reason. */
         function wp_strip_all_tags(string $text, bool $removeBreaks = false): string
         {
-            $text = preg_replace('@<(script|style)[^>]*?>.*?</\\1>@si', '', $text);
-            $text = strip_tags((string) $text);
+            $text = strip_tags((string) preg_replace('@<(script|style)[^>]*?>.*?</\\1>@si', '', $text));
 
-            if ($removeBreaks) {
-                $text = preg_replace('/[\r\n\t ]+/', ' ', $text);
-            }
-
-            return trim($text);
+            return trim($removeBreaks ? (string) preg_replace('/[\r\n\t ]+/', ' ', $text) : $text);
         }
     }
 
@@ -115,15 +116,10 @@ namespace {
     }
 
     if (! function_exists('get_permalink')) {
-        /**
-         * WordPress accepts a post object here as well as an id, and
-         * `PublicEventPage::jsonLd()` passes one. Two stubs in the suite declared
-         * an `int`-only signature; this one is the union WordPress actually has,
-         * so the real call site works whichever file happened to load first.
-         */
+        /** WordPress accepts a post object as well as an id. */
         function get_permalink($post = 0, bool $leavename = false): string|false
         {
-            $postId = $post instanceof WP_Post ? $post->ID : (int) $post;
+            $postId = is_object($post) ? $post->ID : (int) $post;
 
             return 'https://adct.org.za/events/event-' . $postId . '/';
         }
@@ -139,45 +135,167 @@ namespace {
     }
 }
 
-namespace ADCT\ParishIntake\WordPress\Events {
+namespace ADCT\ParishIntake\Public {
 
-    /**
-     * `sanitize_text_field()` is what `PublicEventPage` resolves: production code
-     * namespaced into the Events namespace imports the function from there.
-     */
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\sanitize_text_field')) {
-        function sanitize_text_field(string $text): string
-        {
-            return trim(strip_tags($text));
-        }
-    }
-
-    /**
-     * Only ever called by `PublicIcsFeed::url()` with an array of arguments, which
-     * is the signature WordPress prefers. The generated URL is not what these
-     * tests are about, but it does have to be a real URL for the template's
-     * `esc_url()` assertions to mean anything.
-     */
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\home_url')) {
+    if (! function_exists('ADCT\ParishIntake\Public\home_url')) {
         function home_url(string $path = ''): string
         {
             return 'https://adct.org.za' . $path;
         }
-    }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\add_query_arg')) {
-        function add_query_arg(string|array $key, string|int|array|null $value = null): string
+        function rest_url(string $path = ''): string
         {
-            $base = 'https://adct.org.za/';
-            $arguments = [];
+            return 'https://adct.org.za/wp-json/' . ltrim($path, '/');
+        }
 
-            if (is_string($key) && $key !== '') {
-                $arguments = [$key => is_array($value) ? '' : (string) $value];
-            } elseif (is_array($key)) {
-                $arguments = $key;
+        /** Both WordPress call shapes: (array, url) and (key, value, url); false or null removes a key. */
+        function add_query_arg(mixed ...$args): string
+        {
+            $params = is_array($args[0]) ? $args[0] : [$args[0] => $args[1]];
+            $url = (string) ($args[is_array($args[0]) ? 1 : 2] ?? ($_SERVER['REQUEST_URI'] ?? '/'));
+            [$path, $query] = array_pad(explode('?', $url, 2), 2, '');
+            parse_str($query, $existing);
+            $merged = array_filter(array_merge($existing, $params), static fn ($value) => $value !== false && $value !== null);
+
+            return $path . ($merged === [] ? '' : '?' . http_build_query($merged));
+        }
+
+        function remove_query_arg(array|string $keys, ?string $url = null): string
+        {
+            return add_query_arg(array_fill_keys((array) $keys, false), $url ?? ($_SERVER['REQUEST_URI'] ?? '/'));
+        }
+
+        function wp_parse_url(string $url, int $component = -1): mixed
+        {
+            return parse_url($url, $component);
+        }
+
+        function wp_unslash(mixed $value): mixed
+        {
+            return $value;
+        }
+
+        function sanitize_text_field(string $text): string
+        {
+            return trim(strip_tags($text));
+        }
+
+        function esc_html(mixed $text): string
+        {
+            return htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+
+        function esc_attr(mixed $text): string
+        {
+            return esc_html($text);
+        }
+
+        function esc_url(mixed $url): string
+        {
+            return esc_html($url);
+        }
+
+        function esc_url_raw(mixed $url): string
+        {
+            return (string) $url;
+        }
+
+        function absint(mixed $value): int
+        {
+            return abs((int) $value);
+        }
+
+        function selected(mixed $current, mixed $value, bool $echo = true): string
+        {
+            return (string) $current === (string) $value ? " selected='selected'" : '';
+        }
+
+        function checked(mixed $current, mixed $value, bool $echo = true): string
+        {
+            return (string) $current === (string) $value ? " checked='checked'" : '';
+        }
+
+        function is_wp_error(mixed $value): bool
+        {
+            return $value instanceof \WP_Error;
+        }
+
+        function get_post_meta(int $postId, string $key = '', bool $single = false): mixed
+        {
+            $meta = $GLOBALS['adct_publishing_meta'][$postId] ?? [];
+
+            return $key === '' ? $meta : ($meta[$key] ?? '');
+        }
+
+        function get_post(int $postId): mixed
+        {
+            return $GLOBALS['adct_public_posts'][$postId] ?? null;
+        }
+
+        /** Published posts named by post__in, in that order. */
+        function get_posts(array $args): array
+        {
+            $posts = [];
+            foreach ($args['post__in'] ?? [] as $id) {
+                $post = $GLOBALS['adct_public_posts'][$id] ?? null;
+                if ($post !== null && $post->post_status === ($args['post_status'] ?? 'publish')) {
+                    $posts[] = $post;
+                }
             }
 
-            return $base . '?' . http_build_query($arguments);
+            return $posts;
+        }
+
+        function get_the_title(mixed $post): string
+        {
+            return (string) $post->post_title;
+        }
+
+        function update_meta_cache(string $type, array $ids): bool
+        {
+            return true;
+        }
+
+        function get_terms(array $args): array
+        {
+            return $GLOBALS['adct_public_terms'] ?? [];
+        }
+
+        function get_term_by(string $field, mixed $value, string $taxonomy): mixed
+        {
+            foreach ($GLOBALS['adct_public_terms'] ?? [] as $term) {
+                if (($field === 'id' && $term->term_id === $value) || ($field === 'slug' && $term->slug === $value)) {
+                    return $term;
+                }
+            }
+
+            return false;
+        }
+
+        function wp_get_object_terms(array $ids, string $taxonomy, array $args = []): array
+        {
+            $terms = [];
+            foreach ($ids as $id) {
+                foreach ($GLOBALS['adct_public_object_terms'][$id] ?? [] as $term) {
+                    $copy = clone $term;
+                    $copy->object_id = (int) $id;
+                    $terms[] = $copy;
+                }
+            }
+
+            return $terms;
+        }
+
+        function get_transient(string $key): mixed
+        {
+            return $GLOBALS['adct_public_transients'][$key] ?? false;
+        }
+
+        function set_transient(string $key, mixed $value, int $expiration = 0): bool
+        {
+            $GLOBALS['adct_public_transients'][$key] = $value;
+
+            return true;
         }
     }
 }

@@ -24,7 +24,7 @@ nothing at all.
 
 The public single-event page has been rendering a poster all along, through
 `has_post_thumbnail()` and a `<figure class="adct-event__poster">` in
-`templates/single-adct_event.php`, and `PublicEventPage::jsonLd()` has been
+`templates/single-adct_event.php`, and `Public\EventPage::jsonLd()` has been
 emitting an `image` property from the same place. **That path has always been
 empty**, because nothing in the plugin ever set a featured image. So the gap is
 not a new feature bolted onto a template; it is a template waiting for a
@@ -107,7 +107,7 @@ that nobody had to justify at the time.
    the acting user, the event and the attachment. No promotion means no row and
    no audit trail, which is what makes the POPIA answer possible.
 9. **The filesystem copy stays outside the publish transaction.**
-   `WordPressPublicationStore::publish()` wraps its work in `START TRANSACTION`
+   `PublicationStore::publish()` wraps its work in `START TRANSACTION`
    / `COMMIT`; `wp_handle_sideload()` performs file I/O that a rollback cannot
    undo. Only the `post_parent` re-parenting folds into the existing
    transaction. A failed promotion leaves the event published with no source

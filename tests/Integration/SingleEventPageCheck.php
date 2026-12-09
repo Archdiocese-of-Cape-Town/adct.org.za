@@ -9,8 +9,8 @@ use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Core\Directory\Venue;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
-use ADCT\ParishIntake\WordPress\Events\EventPostType;
-use ADCT\ParishIntake\WordPress\Events\WordPressEventOccurrenceMaintenance;
+use ADCT\ParishIntake\Publish\Events\EventPostType;
+use ADCT\ParishIntake\Publish\Events\Occurrences;
 
 final class SingleEventPageCheck
 {
@@ -18,10 +18,8 @@ final class SingleEventPageCheck
     {
         $timezone = wp_timezone();
         $clock = new SystemClock();
-        $maintenance = new WordPressEventOccurrenceMaintenance(
-            new ADCT\ParishIntake\WordPress\Database\Repository\OccurrenceRepository(
-                new WordPressDatabaseConnection()
-            ),
+        $maintenance = new Occurrences(
+            new WordPressDatabaseConnection(),
             new OccurrenceExpander($timezone, new RRuleValidator()),
             $clock,
             null

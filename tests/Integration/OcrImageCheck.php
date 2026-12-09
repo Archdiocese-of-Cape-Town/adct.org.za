@@ -21,7 +21,6 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenActionHandlerInterface;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenImageEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenOutcome;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPreview;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
@@ -31,9 +30,9 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
-use ADCT\ParishIntake\WordPress\Attachments\WordPressCandidateSourceMessage;
-use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
+use ADCT\ParishIntake\Review\Attachments\ActionTokenImageEndpoint;
+use ADCT\ParishIntake\Review\Attachments\OcrControl;
+use ADCT\ParishIntake\Review\Attachments\PosterImages;
 use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 
@@ -85,22 +84,13 @@ final class OcrImageCheck
             wp_salt('auth')
         );
         $mailer = new OcrImageCheckMailer();
-        $images = new WordPressPreviewableImageRepository(new AttachmentRepository($database));
-        $resolver = new \ADCT\ParishIntake\Core\Attachments\CandidateSourceImageResolver(
-            $images,
-            new WordPressCandidateSourceMessage(new EventCandidateRepository($database))
-        );
+        $images = new PosterImages(new AttachmentRepository($database), new EventCandidateRepository($database));
         $ocr = new OcrControl(
             plugins_url(self::SCRIPT_MARKER, $pluginFile),
             plugins_url(self::STYLE_MARKER, $pluginFile),
             plugins_url(self::SETTINGS_SCRIPT_MARKER, $pluginFile)
         );
-        $imageEndpoint = new ActionTokenImageEndpoint(
-            $tokens,
-            $resolver,
-            $images,
-            new PrivateStorage()
-        );
+        $imageEndpoint = new ActionTokenImageEndpoint($tokens, $images, new PrivateStorage());
         $endpoint = new ActionTokenEndpoint(
             $tokens,
             new ActionTokenHandlerRegistry([new OcrImageCheckHandler()]),
@@ -237,6 +227,14 @@ final class OcrImageCheck
             $check(
                 strpos($withPoster->body, self::STYLE_MARKER) !== false,
                 'The token page with a poster did not load the OCR stylesheet.'
+            );
+            // default-src 'none' alone blocked the stylesheet, the scripts and the poster.
+            $policy = $withPoster->headers()['Content-Security-Policy'];
+            $check(
+                str_contains($policy, "img-src 'self'") && str_contains($policy, 'connect-src \'self\'')
+                    && str_contains($policy, "default-src 'none'") && str_contains($policy, "frame-ancestors 'none'")
+                    && ! str_contains($withoutPoster->headers()['Content-Security-Policy'], 'img-src'),
+                'The token page with a poster did not allow the poster, or a page without one was loosened: ' . $policy
             );
             $check(
                 strpos($withPoster->body, 'data-target="adct_edit_description"') !== false,

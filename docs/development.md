@@ -152,9 +152,9 @@ docker run --rm -e RELEASE_TAG=v0.1.0 -v "${PWD}:/app" -w /app composer:2 sh scr
 |---|---|
 | `adct-parish-intake.php` | Plugin bootstrap (WordPress entry point) |
 | `src/Core/` | Domain parsing pipeline, stages, value objects, pure-PHP helpers and ports; no WordPress functions, classes or globals |
-| `src/Core/Jobs/` | Feature jobs not yet moved to their feature's namespace |
+| `src/Core/Jobs/` | `RetentionJob`, not yet moved to its feature's namespace |
 | `src/Infra/Jobs/` | Job base class, runner, budgets, checkpoint and run-state values, option-backed state store and lock, WP-Cron scheduler |
-| `src/Infra/Tokens/` | Action tokens: issue/inspect/consume service, token and rate-limit tables, renewal mail, handler registry, the emailed-link endpoint and its poster image |
+| `src/Infra/Tokens/` | Action tokens: issue/inspect/consume service, token and rate-limit tables, renewal mail, handler registry and the emailed-link endpoint (its poster image is served from `src/Review/Attachments/`) |
 | `src/Infra/Mail/` | The capped outbound mail queue (`MailQueue`: enqueue, test-mode suppression, priorities, group-key dedupe, hourly cap, `wp_mail()` delivery), its table repository, the `send_mail` job and test-mode settings |
 | `src/Infra/Settings/` | `Secrets`: API keys and mailbox passwords (wp-config constant over a non-autoloaded option, stored exactly as typed) |
 | `src/Infra/Audit/` | The append-only audit log: actions, subject types, queries, the table repository, the actor resolver and the settings-diff recorder |
@@ -162,12 +162,17 @@ docker run --rm -e RELEASE_TAG=v0.1.0 -v "${PWD}:/app" -w /app composer:2 sh scr
 | `src/Infra/Admin/` | `AdminScreen`: base class for the wp-admin screens (capability guard, request text, page URLs and redirects, UTC timestamps, pagination rows) |
 | `src/Confirm/` | The submitter's confirmation: the preview job (one email per inbound message, group key `confirmation:<message>`), composer and renderer, the reviewer's resend with its hourly cooldown, the repository they read from, and the confirm/deny link handler (including self-approval, ADR 0008) |
 | `src/Review/` | The reviewer's wp-admin queue and candidate screen (`ReviewQueuePage` on `AdminScreen`, `CandidateDetailView`), the dean's front-end queue (`FrontEndApprovalQueue`), the edit form both share (`CandidateEditForm`), the shared save/decide/acknowledgement flow (`CandidateReview`) and the scoped repository (`ReviewQueueRepository`: first-to-act-wins `decide()`, deanery scope on every read and write, including a new parish or venue in an edit) |
+| `src/Review/Attachments/` | Showing a stored poster to a browser already allowed to see it (ADR 0018): `PosterImages` (a message's or a token's browser-readable images), `PreviewableImage` (one validated image and how it is streamed), the wp-admin `AttachmentImageEndpoint`, the emailed-page `ActionTokenImageEndpoint` and `OcrControl` (the client-side OCR button, settings panel, assets and the extra CSP sources the token page needs for them) |
 | `src/Review/Approval/` | The dean's approval by email (ADR 0008): the notice and reminder jobs, the approve/reject and edit link handlers (first to act wins, role and scope re-checked on use), recipients, the reviewer's notice preference, the shared preview text and the reminder settings |
 | `src/Review/Login/` | Magic-link sign-in for deans (ADR 0007): the request form (`admin_post_nopriv_`, per-address cooldown, per-IP limit, neutral answer) and the `login` link handler, which refuses every account that is not portal-only |
+| `src/Publish/` | Publishing an approved candidate (`CandidatePublisher`, `PublicationStore`), promoted source material, the change trail and its notices, and the token handlers that revert a change or unpublish an event |
+| `src/Publish/Events/` | The `adct_event` post type, taxonomy and meta (`EventPostType`), type keywords, the event edit screen and admin list (`EventEditor`), the occurrence index (`Occurrences`), the hooks and daily job that keep it in step, and the listing cache generation |
+| `src/Public/` | What visitors see: the `[adct_events]` listing, block and REST refresh (`EventListing`), the single event page (`EventPage`, rendered by `templates/single-adct_event.php`), the `?adct_ics=1` feed (`IcsFeed`) and the suburb coordinate lookup for Near me |
 | `src/Infra/Auth/` | `RoleInstaller`: the versioned, additive role and capability installer |
 | `src/WordPress/` | Plugin bootstrap, admin UI, schema/report adapters, OpenAI-compatible provider and WordPress HTTP client |
-| `src/WordPress/Jobs/` | Health alerts, retention cleanup and OCR/retention settings |
-| `composer.json` | PSR-4 autoloading for `ADCT\ParishIntake\Core\…`, `ADCT\ParishIntake\Infra\…`, the feature namespaces (`Intake`, `Confirm`, `Review`) and `ADCT\ParishIntake\WordPress\…`; development/tests load through Composer |
+| `src/Intake/Ocr/` | Opt-in server-side poster OCR in the queue (ADR 0021): `OcrTextEnrichmentService`, the OCR.space adapter (`OcrSpaceProvider`), its daily-cap gate (`OcrCallGate`), the attachment-row store (`ImageExtractionStore`) and `OcrSettings` |
+| `src/WordPress/Jobs/` | Health alerts, retention cleanup and retention settings |
+| `composer.json` | PSR-4 autoloading for `ADCT\ParishIntake\Core\…`, `ADCT\ParishIntake\Infra\…`, the feature namespaces (`Intake`, `Confirm`, `Review`, `Publish`) and `ADCT\ParishIntake\WordPress\…`; development/tests load through Composer |
 | `src/WordPress/Autoloader.php` | Small PSR-4 source loader included in the release zip, where Composer's development autoloader is not shipped |
 | `tests/parser_smoke_test.php` | Prototype smoke test; keep it until its cases are ported to PHPUnit with equal or stronger assertions ([#17](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/17)). |
 | `tests/Unit/Architecture/CoreIsolationTest.php` | Token-based check that keeps WordPress APIs out of `src/Core/` |

@@ -34,8 +34,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
     use ADCT\ParishIntake\Core\Ingestion\AuthenticationResult;
     use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
     use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
-    use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
-    use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
+    use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+    use ADCT\ParishIntake\Publish\CandidatePublisher;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;

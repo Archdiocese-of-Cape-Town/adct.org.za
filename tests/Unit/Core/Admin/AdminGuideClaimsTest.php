@@ -8,7 +8,6 @@ use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Events\NearMePoint;
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
-use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits;
 use ADCT\ParishIntake\Core\Sources\Source;
 use ADCT\ParishIntake\Infra\Audit\AuditQuery;
@@ -17,13 +16,14 @@ use ADCT\ParishIntake\Infra\Mail\MailQueue;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
 use ADCT\ParishIntake\Intake\MailboxPollingJob;
+use ADCT\ParishIntake\Intake\Ocr\OcrSettings;
+use ADCT\ParishIntake\Intake\Ocr\OcrTextEnrichmentService;
 use ADCT\ParishIntake\Intake\Pdf\PdfTextEnrichmentService;
 use ADCT\ParishIntake\Intake\SourceHealthRecorder;
 use ADCT\ParishIntake\Review\Approval\ApprovalNoticeJob;
 use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
-use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
+use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
 use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
-use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
 use ADCT\ParishIntake\WordPress\LegacyModule;
 use PHPUnit\Framework\TestCase;
 
@@ -981,7 +981,7 @@ final class AdminGuideClaimsTest extends TestCase
 
     self::assertStringContainsString(
     'ActionTokenPurpose::REVERT_CHANGE',
-    self::source('src/WordPress/Change/ChangeNoticeJob.php'),
+    self::source('src/Publish/ChangeNoticeJob.php'),
     'The change notice no longer offers a revert link, so the operator guide'
     . " describing one is stale, and the 'Ask to revert' path leads nowhere."
     );
@@ -998,7 +998,7 @@ final class AdminGuideClaimsTest extends TestCase
     {
     self::assertStringContainsString(
     'ActionTokenPurpose::REVERT_CHANGE',
-    self::source('src/WordPress/Auth/RevertChangeHandler.php'),
+    self::source('src/Publish/RevertChangeHandler.php'),
     'RevertChangeHandler no longer acts on revert tokens, so the exclusion above is wrong.'
     );
     self::assertStringContainsString(
@@ -1008,7 +1008,7 @@ final class AdminGuideClaimsTest extends TestCase
     );
     self::assertStringContainsString(
     'ActionTokenPurpose::REVERT_CHANGE',
-    self::source('src/WordPress/Change/ChangeNoticeJob.php'),
+    self::source('src/Publish/ChangeNoticeJob.php'),
     'Nothing mints a revert token any more, so the front-end queue\'s'
     . " 'Ask to revert' and the operator guide both promise an email that is never sent."
     );
@@ -1421,10 +1421,10 @@ final class AdminGuideClaimsTest extends TestCase
     'The operator guide no longer states what the public listing leaves out.'
     );
 
-    $listing = self::source('src/WordPress/Events/PublicEventListing.php');
+    $listing = self::source('src/Public/EventListing.php');
 
     self::assertStringContainsString(
-    "\$args[] = 'publish';",
+    "EventPostType::POST_TYPE, 'publish',",
     $listing,
     'The public listing no longer filters to published posts.'
     );

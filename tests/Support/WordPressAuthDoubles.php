@@ -197,3 +197,14 @@ namespace ADCT\ParishIntake\WordPress\Auth {
         }
     }
 }
+
+namespace ADCT\ParishIntake\Review\Approval {
+
+    if (! function_exists(__NAMESPACE__ . '\\get_user_by')) {
+        /** The same live account directory, for NotifyModeChangeHandler. Capabilities come from adct_test_wp_caps. */
+        function get_user_by(string $field, mixed $value): ?\WP_User
+        {
+            return $field === 'email' ? ($GLOBALS['adct_test_users'][strtolower(trim((string) $value))] ?? null) : null;
+        }
+    }
+}

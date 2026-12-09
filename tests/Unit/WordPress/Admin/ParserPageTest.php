@@ -241,11 +241,14 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
         use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
     use ADCT\ParishIntake\WordPress\Admin\ParserPage;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+    use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
     use ADCT\ParishIntake\Intake\AttachmentRepository;
+    use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
+    use ADCT\ParishIntake\Tests\Unit\Review\Attachments\KnownPosterImages;
     use ADCT\ParishIntake\WordPress\Database\Schema;
     use ADCT\ParishIntake\WordPress\Export\StaticReportGenerator;
-        use ADCT\ParishIntake\WordPress\Ocr\OcrSpaceProvider;
-    use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
+    use ADCT\ParishIntake\Intake\Ocr\OcrSpaceProvider;
+    use ADCT\ParishIntake\Intake\Ocr\OcrSettings;
     use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
     use PHPUnit\Framework\TestCase;
     use ReflectionProperty;
@@ -271,7 +274,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
                 OcrSettings::ENABLED_OPTION => '0',
                 OcrSettings::DAILY_CALL_LIMIT_OPTION => (string) OcrSettings::DEFAULT_DAILY_CALL_LIMIT,
             ];
-                        // OcrSettings and RetentionSettings sit in the Jobs namespace, so
+                        // OcrSettings and RetentionSettings read namespaced option stubs, so
                         // their unqualified reads reach the shared option store rather than
                         // this one. Seeding it with the same baseline keeps the settings
                         // screen and the value objects looking at one set of options; it is
@@ -659,6 +662,31 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
             self::assertStringNotContainsString('sensitive SQL error', $GLOBALS['parser_page_logs'][0]);
         }
 
+        public function testTheManualParserLoadsTheOcrSettingsModuleTheReaderNeeds(): void
+        {
+            // Only ocr.js used to be enqueued here; it found no AdctOcrSettings and left the buttons dead.
+            $database = $this->createMock(DatabaseConnectionInterface::class);
+            $database->method('prefix')->willReturn('wp_');
+            $database->method('prepare')->willReturnCallback(static fn (string $query, mixed ...$arguments): string => $query);
+            $database->method('getResults')->willReturn([[
+                'id' => '11', 'message_id' => '42', 'filename' => 'poster.jpg', 'mime_type' => 'image/jpeg',
+                'size_bytes' => '100', 'storage_path' => str_repeat('a', 64) . '.jpg', 'updated_at' => '2026-10-01 10:00:00',
+            ]]);
+            $database->method('lastError')->willReturn('');
+            $page = $this->page(new AttachmentRepository($database));
+            (new ReflectionProperty(ParserPage::class, 'imageEndpoint'))->setValue(
+                $page,
+                new AttachmentImageEndpoint(new KnownPosterImages(), new PrivateStorage(sys_get_temp_dir()))
+            );
+            $GLOBALS['adct_test_scripts'] = [];
+
+            $page->enqueueOcrAssets('toplevel_page_adct-parish-intake');
+
+            $scripts = array_column($GLOBALS['adct_test_scripts'], 'deps', 'handle');
+            self::assertSame(['adct-parish-intake-ocr-settings', 'adct-parish-intake-ocr'], array_keys($scripts));
+            self::assertSame(['adct-parish-intake-ocr-settings'], $scripts['adct-parish-intake-ocr']);
+        }
+
         public function testEveryPosterStatusIsExplainedInTheOperatorsWords(): void
         {
             $page = $this->page();
@@ -757,7 +785,7 @@ namespace ADCT\ParishIntake\Tests\Unit\WordPress\Admin {
          */
         private function ocrKeyPrompt(): string
         {
-            return 'Paste a valid ' . \ADCT\ParishIntake\WordPress\Ocr\OcrSpaceProvider::PROVIDER_NAME
+            return 'Paste a valid ' . OcrSpaceProvider::PROVIDER_NAME
                 . ' key only when you need to add or replace it.';
         }
 

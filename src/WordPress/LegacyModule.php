@@ -4,13 +4,13 @@ namespace ADCT\ParishIntake\WordPress;
 
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Infra\Settings\Secrets;
+use ADCT\ParishIntake\Publish\Events\EventEditor;
+use ADCT\ParishIntake\Publish\Events\EventPostType;
+use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
-use ADCT\ParishIntake\Review\ReviewQueuePage;
-use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\Review\Login\MagicLinkLoginRequestPage;
+use ADCT\ParishIntake\Review\ReviewQueuePage;
 use ADCT\ParishIntake\WordPress\Database\SchemaInstaller;
-use ADCT\ParishIntake\WordPress\Events\EventEditor;
-use ADCT\ParishIntake\WordPress\Events\EventPostType;
 use Closure;
 
 /**
@@ -118,8 +118,8 @@ final class LegacyModule implements Module
         $this->hook('rest_pre_insert_adct_event', $editor, 'validateRestRequest', 10, 2);
         $this->hook('rest_after_insert_adct_event', $editor, 'markRestFeaturedChoice', 10, 2);
         // Issue #172: promoting source material is its own action and nonce, never a bulk one.
-        $this->hook(EventEditor::PROMOTE_SOURCE_MATERIAL_ACTION, $editor, 'handlePromoteSourceMaterial');
-        $this->hook(EventEditor::REMOVE_SOURCE_MATERIAL_ACTION, $editor, 'handleRemoveSourceMaterial');
+        $this->hook('admin_post_' . EventEditor::PROMOTE_SOURCE_MATERIAL_ACTION, $editor, 'handlePromoteSourceMaterial');
+        $this->hook('admin_post_' . EventEditor::REMOVE_SOURCE_MATERIAL_ACTION, $editor, 'handleRemoveSourceMaterial');
     }
 
     private function review(): void

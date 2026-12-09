@@ -135,9 +135,7 @@ foreach ([
     ADCT\ParishIntake\Core\Ports\ClockInterface::class,
     ADCT\ParishIntake\Intake\Imap\MailboxInterface::class,
     ADCT\ParishIntake\Infra\Mail\MailerInterface::class,
-    ADCT\ParishIntake\Core\Ports\EventRepositoryInterface::class,
     ADCT\ParishIntake\Core\Ports\AiProviderInterface::class,
-    ADCT\ParishIntake\Core\Ports\OcrProviderInterface::class,
     ADCT\ParishIntake\Core\Ports\HttpClientInterface::class,
 ] as $coreInterface) {
     if (! interface_exists($coreInterface)) {

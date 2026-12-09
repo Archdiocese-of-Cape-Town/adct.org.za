@@ -6,6 +6,7 @@ namespace ADCT\ParishIntake\WordPress\Auth {
 
     require_once __DIR__ . '/../../../Support/WordPressAuthDoubles.php';
     require_once __DIR__ . '/../../../Support/WordPressStubs.php';
+    require_once __DIR__ . '/../../../Support/ReviewAttachmentStubs.php';
 
     // Infra\Tokens forwards to these doubles (tests/Support/WordPressStubs.php).
     if (! function_exists('ADCT\ParishIntake\WordPress\Auth\wp_create_nonce')) {
@@ -54,6 +55,11 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+    use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+    use ADCT\ParishIntake\Review\Attachments\ActionTokenImageEndpoint;
+    use ADCT\ParishIntake\Review\Attachments\OcrControl;
+    use ADCT\ParishIntake\Review\Attachments\PreviewableImage;
+    use ADCT\ParishIntake\Tests\Unit\Review\Attachments\KnownPosterImages;
     use DateTimeImmutable;
     use DateTimeZone;
     use DomainException;
@@ -90,6 +96,62 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
             self::assertStringContainsString("default-src 'none'", $headers['Content-Security-Policy']);
             self::assertStringContainsString("frame-ancestors 'none'", $headers['Content-Security-Policy']);
             self::assertStringContainsString('no-store', $headers['Cache-Control']);
+        }
+
+        public function testAPageWithoutAPosterKeepsTheBarePolicy(): void
+        {
+            $token = $this->tokens->issue(new ActionTokenBinding(ActionTokenPurpose::APPROVE_EVENT, 'event_candidate', 6, 'dean@example.test'))->token();
+
+            $response = $this->endpointWithPoster()->respond('GET', $token, '', '', '', '203.0.113.5');
+
+            self::assertStringNotContainsString('adct-ocr', $response->body);
+            self::assertSame(
+                "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
+                $response->headers()['Content-Security-Policy']
+            );
+        }
+
+        public function testThePosterPageAllowsExactlyWhatItReferences(): void
+        {
+            $token = $this->tokens->issue(new ActionTokenBinding(ActionTokenPurpose::APPROVE_EVENT, 'event_candidate', 5, 'dean@example.test'))->token();
+
+            $response = $this->endpointWithPoster()->respond('GET', $token, '', '', '', '203.0.113.5');
+            $policy = $response->headers()['Content-Security-Policy'];
+
+            // default-src 'none' used to block the stylesheet, both scripts and the poster itself.
+            self::assertSame(
+                "default-src 'none'; img-src 'self'; style-src https://adct.example.test/wp-content/plugins/adct-parish-intake/assets/ocr.css; "
+                . 'script-src https://adct.example.test/wp-content/plugins/adct-parish-intake/assets/ocr-settings.js '
+                . 'https://adct.example.test/wp-content/plugins/adct-parish-intake/assets/ocr.js '
+                . "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/ https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/ 'wasm-unsafe-eval'; "
+                . "worker-src blob:; connect-src 'self' https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/ "
+                . 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/ https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/; '
+                . "form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
+                $policy
+            );
+            self::assertStringContainsString('<img class="adct-ocr__preview"', $response->body);
+            self::assertStringNotContainsString('<script>', $response->body, 'no inline script');
+            self::assertStringNotContainsString('style=', $response->body, 'no inline style');
+            self::assertSame(0, preg_match('/\son[a-z]+=/i', $response->body), 'no inline handler');
+
+            preg_match_all('/<(link|script|img|form)\b[^>]*?\s(href|src|action)="([^"]+)"/', $response->body, $references, PREG_SET_ORDER);
+            preg_match_all('/data-image-url="([^"]+)"/', $response->body, $fetched);
+            $kinds = array_count_values(array_column($references, 1));
+            self::assertSame(['link' => 1, 'script' => 2, 'img' => 1, 'form' => 1], $kinds);
+            foreach ([...array_column($references, 3), ...$fetched[1]] as $url) {
+                self::assertStringStartsWith('https://adct.example.test/', html_entity_decode($url), 'every reference is covered by \'self\'');
+            }
+            self::assertStringContainsString('adct_token_image=11', $fetched[1][0]);
+        }
+
+        public function testAPageCannotLoosenTheFixedDirectives(): void
+        {
+            $headers = (new ActionTokenHttpResponse(200, '', [], ['default-src' => '*', 'form-action' => '*', 'img-src' => "'self'"]))->headers();
+
+            self::assertSame(
+                "default-src 'none'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
+                $headers['Content-Security-Policy']
+            );
         }
 
         public function testGetShowsThePreviewWithoutConsumingTheToken(): void
@@ -289,6 +351,29 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
                     new ActionTokenRateLimiter(new EndpointTestRateLimitStore(), $this->clock, str_repeat('k', 32)),
                     new EndpointTestMailer()
                 )
+            );
+        }
+
+        /** Candidate 5 came from message 42, which has a poster; candidate 6 has no source message. */
+        private function endpointWithPoster(): ActionTokenEndpoint
+        {
+            $storage = str_repeat('a', 64) . '.jpg';
+            $plugin = 'https://adct.example.test/wp-content/plugins/adct-parish-intake/assets/';
+
+            return new ActionTokenEndpoint(
+                $this->tokens,
+                new ActionTokenHandlerRegistry([new EndpointTestHandler(ActionTokenPurpose::APPROVE_EVENT)]),
+                new ActionTokenRenewalService(
+                    $this->tokens,
+                    new ActionTokenRateLimiter(new EndpointTestRateLimitStore(), $this->clock, str_repeat('k', 32)),
+                    new EndpointTestMailer()
+                ),
+                new ActionTokenImageEndpoint(
+                    $this->tokens,
+                    new KnownPosterImages([new PreviewableImage(11, 42, 'poster.jpg', $storage, 'image/jpeg', 100)], [5 => 42]),
+                    new PrivateStorage(sys_get_temp_dir())
+                ),
+                new OcrControl($plugin . 'ocr.js', $plugin . 'ocr.css', $plugin . 'ocr-settings.js')
             );
         }
 

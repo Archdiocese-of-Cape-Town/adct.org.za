@@ -103,7 +103,7 @@ final class NearMePoint
     }
 
     /**
-     * The three floats the haversine SQL in PublicEventListing::distanceSql() expects, in the order
+     * The three floats the haversine SQL in Public\EventListing::distanceSql() expects, in the order
      * its placeholders appear: latitude, latitude, longitude.
      *
      * Returning them from one place is what keeps the prepared arguments aligned with the SQL when

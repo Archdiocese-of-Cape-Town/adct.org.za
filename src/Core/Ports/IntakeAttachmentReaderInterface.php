@@ -49,7 +49,7 @@ interface IntakeAttachmentReaderInterface
      *
      * Files that cannot be promoted are included, with their declared MIME type,
      * so a screen can say *why* a file is not on offer. The allowlist lives in
-     * {@see \ADCT\ParishIntake\Core\Publishing\SourceAttachment::isPromotableMimeType()}
+     * {@see \ADCT\ParishIntake\Publish\SourceAttachment::isPromotableMimeType()}
      * and is applied there, not here.
      *
      * @return list<array{id: int, filename: string, mime_type: string, size_bytes: int, storage_path: string}>

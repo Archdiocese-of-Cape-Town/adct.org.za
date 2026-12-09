@@ -7,9 +7,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
     use ADCT\ParishIntake\Core\Auth\Capabilities;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
     use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
-    use ADCT\ParishIntake\Core\Ports\SourceMaterialStoreInterface;
-    use ADCT\ParishIntake\Core\Ports\StoredAttachmentEventMetaInterface;
-    use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
+    use ADCT\ParishIntake\Publish\SourceMaterialStoreInterface;
+    use ADCT\ParishIntake\Publish\SourceAttachment;
     use ADCT\ParishIntake\Infra\Audit\AuditAction;
     use ADCT\ParishIntake\Review\CandidateDetailView;
     use ADCT\ParishIntake\Review\ReviewQueuePage;
@@ -32,7 +31,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
      * for publication, on the screen where a reviewer already has the email and
      * its files open.
      *
-     * The store itself is proved in `WordPressSourceMaterialStoreTest`; this file
+     * The store itself is proved in `SourceMaterialStoreTest`; this file
      * is about the route around it, and every test here is a property the route
      * could lose without the store noticing:
      *
@@ -319,7 +318,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
          * this asserts the opposite of what a rollback-based design would do:
          * the store raises, the route reports, and the published event is
          * untouched. (The store's own rollback — no record and no half-copied
-         * file — is proved in `WordPressSourceMaterialStoreTest`.)
+         * file — is proved in `SourceMaterialStoreTest`.)
          */
         public function testAFailedPromotionIsReportedAndPublishesNothing(): void
         {
@@ -818,9 +817,9 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
          * Promotion is a separate route, and this proves it: reaching the
          * publisher would be a loud failure rather than a silent "it worked".
          */
-        private function publisher(): \ADCT\ParishIntake\Core\Publishing\CandidatePublisher
+        private function publisher(): \ADCT\ParishIntake\Publish\CandidatePublisher
         {
-            return new \ADCT\ParishIntake\Core\Publishing\CandidatePublisher(
+            return new \ADCT\ParishIntake\Publish\CandidatePublisher(
                 new RefusingPublicationStore(),
                 new \ADCT\ParishIntake\Core\Events\EventValidator(new DateTimeZone('Africa/Johannesburg'))
             );
@@ -889,7 +888,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
         public const HEIC_ATTACHMENT = 77;
     }
 
-    final class RefusingPublicationStore implements \ADCT\ParishIntake\Core\Ports\PublicationStoreInterface
+    final class RefusingPublicationStore implements \ADCT\ParishIntake\Publish\PublicationStoreInterface
     {        public function publish(int $candidateId, callable $prepare): int
         {
             throw new \LogicException('Publishing must never be reachable from the promote route.');
@@ -909,7 +908,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
      *
      * The store's own behaviour — the generated name, the filesystem, the
      * rollback of a half-copied file, the surviving bytes of a removal — is
-     * proved in `WordPressSourceMaterialStoreTest`. Keeping this a double is
+     * proved in `SourceMaterialStoreTest`. Keeping this a double is
      * what makes the assertions above about the *route* rather than about the
      * store happening to work.
      */

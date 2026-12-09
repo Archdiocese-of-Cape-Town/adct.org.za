@@ -3,7 +3,6 @@
 namespace ADCT\ParishIntake\WordPress\Admin;
 
 use ADCT\ParishIntake\Review\Approval\ApprovalReminderSettings;
-use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
@@ -24,14 +23,15 @@ use ADCT\ParishIntake\Infra\Audit\AuditWriter;
 use ADCT\ParishIntake\Infra\Audit\SettingsAuditRecorder;
 use ADCT\ParishIntake\Infra\Settings\Secrets;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
+use ADCT\ParishIntake\Intake\Ocr\OcrSettings;
+use ADCT\ParishIntake\Intake\Ocr\OcrSpaceProvider;
+use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
+use ADCT\ParishIntake\Review\Attachments\OcrControl;
+use ADCT\ParishIntake\Review\Attachments\PreviewableImage;
 use ADCT\ParishIntake\WordPress\Ai\OpenAiCompatibleProvider;
-use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
-use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
 use ADCT\ParishIntake\WordPress\Database\Schema;
 use ADCT\ParishIntake\WordPress\Export\StaticReportGenerator;
-use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
-use ADCT\ParishIntake\WordPress\Ocr\OcrSpaceProvider;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -99,21 +99,7 @@ final class ParserPage
         }
 
         $this->ocrAssetsEnqueued = true;
-
-        wp_enqueue_style(
-            'adct-parish-intake-ocr',
-            plugins_url('assets/ocr.css', $this->pluginFile),
-            [],
-            self::ASSET_VERSION
-        );
-
-        wp_enqueue_script(
-            'adct-parish-intake-ocr',
-            plugins_url('assets/ocr.js', $this->pluginFile),
-            [],
-            self::ASSET_VERSION,
-            true
-        );
+        $this->ocr()->enqueue(self::ASSET_VERSION);
     }
 
     private ?AiTimeBudget $aiTimeBudget = null;
@@ -189,26 +175,8 @@ final class ParserPage
             return [];
         }
 
-        $images = [];
-
-        foreach ($rows as $row) {
-            try {
-                $images[] = new PreviewableImage(
-                    (int) $row['id'],
-                    (int) $row['message_id'],
-                    (string) $row['filename'],
-                    (string) $row['storage_path'],
-                    (string) $row['mime_type'],
-                    (int) $row['size_bytes']
-                );
-            } catch (Throwable) {
-                // Not browser-readable, oversized, or a row we cannot trust:
-                // fall back to manual entry rather than a broken control.
-                continue;
-            }
-        }
-
-        return $images;
+        // Not browser-readable, oversized, or a row we cannot trust: manual entry rather than a broken control.
+        return array_values(array_filter(array_map(PreviewableImage::fromRow(...), $rows)));
     }
 
     /**

@@ -6,8 +6,8 @@ use ADCT\ParishIntake\Core\Parsing\SectionSkipper;
 use ADCT\ParishIntake\Core\Parsing\Stages\ConfidenceScoringStage;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
+use ADCT\ParishIntake\Intake\Ocr\OcrSettings;
 use ADCT\ParishIntake\WordPress\Ai\OpenAiCompatibleProvider;
-use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
 
 /** Entry point: boots the Context once and registers the feature modules. */
 final class Plugin

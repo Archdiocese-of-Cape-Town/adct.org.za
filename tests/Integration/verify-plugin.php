@@ -61,12 +61,11 @@ use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
 use ADCT\ParishIntake\Intake\SourceHealthRecorder;
 use ADCT\ParishIntake\WordPress\Admin\OutboundMailPage;
-use ADCT\ParishIntake\WordPress\Change\ChangeHistoryBox;
+use ADCT\ParishIntake\Publish\ChangeHistoryBox;
 use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\OccurrenceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
@@ -76,9 +75,9 @@ use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
 use ADCT\ParishIntake\WordPress\Directory\DeaneryApproverAssignmentService;
 use ADCT\ParishIntake\WordPress\Directory\DirectoryImportService;
 use ADCT\ParishIntake\WordPress\Directory\WordPressDirectoryVersionStore;
-use ADCT\ParishIntake\WordPress\Events\EventEditor;
-use ADCT\ParishIntake\WordPress\Events\EventPostType;
-use ADCT\ParishIntake\WordPress\Events\WordPressEventOccurrenceMaintenance;
+use ADCT\ParishIntake\Publish\Events\EventEditor;
+use ADCT\ParishIntake\Publish\Events\EventPostType;
+use ADCT\ParishIntake\Publish\Events\Occurrences;
 use ADCT\ParishIntake\WordPress\Plugin;
 
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -2009,8 +2008,8 @@ $eventFilterEditor = new EventEditor(
     $eventFilterTimezone,
     $eventFilterClock
 );
-$eventFilterMaintenance = new WordPressEventOccurrenceMaintenance(
-    new OccurrenceRepository(new WordPressDatabaseConnection()),
+$eventFilterMaintenance = new Occurrences(
+    new WordPressDatabaseConnection(),
     new OccurrenceExpander($eventFilterTimezone, new RRuleValidator()),
     $eventFilterClock
 );

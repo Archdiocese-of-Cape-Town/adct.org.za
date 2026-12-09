@@ -10,7 +10,6 @@ use ADCT\ParishIntake\Confirm\ConfirmationRepository;
 use ADCT\ParishIntake\Confirm\ConfirmationResendService;
 use ADCT\ParishIntake\Review\Approval\ApprovalReminderSettings;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
-use ADCT\ParishIntake\Core\Attachments\CandidateSourceImageResolver;
 use ADCT\ParishIntake\Core\Directory\ContactService;
 use ADCT\ParishIntake\Core\Directory\DeaneryCsvImporter;
 use ADCT\ParishIntake\Core\Directory\ParishCsvImporter;
@@ -30,13 +29,12 @@ use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
 use ADCT\ParishIntake\Core\Ingestion\MessageContentHasher;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
-use ADCT\ParishIntake\Core\Jobs\OccurrenceExpansionJob;
-use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
+use ADCT\ParishIntake\Publish\Events\OccurrenceExpansionJob;
 use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
 use ADCT\ParishIntake\Core\Parsing\Stages\ConfidenceScoringStage;
-use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
-use ADCT\ParishIntake\Core\Publishing\ReviewRequiredPublicationAuthority;
+use ADCT\ParishIntake\Publish\CandidatePublisher;
+use ADCT\ParishIntake\Publish\ReviewRequiredPublicationAuthority;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
@@ -56,7 +54,6 @@ use ADCT\ParishIntake\Infra\Settings\Secrets;
 use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenImageEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
@@ -76,11 +73,20 @@ use ADCT\ParishIntake\Intake\MailboxPollingJob;
 use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\Intake\MailboxSettings;
 use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
+use ADCT\ParishIntake\Intake\Ocr\ImageExtractionStore;
+use ADCT\ParishIntake\Intake\Ocr\OcrCallGate;
+use ADCT\ParishIntake\Intake\Ocr\OcrSettings;
+use ADCT\ParishIntake\Intake\Ocr\OcrSpaceProvider;
+use ADCT\ParishIntake\Intake\Ocr\OcrTextEnrichmentService;
 use ADCT\ParishIntake\Intake\Pdf\AttachmentExtractionStore;
 use ADCT\ParishIntake\Intake\Pdf\PdfTextEnrichmentService;
 use ADCT\ParishIntake\Intake\Pdf\PrinsFrankPdfTextExtractor;
 use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
 use ADCT\ParishIntake\Intake\SourceHealthRecorder;
+use ADCT\ParishIntake\Review\Attachments\ActionTokenImageEndpoint;
+use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
+use ADCT\ParishIntake\Review\Attachments\OcrControl;
+use ADCT\ParishIntake\Review\Attachments\PosterImages;
 use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
 use ADCT\ParishIntake\Review\ReviewQueuePage;
 use ADCT\ParishIntake\Review\ReviewQueueRepository;
@@ -102,27 +108,21 @@ use ADCT\ParishIntake\Review\Approval\ApprovalNoticeJob;
 use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
 use ADCT\ParishIntake\Review\Approval\ApprovalReminderJob;
 use ADCT\ParishIntake\Review\Approval\ReviewerNotificationPreference;
-use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
-use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
-use ADCT\ParishIntake\WordPress\Attachments\WordPressCandidateSourceMessage;
-use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
 use ADCT\ParishIntake\WordPress\Audit\ContactAuditRecorder;
 use ADCT\ParishIntake\Review\Approval\ApprovalDecisionHandler;
 use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
 use ADCT\ParishIntake\Review\Login\LoginHandler;
 use ADCT\ParishIntake\Review\Login\MagicLinkLoginRequestPage;
-use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
-use ADCT\ParishIntake\WordPress\Auth\RevertChangeHandler;
-use ADCT\ParishIntake\WordPress\Auth\UnpublishEventHandler;
-use ADCT\ParishIntake\WordPress\Change\ChangeHistoryBox;
-use ADCT\ParishIntake\WordPress\Change\ChangeHistoryRepository;
-use ADCT\ParishIntake\WordPress\Change\ChangeNoticeJob;
+use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
+use ADCT\ParishIntake\Publish\RevertChangeHandler;
+use ADCT\ParishIntake\Publish\UnpublishEventHandler;
+use ADCT\ParishIntake\Publish\ChangeHistoryBox;
+use ADCT\ParishIntake\Publish\ChangeNoticeJob;
 use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\FollowUpRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\OccurrenceRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
@@ -136,30 +136,23 @@ use ADCT\ParishIntake\WordPress\Directory\DirectoryImportService;
 use ADCT\ParishIntake\WordPress\Directory\WordPressDirectorySnapshotCache;
 use ADCT\ParishIntake\WordPress\Directory\WordPressDirectorySnapshotLoader;
 use ADCT\ParishIntake\WordPress\Directory\WordPressDirectoryVersionStore;
-use ADCT\ParishIntake\WordPress\Events\EventEditor;
-use ADCT\ParishIntake\WordPress\Events\EventListingGeneration;
-use ADCT\ParishIntake\WordPress\Events\EventOccurrenceHooks;
-use ADCT\ParishIntake\WordPress\Events\EventPostType;
-use ADCT\ParishIntake\WordPress\Events\EventTypeKeywords;
-use ADCT\ParishIntake\WordPress\Events\PlaceCoordinateLookup;
-use ADCT\ParishIntake\WordPress\Events\PublicEventListing;
-use ADCT\ParishIntake\WordPress\Events\PublicEventPage;
-use ADCT\ParishIntake\WordPress\Events\PublicIcsFeed;
-use ADCT\ParishIntake\WordPress\Events\WordPressEventOccurrenceMaintenance;
+use ADCT\ParishIntake\Publish\Events\EventEditor;
+use ADCT\ParishIntake\Publish\Events\EventListingGeneration;
+use ADCT\ParishIntake\Publish\Events\EventOccurrenceHooks;
+use ADCT\ParishIntake\Publish\Events\EventPostType;
+use ADCT\ParishIntake\Publish\Events\EventTypeKeywords;
+use ADCT\ParishIntake\Public\EventListing;
+use ADCT\ParishIntake\Public\EventPage;
+use ADCT\ParishIntake\Public\IcsFeed;
+use ADCT\ParishIntake\Public\PlaceCoordinateLookup;
+use ADCT\ParishIntake\Publish\Events\Occurrences;
 use ADCT\ParishIntake\WordPress\Export\StaticReportGenerator;
 use ADCT\ParishIntake\WordPress\Http\WordPressHttpClient;
 use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
-use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionCleanupJob;
 use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
-use ADCT\ParishIntake\WordPress\Ocr\LazyOcrProvider;
-use ADCT\ParishIntake\WordPress\Ocr\OcrSpaceProvider;
-use ADCT\ParishIntake\WordPress\Ocr\WordPressImageOcrExtractionStore;
-use ADCT\ParishIntake\WordPress\Ocr\WordPressOcrCallGate;
-use ADCT\ParishIntake\WordPress\Publishing\WordPressEventMeta;
-use ADCT\ParishIntake\WordPress\Publishing\WordPressMediaLibraryGateway;
-use ADCT\ParishIntake\WordPress\Publishing\WordPressPublicationStore;
-use ADCT\ParishIntake\WordPress\Publishing\WordPressSourceMaterialStore;
+use ADCT\ParishIntake\Publish\PublicationStore;
+use ADCT\ParishIntake\Publish\SourceMaterialStore;
 use Closure;
 use DateTimeZone;
 
@@ -358,9 +351,16 @@ final class Context
         return $this->once(__FUNCTION__, fn () => new EventCandidateRepository($this->database()));
     }
 
-    public function occurrences(): OccurrenceRepository
+    public function occurrences(): Occurrences
     {
-        return $this->once(__FUNCTION__, fn () => new OccurrenceRepository($this->database()));
+        return $this->once(__FUNCTION__, fn () => new Occurrences(
+            $this->database(),
+            new OccurrenceExpander($this->timezone(), $this->rruleValidator()),
+            $this->clock(),
+            function (): void {
+                $this->publicEventListing()->invalidate();
+            }
+        ));
     }
 
     public function inboundMessageStore(): InboundMessageStore
@@ -387,14 +387,9 @@ final class Context
         ));
     }
 
-    public function previewableImages(): WordPressPreviewableImageRepository
+    public function posterImages(): PosterImages
     {
-        return $this->once(__FUNCTION__, fn () => new WordPressPreviewableImageRepository($this->attachments()));
-    }
-
-    public function candidateSourceMessage(): WordPressCandidateSourceMessage
-    {
-        return $this->once(__FUNCTION__, fn () => new WordPressCandidateSourceMessage($this->candidates()));
+        return $this->once(__FUNCTION__, fn () => new PosterImages($this->attachments(), $this->candidates()));
     }
 
     public function sourceHealth(): SourceHealthRecorder
@@ -453,7 +448,7 @@ final class Context
     {
         return $this->once(
             __FUNCTION__,
-            fn () => new AttachmentImageEndpoint($this->previewableImages(), $this->storage())
+            fn () => new AttachmentImageEndpoint($this->posterImages(), $this->storage())
         );
     }
 
@@ -590,27 +585,19 @@ final class Context
                 new PrinsFrankPdfTextExtractor(),
                 $this->storage()
             ),
-            // Poster OCR is opt-in; the provider is built per message so reading
-            // options and secrets waits for WordPress and settings apply at once.
+            // Opt-in, and built per message so a changed setting or key applies at once; null means off.
             ocrTextEnrichment: new OcrTextEnrichmentService(
-                new WordPressImageOcrExtractionStore($this->attachments(), $this->clock()),
-                new LazyOcrProvider(function (): OcrSpaceProvider {
+                new ImageExtractionStore($this->attachments(), $this->clock()),
+                function (): ?OcrSpaceProvider {
                     $settings = OcrSettings::current();
 
-                    return new OcrSpaceProvider(
+                    return ! $settings->isEnabled() ? null : new OcrSpaceProvider(
                         $this->secrets()->resolve(Secrets::OCR_API_KEY),
                         $this->httpClient(),
-                        new WordPressOcrCallGate(
-                            $this->rateLimitStore(),
-                            $this->clock(),
-                            $settings->isEnabled() ? $settings->dailyCallLimit() : 1
-                        )
+                        new OcrCallGate($this->rateLimitStore(), $this->clock(), $settings->dailyCallLimit())
                     );
-                }),
-                $this->storage(),
-                null,
-                null,
-                static fn (): bool => OcrSettings::current()->isEnabled()
+                },
+                $this->storage()
             ),
             aiTimeBudget: $this->aiTimeBudget()
         ));
@@ -713,13 +700,11 @@ final class Context
      * Issue #172: the one place a media-library copy of source material is
      * made. Deliberately not given to CandidatePublisher.
      */
-    public function sourceMaterialStore(): WordPressSourceMaterialStore
+    public function sourceMaterialStore(): SourceMaterialStore
     {
-        return $this->once(__FUNCTION__, fn () => new WordPressSourceMaterialStore(
+        return $this->once(__FUNCTION__, fn () => new SourceMaterialStore(
             $this->attachments(),
             $this->storage(),
-            new WordPressMediaLibraryGateway(),
-            new WordPressEventMeta(),
             new ActorResolver(),
             $this->auditLog()
         ));
@@ -737,7 +722,7 @@ final class Context
             $this->subjectAuditPanel(),
             $this->sourceMaterialStore(),
             $this->attachments(),
-            $this->candidateSourceMessage()
+            $this->posterImages()
         ));
     }
 
@@ -746,26 +731,14 @@ final class Context
     {
         return $this->once(
             __FUNCTION__,
-            fn () => new ChangeHistoryBox(new ChangeHistoryRepository($this->database()))
+            fn () => new ChangeHistoryBox($this->database())
         );
-    }
-
-    public function occurrenceMaintenance(): WordPressEventOccurrenceMaintenance
-    {
-        return $this->once(__FUNCTION__, fn () => new WordPressEventOccurrenceMaintenance(
-            $this->occurrences(),
-            new OccurrenceExpander($this->timezone(), $this->rruleValidator()),
-            $this->clock(),
-            function (): void {
-                $this->publicEventListing()->invalidate();
-            }
-        ));
     }
 
     public function eventOccurrenceHooks(): EventOccurrenceHooks
     {
         return $this->once(__FUNCTION__, fn () => new EventOccurrenceHooks(
-            $this->occurrenceMaintenance(),
+            $this->occurrences(),
             $this->clock(),
             $this->timezone()
         ));
@@ -774,10 +747,10 @@ final class Context
     public function candidatePublisher(): CandidatePublisher
     {
         return $this->once(__FUNCTION__, fn () => new CandidatePublisher(
-            new WordPressPublicationStore(
+            new PublicationStore(
                 $this->database(),
                 $this->candidates(),
-                $this->occurrenceMaintenance(),
+                $this->occurrences(),
                 $this->listingGeneration(),
                 $this->clock(),
                 $this->timezone(),
@@ -792,9 +765,9 @@ final class Context
 
     // Public: listing, single event page and the ICS feed.
 
-    public function publicEventListing(): PublicEventListing
+    public function publicEventListing(): EventListing
     {
-        return $this->once(__FUNCTION__, fn () => new PublicEventListing(
+        return $this->once(__FUNCTION__, fn () => new EventListing(
             $this->clock(),
             new DateTimeZone('Africa/Johannesburg'),
             $this->pluginFile,
@@ -803,17 +776,17 @@ final class Context
         ));
     }
 
-    public function publicIcsFeed(): PublicIcsFeed
+    public function publicIcsFeed(): IcsFeed
     {
         return $this->once(
             __FUNCTION__,
-            fn () => new PublicIcsFeed($this->clock(), $this->listingGeneration(), new IcsCalendar())
+            fn () => new IcsFeed($this->clock(), $this->listingGeneration(), new IcsCalendar())
         );
     }
 
-    public function publicEventPage(): PublicEventPage
+    public function publicEventPage(): EventPage
     {
-        return $this->once(__FUNCTION__, fn () => new PublicEventPage(
+        return $this->once(__FUNCTION__, fn () => new EventPage(
             $this->clock(),
             $this->timezone(),
             $this->parishes(),
@@ -1021,7 +994,7 @@ final class Context
                 $recipients,
                 $this->mailer(),
                 $clock,
-                $this->occurrenceMaintenance(),
+                $this->occurrences(),
                 $this->listingGeneration(),
                 $this->timezone()
             ));
@@ -1031,7 +1004,7 @@ final class Context
                 $recipients,
                 $this->mailer(),
                 $clock,
-                $this->occurrenceMaintenance(),
+                $this->occurrences(),
                 $this->listingGeneration(),
                 $this->timezone()
             ));
@@ -1066,8 +1039,7 @@ final class Context
             ),
             new ActionTokenImageEndpoint(
                 $this->actionTokenService(),
-                new CandidateSourceImageResolver($this->previewableImages(), $this->candidateSourceMessage()),
-                $this->previewableImages(),
+                $this->posterImages(),
                 $this->storage()
             ),
             $this->ocrControl()
@@ -1148,7 +1120,7 @@ final class Context
                 ),
                 $this->inboundProcessingJob(),
                 $this->retentionCleanupJob(),
-                new OccurrenceExpansionJob($this->occurrenceMaintenance(), $this->clock(), $this->timezone()),
+                new OccurrenceExpansionJob($this->occurrences(), $this->clock(), $this->timezone()),
                 $this->mailQueueSenderJob(),
             ],
             $this->jobRunner(),

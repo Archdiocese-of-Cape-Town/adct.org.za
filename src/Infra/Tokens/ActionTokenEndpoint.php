@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Infra\Tokens;
 
-use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
 use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
-use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
-use ADCT\ParishIntake\WordPress\Auth\NotifyModeField;
+use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
+use ADCT\ParishIntake\Review\Attachments\ActionTokenImageEndpoint;
+use ADCT\ParishIntake\Review\Attachments\OcrControl;
 use DomainException;
 use RuntimeException;
 
@@ -20,7 +20,7 @@ final class ActionTokenEndpoint
     public const NONCE_FIELD = 'adct_token_nonce';
     public const REASON_FIELD = 'adct_denial_reason';
     /** Read by NotifyModeChangeHandler; kept out of the whitelisted edit fields. */
-    public const NOTIFY_MODE_FIELD = NotifyModeField::POST_FIELD;
+    public const NOTIFY_MODE_FIELD = NotifyModeChangeHandler::POST_FIELD;
 
     private const ROUTE_VALUE = '1';
     private const EDIT_FIELDS = ['title', 'event_date', 'event_time', 'description'];
@@ -178,7 +178,7 @@ final class ActionTokenEndpoint
 
             return $preview === null
                 ? $this->statusResponse($inspection, $token)
-                : new ActionTokenHttpResponse(200, $this->renderPreview($preview, $token, $binding->purpose));
+                : $this->previewResponse($preview, $token, $binding->purpose);
         }
 
         $handler = $this->handlers->forPurpose($binding->purpose);
@@ -191,7 +191,7 @@ final class ActionTokenEndpoint
 
         return $preview === null
             ? $this->invalidResponse()
-            : new ActionTokenHttpResponse(200, $this->renderPreview($preview, $token, $binding->purpose));
+            : $this->previewResponse($preview, $token, $binding->purpose);
     }
 
     /**
@@ -359,7 +359,7 @@ final class ActionTokenEndpoint
         return $this->invalidResponse();
     }
 
-    private function renderPreview(ActionTokenPreview $preview, string $token, ActionTokenPurpose $purpose): string
+    private function previewResponse(ActionTokenPreview $preview, string $token, ActionTokenPurpose $purpose): ActionTokenHttpResponse
     {
         $details = $preview->details === [] ? '' : '<ul>' . implode('', array_map(
             static fn (string $detail): string => '<li>' . esc_html($detail) . '</li>',
@@ -381,8 +381,10 @@ final class ActionTokenEndpoint
             . '</form>';
 
         $ocr = $this->renderOcrControl($token);
+        $body = $this->renderPage($preview->title, $preview->summary, $details . $ocr . $form, $ocr !== '');
 
-        return $this->renderPage($preview->title, $preview->summary, $details . $ocr . $form, $ocr !== '');
+        // The OCR control's poster, assets and tesseract need sources the bare policy refuses.
+        return new ActionTokenHttpResponse(200, $body, [], $ocr === '' ? [] : $this->ocr->contentSecurityPolicy($this->endpointUrl()));
     }
 
     /** OCR text only lands in the description box as a suggestion; nothing about the image is stored (ADR 0018). */
@@ -424,7 +426,7 @@ final class ActionTokenEndpoint
     /** Radio buttons for NotifyModeChangeHandler::MODES only, with the stored choice preselected. */
     private function notifyModeField(ActionTokenPreview $preview): string
     {
-        $stored = $preview->formFields[NotifyModeField::FORM_FIELD] ?? null;
+        $stored = $preview->formFields[NotifyModeChangeHandler::FORM_FIELD] ?? null;
         $html = '';
 
         foreach (NotifyModeChangeHandler::MODES as $value => $label) {

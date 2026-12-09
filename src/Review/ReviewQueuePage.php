@@ -7,13 +7,12 @@ namespace ADCT\ParishIntake\Review;
 use ADCT\ParishIntake\Confirm\ConfirmationOutcome;
 use ADCT\ParishIntake\Confirm\ConfirmationResendService;
 use ADCT\ParishIntake\Confirm\ResendCooldown;
-use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Parsing\Stages\ConfidenceScoringStage;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\SourceMaterialStoreInterface;
-use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
-use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
+use ADCT\ParishIntake\Publish\SourceMaterialStoreInterface;
+use ADCT\ParishIntake\Publish\CandidatePublisher;
+use ADCT\ParishIntake\Publish\SourceAttachment;
 use ADCT\ParishIntake\Core\Review\CandidateEditResult;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
@@ -22,13 +21,13 @@ use ADCT\ParishIntake\Infra\Admin\AdminScreen;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
+use ADCT\ParishIntake\Review\Attachments\OcrControl;
+use ADCT\ParishIntake\Review\Attachments\PreviewableImage;
 use ADCT\ParishIntake\WordPress\Admin\SubjectAuditPanel;
-use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
-use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
 use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
-use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -131,10 +130,7 @@ final class ReviewQueuePage extends AdminScreen
         if ($screen === null || $screen->base !== self::PAGE_SLUG || absint($this->getText('candidate')) < 1) {
             return;
         }
-        wp_enqueue_style('adct-parish-intake-ocr', plugins_url('assets/ocr.css', $this->pluginFile), [], self::ASSET_VERSION);
-        foreach (['adct-parish-intake-ocr' => 'ocr.js', 'adct-parish-intake-ocr-settings' => 'ocr-settings.js'] as $handle => $file) {
-            wp_enqueue_script($handle, plugins_url('assets/' . $file, $this->pluginFile), [], self::ASSET_VERSION, true);
-        }
+        $this->ocr->enqueue(self::ASSET_VERSION);
     }
 
     public function registerMenu(): void
@@ -719,16 +715,8 @@ final class ReviewQueuePage extends AdminScreen
             return '';
         }
         foreach ($rows as $row) {
-            try {
-                $poster = new PreviewableImage(
-                    (int) ($row['id'] ?? 0),
-                    (int) ($row['message_id'] ?? 0),
-                    (string) ($row['filename'] ?? ''),
-                    (string) ($row['storage_path'] ?? ''),
-                    (string) ($row['mime_type'] ?? ''),
-                    (int) ($row['size_bytes'] ?? 0)
-                );
-            } catch (InvalidArgumentException) {
+            $poster = PreviewableImage::fromRow($row);
+            if ($poster === null) {
                 continue; // not a browser-readable image this plugin stored
             }
             $imageUrl = $this->imageEndpoint->imageUrl($poster->attachmentId);

@@ -5,18 +5,12 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Unit\Architecture;
 
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
-use ADCT\ParishIntake\Core\Attachments\CandidateSourceImageResolver;
-use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
 use ADCT\ParishIntake\Core\Ports\AiProviderInterface;
 use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
-use ADCT\ParishIntake\Core\Ports\CandidateSourceMessageInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
-use ADCT\ParishIntake\Core\Ports\EventRepositoryInterface;
 use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
-use ADCT\ParishIntake\Core\Ports\OcrProviderInterface;
-use ADCT\ParishIntake\Core\Ports\PreviewableImageRepositoryInterface;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Intake\Imap\ImapMailbox;
 use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
@@ -95,14 +89,10 @@ final class CoreIsolationTest extends TestCase
         foreach ([
             ClockInterface::class,
             ApprovalRouteRepositoryInterface::class,
-            CandidateSourceMessageInterface::class,
-            PreviewableImageRepositoryInterface::class,
             DirectorySnapshotProviderInterface::class,
             MailboxInterface::class,
             MailerInterface::class,
-            EventRepositoryInterface::class,
             AiProviderInterface::class,
-            OcrProviderInterface::class,
             HttpClientInterface::class,
             TransportInterface::class,
         ] as $interface) {
@@ -115,8 +105,6 @@ final class CoreIsolationTest extends TestCase
         self::assertTrue(class_exists(ImapMailbox::class));
         self::assertTrue(class_exists(PipelineFactory::class));
         self::assertTrue(class_exists(ApprovalRouteResolver::class));
-        self::assertTrue(class_exists(PreviewableImage::class));
-        self::assertTrue(class_exists(CandidateSourceImageResolver::class));
     }
 
     public function testCoreContainsNoWordPressFunctionsClassesOrGlobals(): void

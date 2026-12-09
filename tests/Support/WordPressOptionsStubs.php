@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * The single option-store stub every test that touches a namespaced WordPress option function must
  * require. PHP fatals on a second declaration of the same namespaced function, so the option stubs for
- * `ADCT\ParishIntake\WordPress\Jobs` and `ADCT\ParishIntake\Infra\Jobs` live here, once, and all of them
+ * `ADCT\ParishIntake\WordPress\Jobs`, `ADCT\ParishIntake\Infra\Jobs` and `ADCT\ParishIntake\Intake\Ocr` live here, once, and all of them
  * read and write the one `$GLOBALS['wpdb']` fake that `new_options_database()` seeds in setUp().
  *
  * The fake doubles as the `DatabaseConnectionInterface` the job lock writes through, modelling only the
@@ -243,6 +243,22 @@ namespace ADCT\ParishIntake\Infra\Jobs {
     }
 
     if (! function_exists('ADCT\ParishIntake\Infra\Jobs\update_option')) {
+        function update_option(string $option, $value, $autoload = null): bool
+        {
+            return \ADCT\ParishIntake\WordPress\Jobs\update_option($option, $value, $autoload);
+        }
+    }
+}
+
+namespace ADCT\ParishIntake\Intake\Ocr {
+    if (! function_exists('ADCT\ParishIntake\Intake\Ocr\get_option')) {
+        function get_option(string $option, $default = false)
+        {
+            return \ADCT\ParishIntake\WordPress\Jobs\get_option($option, $default);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Intake\Ocr\update_option')) {
         function update_option(string $option, $value, $autoload = null): bool
         {
             return \ADCT\ParishIntake\WordPress\Jobs\update_option($option, $value, $autoload);

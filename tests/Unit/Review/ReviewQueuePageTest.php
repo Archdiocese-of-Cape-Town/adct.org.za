@@ -25,14 +25,14 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
         use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
         use ADCT\ParishIntake\Core\Ports\ClockInterface;
         use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
-        use ADCT\ParishIntake\Core\Ports\PreviewableImageRepositoryInterface;
-    use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
-    use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
+    use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+    use ADCT\ParishIntake\Publish\CandidatePublisher;
         use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
         use ADCT\ParishIntake\Review\ReviewQueuePage;
-    use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
-    use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
-    use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
+    use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
+    use ADCT\ParishIntake\Review\Attachments\OcrControl;
+    use ADCT\ParishIntake\Review\Attachments\PosterImages;
+    use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
     use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
     use ADCT\ParishIntake\Intake\AttachmentRepository;
     use ADCT\ParishIntake\Review\ReviewQueueRepository;
@@ -487,6 +487,11 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
                 'adct-parish-intake-ocr',
                 array_column($GLOBALS['adct_test_styles'], 'handle'),
                 'The control is unstyled without the stylesheet.'
+            );
+            self::assertSame(
+                ['adct-parish-intake-ocr-settings'],
+                array_column($GLOBALS['adct_test_scripts'], 'deps', 'handle')['adct-parish-intake-ocr'],
+                'Enqueued without the dependency, ocr.js ran first, found no settings module and bailed out.'
             );
         }
 
@@ -1722,7 +1727,7 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
 
                                     $stub = new ResendPageServiceStub();
                                     $attachments = new AttachmentRepository($database);
-                                    $images = new WordPressPreviewableImageRepository($attachments);
+                                    $images = new PosterImages($attachments, new EventCandidateRepository($database));
 
                                     $page = new ReviewQueuePage(
                                         new ReviewQueueRepository($database, new ManualEntryClock()),
@@ -1904,7 +1909,7 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
             ?ResendPageServiceStub $stub
         ): ReviewQueuePage {
             $attachments = new AttachmentRepository($database);
-            $images = new WordPressPreviewableImageRepository($attachments);
+            $images = new PosterImages($attachments, new EventCandidateRepository($database));
 
             return new ReviewQueuePage(
                 new ReviewQueueRepository($database, new ManualEntryClock()),
@@ -2023,7 +2028,7 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
                 private function page(ManualEntryDatabase $database): ReviewQueuePage
         {
             $attachments = new AttachmentRepository($database);
-            $images = new WordPressPreviewableImageRepository($attachments);
+            $images = new PosterImages($attachments, new EventCandidateRepository($database));
 
             return new ReviewQueuePage(
                 new ReviewQueueRepository($database, new ManualEntryClock()),

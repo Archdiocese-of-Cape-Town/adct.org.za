@@ -12,8 +12,6 @@ use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
-use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
-use ADCT\ParishIntake\Core\Ocr\StoredImageAttachment;
 use ADCT\ParishIntake\Core\Parsing\ParseOutcome;
 use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
 use ADCT\ParishIntake\Core\Parsing\Pipeline;
@@ -22,15 +20,17 @@ use ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
-use ADCT\ParishIntake\Core\Ports\ImageExtractionStoreInterface;
 use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\OcrProviderInterface;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\Intake\EventCandidateStore;
 use ADCT\ParishIntake\Intake\InboundMessageProcessingFailure;
 use ADCT\ParishIntake\Intake\InboundMessageProcessingJob;
 use ADCT\ParishIntake\Intake\InboundMessageProcessingRecord;
 use ADCT\ParishIntake\Intake\InboundMessageStore;
+use ADCT\ParishIntake\Intake\Ocr\ImageExtractionStore;
+use ADCT\ParishIntake\Intake\Ocr\OcrSpaceProvider;
+use ADCT\ParishIntake\Intake\Ocr\OcrTextEnrichmentService;
+use ADCT\ParishIntake\Intake\Ocr\StoredImageAttachment;
 use ADCT\ParishIntake\Intake\Pdf\AttachmentExtractionStore;
 use ADCT\ParishIntake\Intake\Pdf\PdfTextEnrichmentService;
 use ADCT\ParishIntake\Intake\Pdf\PrinsFrankPdfTextExtractor;
@@ -600,11 +600,9 @@ final class InboundMessageProcessingJobTest extends TestCase
             ? null
             : new OcrTextEnrichmentService(
                 $ocrStore,
-                $ocrStore->provider,
+                static fn (): ?ProcessingOcrTextExtractor => $ocrEnabled ? $ocrStore->provider : null,
                 $ocrStore->storage,
-                OcrExtractionLimits::defaults(),
-                null,
-                $ocrEnabled
+                OcrExtractionLimits::defaults()
             );
         $job = new InboundMessageProcessingJob(
             $messages,
@@ -1186,7 +1184,7 @@ final class ProcessingAttachmentExtractionStore extends AttachmentExtractionStor
     }
 }
 
-final class ProcessingOcrTextExtractor implements OcrProviderInterface
+final class ProcessingOcrTextExtractor extends OcrSpaceProvider
 {
     /** @var list<string> */
     public array $requestedPaths = [];
@@ -1210,7 +1208,7 @@ final class ProcessingOcrTextExtractor implements OcrProviderInterface
     }
 }
 
-final class ProcessingImageExtractionStore implements ImageExtractionStoreInterface
+final class ProcessingImageExtractionStore extends ImageExtractionStore
 {
     /** @var array<int, OcrExtractionResult> */
     public array $recorded = [];

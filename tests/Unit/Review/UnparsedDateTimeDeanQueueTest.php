@@ -9,8 +9,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
     use ADCT\ParishIntake\Core\Events\EventValidator;
     use ADCT\ParishIntake\Core\Parsing\UnparsedDateTimeCandidate;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
-    use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
-    use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
+    use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+    use ADCT\ParishIntake\Publish\CandidatePublisher;
     use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
     use ADCT\ParishIntake\Review\ReviewQueuePage;
     use ADCT\ParishIntake\Review\CandidateReview;

@@ -17,10 +17,9 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
+use ADCT\ParishIntake\Review\Attachments\OcrControl;
 use ADCT\ParishIntake\Review\ReviewQueuePage;
-use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
-use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
-use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
 use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
 use ADCT\ParishIntake\Review\ReviewQueueRepository;
 use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
@@ -68,7 +67,7 @@ final class CandidateDetailCheck
             plugins_url('adct-pi-parser.js', $pluginFile)
         );
         $imageEndpoint = new AttachmentImageEndpoint(
-            new WordPressPreviewableImageRepository($attachments),
+            Plugin::context()->posterImages(),
             $storage
         );
         $page = new ReviewQueuePage(
