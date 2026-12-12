@@ -14,7 +14,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Mail {
     use ADCT\ParishIntake\Infra\Mail\MailQueueDispatchStatus;
     use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
     use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
-    use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+    use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
     use ADCT\ParishIntake\Infra\Mail\MailQueueSenderJob;
     use ADCT\ParishIntake\Infra\Mail\MailQueueStats;
     use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
@@ -498,8 +498,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Mail {
         }
     }
 
-    final class InMemoryMailQueueRepository implements MailQueueRepositoryInterface
+    final class InMemoryMailQueueRepository extends MailQueueRepository
     {
+        public function __construct()
+        {
+        }
+
         /**
          * @var array<int, MailQueueRecord>
          */

@@ -7,8 +7,7 @@ namespace ADCT\ParishIntake\Intake\Ocr;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\StopwatchInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Core\Support\SystemStopwatch;
 use Closure;
 use Throwable;
@@ -35,9 +34,9 @@ final class OcrTextEnrichmentService
     public function __construct(
         private readonly ImageExtractionStore $store,
         OcrSpaceProvider|Closure $provider,
-        private readonly InboundMailStorageReaderInterface $storage,
+        private readonly PrivateStorage $storage,
         private readonly ?OcrExtractionLimits $limits = null,
-        private readonly ?StopwatchInterface $stopwatch = null,
+        private readonly ?SystemStopwatch $stopwatch = null,
     ) {
         $this->provider = $provider instanceof Closure ? $provider : static fn (): OcrSpaceProvider => $provider;
     }

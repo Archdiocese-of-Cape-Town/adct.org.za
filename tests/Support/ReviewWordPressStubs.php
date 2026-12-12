@@ -8,7 +8,7 @@ namespace ADCT\ParishIntake\Review;
  * WordPress stubs for src/Review, which the reviewer screen and the dean's front-end queue share.
  *
  * The screen tests already declare their WordPress doubles in the namespaces the code used to live in
- * (`WordPress\Admin` for the wp-admin screen, `Review\Approval` for the front-end queue), each with
+ * (`Tests\Doubles\Admin` for the wp-admin screen, `Review\Approval` for the front-end queue), each with
  * its own globals. Rather than declare a third set that would race them, every function here forwards at
  * call time: to the Admin double, or to the Approval double while a test has set
  * `$GLOBALS['adct_review_stubs'] = 'Approval'`; then to a global function if one is loaded; then to the
@@ -20,8 +20,8 @@ if (! function_exists(__NAMESPACE__ . '\\review_stub')) {
     function review_stub(string $name, array $arguments): mixed
     {
         $namespaces = ($GLOBALS['adct_review_stubs'] ?? 'Admin') === 'Approval'
-            ? ['ADCT\\ParishIntake\\Review\\Approval\\', '\\', 'ADCT\\ParishIntake\\WordPress\\Admin\\']
-            : ['ADCT\\ParishIntake\\WordPress\\Admin\\', '\\', 'ADCT\\ParishIntake\\Review\\Approval\\'];
+            ? ['ADCT\\ParishIntake\\Review\\Approval\\', '\\', 'ADCT\\ParishIntake\\Tests\\Doubles\\Admin\\']
+            : ['ADCT\\ParishIntake\\Tests\\Doubles\\Admin\\', '\\', 'ADCT\\ParishIntake\\Review\\Approval\\'];
         foreach ($namespaces as $namespace) {
             if (function_exists($namespace . $name)) {
                 return ($namespace . $name)(...$arguments);

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Intake\Imap;
 
-/** The IMAP port (ADR 0002): ImapEngineMailbox by default, ImapMailbox until S8. */
+/** The IMAP port (ADR 0002), implemented by ImapEngineMailbox. */
 interface MailboxInterface
 {
     /** @return list<string> */

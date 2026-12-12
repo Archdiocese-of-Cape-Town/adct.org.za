@@ -25,7 +25,7 @@ declare(strict_types=1);
  * a second copy is skipped rather than being a fatal redeclaration.
  */
 
-namespace ADCT\ParishIntake\WordPress\Auth {
+namespace ADCT\ParishIntake\Tests\Doubles\Auth {
 
     if (! function_exists(__NAMESPACE__ . '\\get_user_by')) {
         /**
@@ -164,7 +164,7 @@ namespace ADCT\ParishIntake\WordPress\Auth {
              * `MagicLinkLoginRequestPage::register()` calls `register_block_type()`
              * unqualified, so PHP resolves it to this. But the `function_exists()`
              * in front of that call is *also* unqualified, and so is resolved from
-             * `ADCT\ParishIntake\WordPress\Auth` — which asks about the global name.
+             * `ADCT\ParishIntake\Tests\Doubles\Auth` — which asks about the global name.
              * A test that supplied only a namespaced double would therefore have
              * skipped the block registration without failing.
              * `FrontEndApprovalQueue::register()` guards the same way.

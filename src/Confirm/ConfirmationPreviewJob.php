@@ -10,7 +10,7 @@ use ADCT\ParishIntake\Infra\Jobs\Job;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use RuntimeException;
 use Throwable;
 use UnexpectedValueException;
@@ -28,7 +28,7 @@ final class ConfirmationPreviewJob extends Job
         private readonly ConfirmationRepository $repository,
         private readonly ConfirmationComposer $composer,
         private readonly MailerInterface $mailer,
-        private readonly MailQueueRepositoryInterface $queue,
+        private readonly MailQueueRepository $queue,
         private readonly ClockInterface $clock
     ) {
         parent::__construct('queue_confirmation_previews', 'Queue event confirmation previews', self::DEFAULT_INTERVAL_SECONDS);

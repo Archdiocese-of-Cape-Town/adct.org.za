@@ -220,10 +220,10 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
-    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
     use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
     use ADCT\ParishIntake\Publish\RevertChangeHandler;
-    use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+    use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
     use ADCT\ParishIntake\Publish\Events\EventListingGeneration;
     use ADCT\ParishIntake\Publish\Events\EventOccurrenceHooks;
     use ADCT\ParishIntake\Publish\Events\EventPostType;
@@ -1205,7 +1205,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
      * without a database. It records what it is asked to run, which is what lets
      * a test assert that a refusal wrote nothing at all.
      */
-    final class RevertDatabase implements DatabaseConnectionInterface
+    final class RevertDatabase extends DatabaseConnection
     {
         /**
          * @var array<int, array<string, mixed>>
@@ -1534,8 +1534,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
      * The fake mirrors that: without it, a rolled-back revert would look like it
      * had burned the link and a retry would be impossible.
      */
-    final class RevertTokenStore implements ActionTokenStoreInterface
+    final class RevertTokenStore extends ActionTokenStore
     {
+        public function __construct()
+        {
+        }
+
         /**
          * @var array<string, ActionTokenRecord>
          */

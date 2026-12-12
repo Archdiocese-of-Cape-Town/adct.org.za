@@ -8,8 +8,8 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Review\Attachments\PosterImages;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Intake\EventCandidateRepository;
 use PHPUnit\Framework\TestCase;
 
 /** PosterImages is what stops an emailed token browsing the private store, so these are mostly refusals. */
@@ -106,7 +106,7 @@ final class PosterImagesTest extends TestCase
 }
 
 /** Answers the three reads PosterImages makes: an attachment by id, a message's images, a candidate by id. */
-final class PosterImagesDatabase implements DatabaseConnectionInterface
+final class PosterImagesDatabase extends DatabaseConnection
 {
     public string $error = '';
 

@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Core\Support;
 
-use ADCT\ParishIntake\Core\Ports\StopwatchInterface;
-
-final class SystemStopwatch implements StopwatchInterface
+/** Wall-clock seconds since construction. Not final: tests subclass it with fixed or growing times. */
+class SystemStopwatch
 {
     private readonly float $startedAt;
 

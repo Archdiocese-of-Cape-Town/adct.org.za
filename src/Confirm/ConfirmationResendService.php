@@ -6,7 +6,7 @@ namespace ADCT\ParishIntake\Confirm;
 
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use DateTimeImmutable;
 use DomainException;
 use RuntimeException;
@@ -24,7 +24,7 @@ final class ConfirmationResendService
         private readonly ClockInterface $clock,
         private readonly MailerInterface $mailer,
         private readonly ConfirmationComposer $composer,
-        private readonly MailQueueRepositoryInterface $queue,
+        private readonly MailQueueRepository $queue,
         private readonly ConfirmationRepository $repository
     ) {
     }

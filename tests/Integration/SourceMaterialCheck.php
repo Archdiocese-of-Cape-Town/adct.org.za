@@ -1,6 +1,6 @@
 <?php
 
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
+use ADCT\ParishIntake\Ops\RetentionStore;
 use ADCT\ParishIntake\Publish\SourceAttachment;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Audit\ActorResolver;
@@ -8,8 +8,7 @@ use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\WordPressRetentionStore;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Publish\SourceMaterialStore;
 
 /**
@@ -106,7 +105,7 @@ final class SourceMaterialCheck
                 return;
             }
 
-            $connection = new WordPressDatabaseConnection($wpdb);
+            $connection = new DatabaseConnection($wpdb);
             $store = new SourceMaterialStore(
                 new AttachmentRepository($connection),
                 $storage,
@@ -360,7 +359,7 @@ final class SourceMaterialCheck
         callable $fail,
         int $eventId,
         string $uploadsBaseDir,
-                InboundMailStorageReaderInterface $storage,
+                PrivateStorage $storage,
                 string $posterRelativePath
             ): void {
         if (! in_array(get_post_meta($eventId, SourceMaterialStore::META_KEY, true), [[], ''], true)) {
@@ -643,12 +642,11 @@ final class SourceMaterialCheck
         ]);
         $expiredAttachmentId = (int) $wpdb->insert_id;
 
-        $store = new WordPressRetentionStore(new WordPressDatabaseConnection($wpdb), $storage);
+        $store = new RetentionStore(new DatabaseConnection($wpdb), $storage);
 
-        // The same two calls the retention job makes, then a repeat to show a
-        // second sweep is safe.
-        $store->removeExpiredMessageFiles($messageId, $now);
-        $store->removeExpiredMessageFiles($messageId, $now);
+        // The call the retention job makes, then a repeat to show a second sweep is safe.
+        $store->removeMessageFiles($messageId, $now, $now);
+        $store->removeMessageFiles($messageId, $now, $now);
 
         $wpdb->delete($attachments, ['id' => $expiredAttachmentId]);
         $wpdb->delete($messages, ['id' => $messageId]);

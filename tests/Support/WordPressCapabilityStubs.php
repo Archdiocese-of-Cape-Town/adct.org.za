@@ -119,9 +119,9 @@ namespace {
 
 }
 
-namespace ADCT\ParishIntake\WordPress\Admin {
+namespace ADCT\ParishIntake\Tests\Doubles\Admin {
 
-        if (! function_exists('ADCT\ParishIntake\WordPress\Admin\current_user_can')) {
+        if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\current_user_can')) {
             /**
              * Driven through a global, so a test can decide exactly what the user
              * holds. ParserPageTest declares its own copy that always returned true;

@@ -1,8 +1,8 @@
 <?php
 
 use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\WordPressRetentionStore;
+use ADCT\ParishIntake\Ops\RetentionStore;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 
 final class RetentionCheck
 {
@@ -45,16 +45,17 @@ final class RetentionCheck
             }
             $attachmentId = (int) $wpdb->insert_id;
             $eventsBefore = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'adct_event' AND post_status = 'publish'");
-            $store = new WordPressRetentionStore(new WordPressDatabaseConnection($wpdb), $storage);
-            if ($store->nextExpiredMessageId(0, $now) !== $ids['old']) {
+            $store = new RetentionStore(new DatabaseConnection($wpdb), $storage);
+            if ($store->expiredMessageIds(0, $now, $now, 5) !== [$ids['old']]) {
                 $fail('Retention did not select only the expired terminal message.');
             }
-            $store->removeExpiredMessageFiles($ids['old'], $now);
-            $store->removeExpiredMessageFiles($ids['old'], $now);
+            if (! $store->removeMessageFiles($ids['old'], $now, $now) || $store->removeMessageFiles($ids['old'], $now, $now)) {
+                $fail('Retention did not clear the expired message exactly once.');
+            }
             if (is_file($directory . DIRECTORY_SEPARATOR . $old)
                 || is_file($directory . DIRECTORY_SEPARATOR . $attachment)
                 || ! is_file($directory . DIRECTORY_SEPARATOR . $new)
-                || $store->nextExpiredMessageId(0, $now) !== null) {
+                || $store->expiredMessageIds(0, $now, $now, 5) !== []) {
                 $fail('Retention did not keep new files or safely remove expired files.');
             }
             $saved = $wpdb->get_row($wpdb->prepare("SELECT raw_path FROM {$messages} WHERE id = %d", $ids['old']));

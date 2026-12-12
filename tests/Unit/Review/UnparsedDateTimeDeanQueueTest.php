@@ -4,18 +4,21 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Unit\Review {
 
     require_once __DIR__ . '/../../Support/WordPressAuthDoubles.php';
+    require_once __DIR__ . '/../../Support/WordPressStubs.php';
+    require_once __DIR__ . '/../../Support/WordPressCapabilityStubs.php';
+    require_once __DIR__ . '/../../Support/FrontQueueWordPressStubs.php';
 
     use ADCT\ParishIntake\Core\Auth\Capabilities;
     use ADCT\ParishIntake\Core\Events\EventValidator;
     use ADCT\ParishIntake\Core\Parsing\UnparsedDateTimeCandidate;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
-    use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+    use ADCT\ParishIntake\Publish\PublicationStore;
     use ADCT\ParishIntake\Publish\CandidatePublisher;
     use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
     use ADCT\ParishIntake\Review\ReviewQueuePage;
     use ADCT\ParishIntake\Review\CandidateReview;
     use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
-    use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+    use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
     use ADCT\ParishIntake\Review\ReviewQueueRepository;
     use DateTimeImmutable;
     use DateTimeZone;
@@ -536,7 +539,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
      * `UPDATE ... SET fields` is the correction, and anything else affecting the
      * candidates table counts as the row having moved out from under us.
      */
-    final class DeanQueueRecordingDatabase implements DatabaseConnectionInterface
+    final class DeanQueueRecordingDatabase extends DatabaseConnection
     {
         /** @var list<array<string, mixed>> */
         public array $rows = [];
@@ -639,8 +642,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
      * and it makes an accidental publish during a read fail loudly rather than
      * passing quietly.
      */
-    final class DeanQueueNullStore implements PublicationStoreInterface
+    final class DeanQueueNullStore extends PublicationStore
     {
+        public function __construct()
+        {
+        }
+
         /** @var list<int> */
         public array $published = [];
 

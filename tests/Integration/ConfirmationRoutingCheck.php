@@ -21,14 +21,14 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenHttpResponse;
 use ADCT\ParishIntake\Review\Approval\ApprovalDecisionHandler;
 use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
 use ADCT\ParishIntake\Confirm\ConfirmationDecisionHandler;
-use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
+use ADCT\ParishIntake\Directory\ApprovalRouteRepository;
+use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Plugin;
 
 /**
 * End-to-end confirmation routing for issue #50.
@@ -59,7 +59,7 @@ final class ConfirmationRoutingCheck
         $base = $wpdb->prefix . 'adct_pi_';
         $now = gmdate('Y-m-d H:i:s');
         $date = (new DateTimeImmutable('+5 days', new DateTimeZone('Africa/Johannesburg')))->format('Y-m-d');
-        $db = new WordPressDatabaseConnection();
+        $db = new DatabaseConnection();
         $clock = new SystemClock();
         $tokens = new ActionTokenService(new ActionTokenStore($db), $clock);
         $resolver = new ApprovalRouteResolver(new ApprovalRouteRepository($db));

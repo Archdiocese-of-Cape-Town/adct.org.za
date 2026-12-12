@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Infra\Audit;
 
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -16,8 +16,9 @@ use RuntimeException;
  * The adct_pi_audit_log table: the reader and the append path.
  *
  * A few older write sites insert rows inline to share a transaction with the change they describe.
+ * Not final: unit tests subclass it with fakes.
  */
-final class AuditLogRepository implements AuditLogReader, AuditWriter
+class AuditLogRepository
 {
     /** The largest offset a screen may page to. */
     public const MAXIMUM_OFFSET = 10000;
@@ -25,7 +26,7 @@ final class AuditLogRepository implements AuditLogReader, AuditWriter
     private ?string $audit = null;
 
     public function __construct(
-        private readonly DatabaseConnectionInterface $database,
+        private readonly DatabaseConnection $database,
         private readonly ClockInterface $clock
     ) {
     }

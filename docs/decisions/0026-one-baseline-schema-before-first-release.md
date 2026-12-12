@@ -11,7 +11,7 @@ In December 2026 the owner confirmed that no installation holds data that must s
 
 ## Decision
 - `Core\Database\SchemaDefinitions` is the only schema. `SchemaDefinitions::VERSION` is **12**: the folded baseline after the retired steps 1–11.
-- `WordPress\Database\SchemaInstaller` runs `dbDelta` over every definition on activation and on `admin_init`, then records the version in `adct_pi_db_version`. It behaves as follows:
+- `Infra\Database\SchemaInstaller` runs `dbDelta` over every definition on activation and on `admin_init`, then records the version in `adct_pi_db_version`. It behaves as follows:
   - **Version 0 or no table:** fresh install.
   - **Version 11:** the final shape of the retired chain, which equals the baseline. The tables are re-applied without loss and the site is re-stamped as 12.
   - **Any other version:** reported in an admin notice and left untouched. The operator installs on a fresh database. Nothing is ever dropped or altered.

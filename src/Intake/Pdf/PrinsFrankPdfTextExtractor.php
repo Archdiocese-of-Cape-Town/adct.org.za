@@ -8,7 +8,6 @@ use ADCT\ParishIntake\Core\Pdf\ColumnAwareTextAssembler;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
 use ADCT\ParishIntake\Core\Pdf\PositionedTextFragment;
-use ADCT\ParishIntake\Core\Ports\StopwatchInterface;
 use ADCT\ParishIntake\Core\Support\SystemStopwatch;
 use Throwable;
 
@@ -33,7 +32,7 @@ class PrinsFrankPdfTextExtractor
 
     public function __construct(
         private readonly ColumnAwareTextAssembler $assembler = new ColumnAwareTextAssembler(),
-        private readonly ?StopwatchInterface $stopwatch = null,
+        private readonly ?SystemStopwatch $stopwatch = null,
     ) {
     }
 

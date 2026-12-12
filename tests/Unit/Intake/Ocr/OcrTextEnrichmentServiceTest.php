@@ -7,8 +7,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Intake\Ocr;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\StopwatchInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Core\Support\SystemStopwatch;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\Intake\Ocr\ImageExtractionStore;
 use ADCT\ParishIntake\Intake\Ocr\OcrSpaceProvider;
@@ -501,7 +501,7 @@ final class OcrTextEnrichmentServiceTest extends TestCase
         );
     }
 
-    private function budgetedService(ImageExtractionStore $store, OcrSpaceProvider $provider, StopwatchInterface $stopwatch): OcrTextEnrichmentService
+    private function budgetedService(ImageExtractionStore $store, OcrSpaceProvider $provider, SystemStopwatch $stopwatch): OcrTextEnrichmentService
     {
         return new OcrTextEnrichmentService($store, $provider, new StubOcrInboundStorage(), OcrExtractionLimits::defaults(), $stopwatch);
     }
@@ -590,7 +590,7 @@ final class ThrowingImageStore extends ImageExtractionStore
     }
 }
 
-final class StubOcrInboundStorage implements InboundMailStorageReaderInterface
+final class StubOcrInboundStorage extends PrivateStorage
 {
     public const PRIVATE_DIRECTORY = '/var/private/';
 
@@ -683,7 +683,7 @@ final class ThrowingOcrProvider extends OcrSpaceProvider
  * Advances by a fixed step on every reading, so a test can drive a time budget
  * outwards without sleeping.
  */
-final class GrowingOcrStopwatch implements StopwatchInterface
+final class GrowingOcrStopwatch extends SystemStopwatch
 {
     private float $elapsed;
 

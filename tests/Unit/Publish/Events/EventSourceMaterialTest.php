@@ -7,8 +7,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish\Events;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Core\Events\EventValidator;
-use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
-use ADCT\ParishIntake\Publish\SourceMaterialStoreInterface;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
+use ADCT\ParishIntake\Publish\SourceMaterialStore;
 use ADCT\ParishIntake\Publish\SourceAttachment;
 use ADCT\ParishIntake\Core\Events\RRulePresetMapper;
 use ADCT\ParishIntake\Publish\Events\EventEditor;
@@ -767,15 +767,15 @@ use PHPUnit\Framework\TestCase;
      * plain `?? new ...` would hand back a recording store for an explicit null
      * and make the "only when wired in" test pass for the wrong reason.
      */
-    private function editor(?SourceMaterialStoreInterface $store = null): EventEditor
+    private function editor(?SourceMaterialStore $store = null): EventEditor
     {
         $resolved = func_num_args() > 0 ? $store : new RecordingEditorStore();
 
         return new EventEditor(
-            new \ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository(
+            new \ADCT\ParishIntake\Directory\ParishRepository(
                 new NullDatabase()
             ),
-            new \ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository(
+            new \ADCT\ParishIntake\Directory\VenueRepository(
                 new NullDatabase()
             ),
             new EventValidator(new DateTimeZone('Africa/Johannesburg')),
@@ -933,8 +933,12 @@ private function renderBox(EventEditor $editor): string
  * because the editor's add path has no business asking for a stored row by id:
  * that is the promotion's own business, inside the store.
  */
-final class FakeIntakeAttachmentReader implements IntakeAttachmentReaderInterface
+final class FakeIntakeAttachmentReader extends AttachmentRepository
 {
+    public function __construct()
+    {
+    }
+
     public function findStoredById(int $attachmentId): ?array
     {
         foreach ($GLOBALS['adct_test_all_stored_attachments'] ?? [] as $row) {
@@ -994,8 +998,12 @@ final class FakeCandidateMessageLookup extends \ADCT\ParishIntake\Review\Attachm
  * behaviour back at itself. These tests are about the screen, so the screen's
  * fake records the rows the real store would have written.
  */
-final class RecordingEditorStore implements SourceMaterialStoreInterface
+final class RecordingEditorStore extends SourceMaterialStore
 {
+    public function __construct()
+    {
+    }
+
     private const MEDIA = 900;
 
     /** @var list<array{int, int, string}> */
@@ -1139,7 +1147,7 @@ final class RecordingEditorStore implements SourceMaterialStoreInterface
      * returning no rows is a real answer for an empty table rather than a null that
      * a caller would have to defend against.
      */
-    final class NullDatabase implements \ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface
+    final class NullDatabase extends \ADCT\ParishIntake\Infra\Database\DatabaseConnection
     {
         public function prefix(): string
         {

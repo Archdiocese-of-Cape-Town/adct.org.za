@@ -14,7 +14,7 @@ final class ActionTokenService
     private const TOKEN_BYTES = 32;
 
     public function __construct(
-        private ActionTokenStoreInterface $store,
+        private ActionTokenStore $store,
         private ClockInterface $clock
     ) {
     }

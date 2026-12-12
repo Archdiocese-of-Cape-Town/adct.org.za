@@ -13,7 +13,7 @@ use ADCT\ParishIntake\Confirm\ConfirmationResult;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Infra\Mail\MailPriority;
 use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
 use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use DateTimeImmutable;
@@ -227,7 +227,7 @@ final class ConfirmationPreviewJobTest extends TestCase
 
     private function job(?ConfirmationRepository $repository = null): ConfirmationPreviewJob
     {
-        $queue = $this->createMock(MailQueueRepositoryInterface::class);
+        $queue = $this->createMock(MailQueueRepository::class);
         $queue->method('findAllByGroupKey')->willReturnCallback(fn (string $key): array => $this->mailer->byGroupKey($key));
 
         return new ConfirmationPreviewJob(

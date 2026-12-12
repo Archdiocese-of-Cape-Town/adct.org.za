@@ -9,11 +9,11 @@ require_once __DIR__ . '/../../Support/WordPressMediaStubs.php';
 require_once __DIR__ . '/../../Support/WordPressPublicEventStubs.php';
 
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Publish\SourceMaterialStoreInterface;
+use ADCT\ParishIntake\Publish\SourceMaterialStore;
 use ADCT\ParishIntake\Publish\SourceAttachment;
 use ADCT\ParishIntake\Publish\Events\Occurrences;
-use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
+use ADCT\ParishIntake\Directory\ParishRepository;
+use ADCT\ParishIntake\Directory\VenueRepository;
 use ADCT\ParishIntake\Public\EventPage;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -257,7 +257,7 @@ final class EventPageSourceMaterialTest extends TestCase
         self::assertSame([], $view['source_material']);
     }
 
-    private function page(?SourceMaterialStoreInterface $store = null): EventPage
+    private function page(?SourceMaterialStore $store = null): EventPage
     {
             // The real repositories over a database that answers nothing. This event
             // has no parish and no rule, so every query returns null and the page is
@@ -279,9 +279,9 @@ final class EventPageSourceMaterialTest extends TestCase
     /**
      * @param list<SourceAttachment> $sources
      */
-    private function storeWith(array $sources): SourceMaterialStoreInterface
+    private function storeWith(array $sources): SourceMaterialStore
     {
-        return new class ($sources) implements SourceMaterialStoreInterface {
+        return new class ($sources) extends SourceMaterialStore {
             /**
              * @param list<SourceAttachment> $sources
              */
@@ -368,7 +368,7 @@ final class EventPageSourceMaterialTest extends TestCase
      * A database that answers nothing, so an event with no parish, venue or rule
      * renders without a fixture.
      */
-    final class SourceMaterialNullDatabase implements \ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface
+    final class SourceMaterialNullDatabase extends \ADCT\ParishIntake\Infra\Database\DatabaseConnection
     {
         public function prefix(): string
         {

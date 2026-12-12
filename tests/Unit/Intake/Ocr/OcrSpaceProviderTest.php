@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Unit\Intake\Ocr;
 
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
-use ADCT\ParishIntake\Core\Ports\AiCallGateInterface;
-use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
-use ADCT\ParishIntake\Core\Ports\HttpResponse;
+use ADCT\ParishIntake\Infra\Http\CallGate;
+use ADCT\ParishIntake\Infra\Http\HttpClient;
+use ADCT\ParishIntake\Infra\Http\HttpResponse;
 use ADCT\ParishIntake\Intake\Ocr\OcrSpaceProvider;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -440,7 +440,7 @@ final class OcrSpaceProviderTest extends TestCase
     }
 }
 
-final class FakeOcrHttp implements HttpClientInterface
+final class FakeOcrHttp extends HttpClient
 {
     public ?string $url = null;
 
@@ -477,7 +477,7 @@ final class FakeOcrHttp implements HttpClientInterface
     }
 }
 
-final class NonRecordingOcrHttp implements HttpClientInterface
+final class NonRecordingOcrHttp extends HttpClient
 {
     public function __construct(private readonly HttpResponse $response)
     {
@@ -494,8 +494,12 @@ final class NonRecordingOcrHttp implements HttpClientInterface
     }
 }
 
-final class FakeOcrGate implements AiCallGateInterface
+final class FakeOcrGate extends CallGate
 {
+    public function __construct()
+    {
+    }
+
     public bool $available = true;
 
     public int $calls = 0;

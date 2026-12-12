@@ -10,7 +10,7 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
@@ -189,8 +189,12 @@ final class ActionTokenServiceTest extends TestCase
     }
 }
 
-final class InMemoryActionTokenStore implements ActionTokenStoreInterface
+final class InMemoryActionTokenStore extends ActionTokenStore
 {
+    public function __construct()
+    {
+    }
+
     /**
      * @var array<string, ActionTokenRecord>
      */

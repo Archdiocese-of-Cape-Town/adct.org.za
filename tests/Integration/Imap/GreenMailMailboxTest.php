@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Integration\Imap;
 
 use ADCT\ParishIntake\Intake\Imap\ConnectionFailed;
-use ADCT\ParishIntake\Intake\Imap\ImapClients;
 use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
 use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
 use ADCT\ParishIntake\Intake\Imap\MailboxSearchCriteria;
@@ -13,7 +12,6 @@ use ADCT\ParishIntake\Intake\Imap\MessageTooLarge;
 use ADCT\ParishIntake\Intake\Imap\TlsFailed;
 use ADCT\ParishIntake\Intake\MailboxPollingJob;
 use InvalidArgumentException;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
@@ -22,10 +20,8 @@ final class GreenMailMailboxTest extends TestCase
 {
     use GreenMailClients;
 
-    #[DataProvider('clients')]
-    public function testSmtpDeliveryCanBeSearchedFetchedFiledAndMovedOverImap(string $client): void
+    public function testSmtpDeliveryCanBeSearchedFetchedFiledAndMovedOverImap(): void
     {
-        $this->useClient($client);
         $this->deliverMessage();
         $mailbox = $this->openMailbox($this->config());
         $uid = 0;
@@ -62,10 +58,8 @@ final class GreenMailMailboxTest extends TestCase
         }
     }
 
-    #[DataProvider('clients')]
-    public function testUnverifiableTlsCertificateIsRefusedByDefault(string $client): void
+    public function testUnverifiableTlsCertificateIsRefusedByDefault(): void
     {
-        $this->useClient($client);
         $this->deliverMessage();
 
         try {
@@ -94,10 +88,8 @@ final class GreenMailMailboxTest extends TestCase
         );
     }
 
-    #[DataProvider('clients')]
-    public function testOversizedMessageIsRefusedFromItsSizeAndTheConnectionStaysUsable(string $client): void
+    public function testOversizedMessageIsRefusedFromItsSizeAndTheConnectionStaysUsable(): void
     {
-        $this->useClient($client);
         $this->deliverMessage();
         $mailbox = $this->openMailbox($this->config(maxMessageSizeBytes: MailboxConnectionConfig::DEFAULT_MAX_MESSAGE_SIZE_BYTES));
 
@@ -134,10 +126,8 @@ final class GreenMailMailboxTest extends TestCase
         }
     }
 
-    #[DataProvider('clients')]
-    public function testUidValidityChangesWhenAFolderIsRecreated(string $client): void
+    public function testUidValidityChangesWhenAFolderIsRecreated(): void
     {
-        $this->useClient($client);
         $this->deliverMessage();
         $folder = 'Validity-' . bin2hex(random_bytes(4));
         $mailbox = $this->openMailbox($this->config());
@@ -163,43 +153,32 @@ final class GreenMailMailboxTest extends TestCase
         }
     }
 
-    public function testBothClientsReadTheSameMoveReceipt(): void
+    public function testAMoveReceiptPointsAtTheMovedMessage(): void
     {
-        $receipts = [];
+        $this->deliverMessage();
+        $mailbox = $this->openMailbox($this->config());
 
-        foreach ([ImapClients::IMAPENGINE, ImapClients::LEGACY] as $client) {
-            $this->useClient($client);
-            $this->deliverMessage();
-            $mailbox = $this->openMailbox($this->config());
-
-            try {
-                $mailbox->ensureFolder('Processed');
-                $uids = $mailbox->search(MailboxSearchCriteria::all());
-                self::assertNotSame([], $uids);
-                $receipts[$client] = $mailbox->moveWithReceipt(max($uids), 'Processed');
-            } finally {
-                $mailbox->close();
-            }
-
-            if ($receipts[$client] === null) {
-                continue;
-            }
-
-            $processed = $this->openMailbox($this->config('Processed'));
-
-            try {
-                self::assertSame($receipts[$client]->destinationUidValidity, $processed->uidValidity());
-                self::assertContains($receipts[$client]->destinationUid, $processed->search(MailboxSearchCriteria::all()));
-            } finally {
-                $processed->close();
-            }
+        try {
+            $mailbox->ensureFolder('Processed');
+            $uids = $mailbox->search(MailboxSearchCriteria::all());
+            self::assertNotSame([], $uids);
+            $receipt = $mailbox->moveWithReceipt(max($uids), 'Processed');
+        } finally {
+            $mailbox->close();
         }
 
-        self::assertSame(
-            $receipts[ImapClients::LEGACY] === null,
-            $receipts[ImapClients::IMAPENGINE] === null,
-            'Both clients must read COPYUID from the same server reply.'
-        );
+        if ($receipt === null) {
+            return;
+        }
+
+        $processed = $this->openMailbox($this->config('Processed'));
+
+        try {
+            self::assertSame($receipt->destinationUidValidity, $processed->uidValidity());
+            self::assertContains($receipt->destinationUid, $processed->search(MailboxSearchCriteria::all()));
+        } finally {
+            $processed->close();
+        }
     }
 
     private function config(string $folder = 'INBOX', int $maxMessageSizeBytes = MailboxConnectionConfig::DEFAULT_MAX_MESSAGE_SIZE_BYTES): MailboxConnectionConfig

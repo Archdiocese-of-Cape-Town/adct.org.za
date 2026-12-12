@@ -34,12 +34,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
     use ADCT\ParishIntake\Core\Ingestion\AuthenticationResult;
     use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
     use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
-    use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+    use ADCT\ParishIntake\Publish\PublicationStore;
     use ADCT\ParishIntake\Publish\CandidatePublisher;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
-    use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+    use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
     use DateTimeZone;
     use DomainException;
     use PHPUnit\Framework\Attributes\DataProvider;
@@ -217,7 +217,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
 
         private function handler(ActionTokenPurpose $purpose, bool $routed = true): ConfirmationDecisionHandler
         {
-            $database = $this->createStub(DatabaseConnectionInterface::class);
+            $database = $this->createStub(DatabaseConnection::class);
             $database->method('prefix')->willReturn('wp_');
             $database->method('prepare')->willReturnCallback(static fn (string $sql, mixed ...$args): string => $sql . ' ' . json_encode($args));
             $database->method('lastError')->willReturn('');
@@ -238,7 +238,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
                 true,
                 $routed && $parish === 11 ? [new Approver(1, 101, self::SENDER, 'Dean', Approver::NOTIFY_EACH, true, true)] : []
             ));
-            $store = $this->createStub(PublicationStoreInterface::class);
+            $store = $this->createStub(PublicationStore::class);
             $store->method('publish')->willReturnCallback(function (int $id): int {
                 $this->published[] = $id;
 

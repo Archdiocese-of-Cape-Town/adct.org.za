@@ -20,7 +20,7 @@ final class ActionTokenRateLimiter
 
     /** @param string|null $hmacKey null reads wp_salt('auth') on first use */
     public function __construct(
-        private ActionTokenRateLimitStoreInterface $store,
+        private ActionTokenRateLimitStore $store,
         private ClockInterface $clock,
         private ?string $hmacKey = null
     ) {

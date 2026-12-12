@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ADCT\ParishIntake\WordPress\Auth {
+namespace ADCT\ParishIntake\Tests\Doubles\Auth {
 
     require_once __DIR__ . '/../../Support/WordPressAuthDoubles.php';
     require_once __DIR__ . '/../../Support/WordPressCapabilityStubs.php';
@@ -11,7 +11,7 @@ namespace ADCT\ParishIntake\WordPress\Auth {
     // The Auth doubles are guarded because two other files in this namespace
     // already declare wp_verify_nonce and a second declaration of an existing
     // namespaced function is a fatal, not a shadow.
-    if (! function_exists('ADCT\ParishIntake\WordPress\Auth\wp_create_nonce')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\wp_create_nonce')) {
         /**
          * Deterministic, because the endpoint only asks whether the nonce it
          * holds matches the action it built — so a test can build the same one.
@@ -51,7 +51,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenHttpResponse;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
-    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
@@ -495,8 +495,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
         }
     }
 
-    final class AlwaysAllowRateLimitStoreForRevert implements ActionTokenRateLimitStoreInterface
+    final class AlwaysAllowRateLimitStoreForRevert extends ActionTokenRateLimitStore
     {
+        public function __construct()
+        {
+        }
+
         public function consume(string $scopeHash, DateTimeImmutable $windowStart, int $limit): bool
         {
             return true;

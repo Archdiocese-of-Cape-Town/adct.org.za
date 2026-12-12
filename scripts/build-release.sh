@@ -42,7 +42,7 @@ if [ -n "$release_tag" ]; then
     fi
 fi
 
-if [ ! -f src/WordPress/Autoloader.php ]; then
+if [ ! -f src/Autoloader.php ]; then
     printf 'The plugin source autoloader is missing.\n' >&2
     exit 1
 fi

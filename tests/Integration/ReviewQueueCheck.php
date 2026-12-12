@@ -6,8 +6,8 @@ use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Review\ReviewQueuePage;
 use ADCT\ParishIntake\Review\ReviewQueueRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Plugin;
 
 final class ReviewQueueCheck
 {
@@ -18,7 +18,7 @@ final class ReviewQueueCheck
         $stamp = gmdate('Y-m-d H:i:s');
         $date = (new DateTimeImmutable('tomorrow', new DateTimeZone('Africa/Johannesburg')))->format('Y-m-d');
         $prefix = $wpdb->prefix . 'adct_pi_';
-        $db = new WordPressDatabaseConnection();
+        $db = new DatabaseConnection();
         $queue = new ReviewQueueRepository($db, new SystemClock(), new ReviewQueuePolicy(), 0.55);
         $page = new ReviewQueuePage($queue, Plugin::context()->candidatePublisher());
         $inserted = [];

@@ -12,8 +12,8 @@ use ADCT\ParishIntake\Intake\InboundMessageProcessingRecord;
 use ADCT\ParishIntake\Intake\InboundMessageRecord;
 use ADCT\ParishIntake\Intake\InboundMessageRepository;
 use ADCT\ParishIntake\Intake\InboundMessageStore;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Ops\RetentionSettings;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 
@@ -202,7 +202,7 @@ final class InboundMessageStoreTest extends TestCase
     }
 }
 
-final class FakeInboundStoreDatabase implements DatabaseConnectionInterface
+final class FakeInboundStoreDatabase extends DatabaseConnection
 {
     /**
      * @var list<array{query: string, arguments: array<int, mixed>}>

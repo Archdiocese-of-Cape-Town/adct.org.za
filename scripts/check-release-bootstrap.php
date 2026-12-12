@@ -47,12 +47,12 @@ require $pluginFile;
 // out, or a class that only resolves unprefixed, fails here rather than on the
 // live site. Context::NEEDS_WORDPRESS lists the getters that call plugins_url()
 // or use $wpdb, which only a hook reaches.
-$context = ADCT\ParishIntake\WordPress\Plugin::context();
+$context = ADCT\ParishIntake\Plugin::context();
 $builtServices = 0;
 
 foreach ((new ReflectionClass($context))->getMethods(ReflectionMethod::IS_PUBLIC) as $getter) {
     if ($getter->isStatic() || $getter->isConstructor() || $getter->getNumberOfParameters() !== 0
-        || in_array($getter->getName(), ADCT\ParishIntake\WordPress\Context::NEEDS_WORDPRESS, true)
+        || in_array($getter->getName(), ADCT\ParishIntake\Context::NEEDS_WORDPRESS, true)
     ) {
         continue;
     }
@@ -66,27 +66,24 @@ if ($builtServices === 0) {
     exit(1);
 }
 
-if (! class_exists(ADCT\ParishIntake\WordPress\Autoloader::class, false)
-    || ! class_exists(ADCT\ParishIntake\WordPress\Plugin::class, false)
+if (! class_exists(ADCT\ParishIntake\Autoloader::class, false)
+    || ! class_exists(ADCT\ParishIntake\Plugin::class, false)
     || ! class_exists(ADCT\ParishIntake\Core\Parsing\PipelineFactory::class)
     || ! class_exists(ADCT\ParishIntake\Core\Ingestion\MimeMessageParser::class)
-    || ! class_exists(ADCT\ParishIntake\WordPress\Admin\ParserPage::class, false)
-    || ! class_exists(ADCT\ParishIntake\WordPress\Admin\ScheduledJobsPage::class, false)
-    || ! class_exists(ADCT\ParishIntake\WordPress\Database\Schema::class, false)
+    || ! class_exists(ADCT\ParishIntake\Ops\ParserPage::class, false)
+    || ! class_exists(ADCT\ParishIntake\Ops\ScheduledJobsPage::class, false)
+    || ! class_exists(ADCT\ParishIntake\Infra\Database\Schema::class, false)
     || ! class_exists(ADCT\ParishIntake\Infra\Jobs\JobScheduler::class, false)
     || ! class_exists(ADCT\ParishIntake\Infra\Jobs\JobLock::class, false)
     || ! class_exists(ADCT\ParishIntake\Infra\Jobs\JobStateStore::class, false)
     || ! class_exists(ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint::class)
     || ! class_exists(ADCT\ParishIntake\Infra\Tokens\ActionTokenService::class)
-    || ! class_exists(ADCT\ParishIntake\Intake\Imap\ImapMailbox::class)
     || ! class_exists(ADCT\ParishIntake\Intake\Imap\ImapEngineMailbox::class)
     || ! class_exists(ADCT\ParishIntake\Intake\Imap\ImapClients::class)
-    || ! class_exists(ADCT\ParishIntake\Intake\Imap\ImapProtocolClient::class)
     || ! class_exists(ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig::class)
     || ! class_exists(ADCT\ParishIntake\Intake\Imap\StreamTransport::class)
     || ! class_exists(ADCT\ParishIntake\Intake\Imap\MailboxSearchCriteria::class)
     || ! class_exists(ADCT\ParishIntake\Intake\Imap\RawMailMessage::class)
-    || ! interface_exists(ADCT\ParishIntake\Intake\Imap\TransportInterface::class)
 ) {
     fwrite(STDERR, "Plugin autoloader did not load the bootstrap classes.\n");
     exit(1);
@@ -136,7 +133,6 @@ foreach ([
     ADCT\ParishIntake\Intake\Imap\MailboxInterface::class,
     ADCT\ParishIntake\Infra\Mail\MailerInterface::class,
     ADCT\ParishIntake\Core\Ports\AiProviderInterface::class,
-    ADCT\ParishIntake\Core\Ports\HttpClientInterface::class,
 ] as $coreInterface) {
     if (! interface_exists($coreInterface)) {
         fwrite(STDERR, "Plugin source autoloader did not load {$coreInterface}.\n");
@@ -184,7 +180,7 @@ $imapScript = "* OK ready\r\nTAG1 OK login\r\n* CAPABILITY IMAP4rev1 UIDPLUS MOV
     . sprintf("* 1 FETCH (UID 5 RFC822.SIZE %1\$d INTERNALDATE \"01-Oct-2026 09:00:00 +0200\" FLAGS () BODY[] {%1\$d}\r\n", strlen($imapRaw))
     . $imapRaw . ")\r\nTAG5 OK fetch\r\n"
     . "* OK [COPYUID 9 5 41] moved\r\nTAG6 OK move\r\n";
-$imapTransport = new class ($imapScript) implements ADCT\ParishIntake\Intake\Imap\TransportInterface {
+$imapTransport = new class ($imapScript) extends ADCT\ParishIntake\Intake\Imap\StreamTransport {
     public function __construct(private string $incoming)
     {
     }

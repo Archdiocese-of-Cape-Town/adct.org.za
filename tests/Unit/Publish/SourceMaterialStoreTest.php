@@ -6,13 +6,13 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish;
 
 require_once __DIR__ . '/../../Support/WordPressMediaStubs.php';
 
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Publish\SourceAttachment;
 use ADCT\ParishIntake\Infra\Audit\ActorResolver;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Infra\Audit\AuditWriter;
+use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\Publish\SourceMaterialStore;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 /**
- * The WordPress adapter behind SourceMaterialStoreInterface (#172, ADR 0025).
+ * The WordPress adapter behind SourceMaterialStore (#172, ADR 0025).
  *
  * Four of these tests are the ones the design turns on, and each is written so
  * that a plausible-looking shortcut breaks it rather than merely changing an
@@ -867,10 +867,10 @@ final class SourceMaterialStoreTest extends TestCase
         __DIR__ . '/../../../src/Publish/CandidatePublisher.php'
         );
         $store = (string) file_get_contents(
-        __DIR__ . '/../../../src/Publish/SourceMaterialStoreInterface.php'
+        __DIR__ . '/../../../src/Publish/SourceMaterialStore.php'
         );
 
-        self::assertStringNotContainsString('SourceMaterialStoreInterface', $publisher);
+        self::assertStringNotContainsString('SourceMaterialStore', $publisher);
                 self::assertStringNotContainsString('SourceAttachment', $publisher);
                 self::assertStringNotContainsString('function publish', $store);
                 self::assertStringNotContainsString('function publishCandidate', $store);
@@ -939,9 +939,9 @@ final class SourceMaterialStoreTest extends TestCase
         self::assertNotNull($signature, 'the constructor should be readable from the source');
 
         foreach ([
-            'SourceMaterialStoreInterface',
+            'SourceMaterialStore',
             'MediaLibraryGatewayInterface',
-            'IntakeAttachmentReaderInterface',
+            'AttachmentRepository',
             'WordPressMediaLibraryGateway',
             'SourceMaterialStore',
         ] as $forbidden) {
@@ -977,7 +977,7 @@ final class SourceMaterialStoreTest extends TestCase
         __DIR__ . '/../../../src/Publish/SourceMaterialStore.php'
         );
 
-        foreach (['START TRANSACTION', 'BEGIN', 'COMMIT', 'ROLLBACK', 'wpdb', 'DatabaseConnectionInterface'] as $transaction) {
+        foreach (['START TRANSACTION', 'BEGIN', 'COMMIT', 'ROLLBACK', 'wpdb', 'DatabaseConnection'] as $transaction) {
             self::assertStringNotContainsString($transaction, $source);
             }
         }
@@ -1056,8 +1056,12 @@ final class SourceMaterialStoreTest extends TestCase
     }
 }
 
-final class RecordingAuditWriter implements AuditWriter
+final class RecordingAuditWriter extends AuditLogRepository
 {
+    public function __construct()
+    {
+    }
+
     /**
      * @var list<array{actor: string, action: AuditAction, subjectType: string, subjectId: int, details: array<string, mixed>}>
      */
@@ -1082,7 +1086,7 @@ array $details
     }
 }
 
-final class RecordingAttachmentRepository implements IntakeAttachmentReaderInterface
+final class RecordingAttachmentRepository extends AttachmentRepository
 {
     /**
      * @param array<int, array<string, mixed>> $rows
@@ -1134,7 +1138,7 @@ public function findStoredById(int $attachmentId): ?array
  * "the stored file is gone" is one of the failures the adapter has to survive,
  * and a stub that always answers would take that case away.
  */
-final class FakeInboundMailStorage implements InboundMailStorageReaderInterface
+final class FakeInboundMailStorage extends PrivateStorage
 {
 private const NAME_PATTERN = '/\A[a-f0-9]{64}\.[a-z0-9]+\z/';
 

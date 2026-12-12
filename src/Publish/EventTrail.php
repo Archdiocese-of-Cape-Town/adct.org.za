@@ -9,7 +9,7 @@ use RuntimeException;
 
 /**
  * Checked SQL plus the event snapshot and change-trail row shared by publishing, revert and unpublish.
- * The using class holds $database (DatabaseConnectionInterface).
+ * The using class holds $database (DatabaseConnection).
  */
 trait EventTrail
 {

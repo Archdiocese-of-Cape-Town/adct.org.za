@@ -17,7 +17,6 @@ use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\Intake\MailboxSettings;
 use ADCT\ParishIntake\Intake\SourceHealthRecorder;
 use ADCT\ParishIntake\Intake\SourceHealthState;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
@@ -26,10 +25,8 @@ final class GreenMailConnectionTestServiceTest extends TestCase
 {
     use GreenMailClients;
 
-    #[DataProvider('clients')]
-    public function testConnectionServiceConnectsToGreenMailAndRecordsSuccess(string $client): void
+    public function testConnectionServiceConnectsToGreenMailAndRecordsSuccess(): void
     {
-        $this->useClient($client);
         $this->deliverTestMessage();
         $this->waitForGreenMail();
         $settings = $this->settings('Processed-Connection-Test');
@@ -53,10 +50,8 @@ final class GreenMailConnectionTestServiceTest extends TestCase
         self::assertNull($health->state->lastError);
     }
 
-    #[DataProvider('clients')]
-    public function testConnectionServiceMapsWrongPasswordFromGreenMail(string $client): void
+    public function testConnectionServiceMapsWrongPasswordFromGreenMail(): void
     {
-        $this->useClient($client);
         $this->deliverTestMessage();
         $this->waitForGreenMail();
         $health = new GreenMailConnectionHealthStore();
@@ -74,10 +69,8 @@ final class GreenMailConnectionTestServiceTest extends TestCase
         );
     }
 
-    #[DataProvider('clients')]
-    public function testConnectionServiceReportsMissingProcessedFolderFromGreenMail(string $client): void
+    public function testConnectionServiceReportsMissingProcessedFolderFromGreenMail(): void
     {
-        $this->useClient($client);
         $this->deliverTestMessage();
         $this->waitForGreenMail();
         $folder = 'Processed-Missing-' . bin2hex(random_bytes(6));

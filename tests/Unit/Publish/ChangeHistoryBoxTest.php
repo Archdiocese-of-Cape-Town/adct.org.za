@@ -108,7 +108,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
     use ADCT\ParishIntake\Core\Events\ChangeDiff;
         use ADCT\ParishIntake\Publish\ChangeHistoryBox;
         use ADCT\ParishIntake\Publish\Events\EventPostType;
-        use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+        use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
         use PHPUnit\Framework\TestCase;
 
     final class ChangeHistoryBoxTest extends TestCase
@@ -444,7 +444,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
          * event id it was asked about so a test can prove the box does not read a
          * different event's trail.
          */
-        final class FakeChangeTrail implements DatabaseConnectionInterface
+        final class FakeChangeTrail extends DatabaseConnection
         {
             public string $error = '';
 
@@ -618,7 +618,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
          * does -- which is what makes "the id was prepared, not interpolated"
          * an assertion about the query rather than about a regex.
          */
-        final class RecordingHistoryDatabase implements DatabaseConnectionInterface
+        final class RecordingHistoryDatabase extends DatabaseConnection
         {
             /** @var list<string> */
             public array $queries = [];

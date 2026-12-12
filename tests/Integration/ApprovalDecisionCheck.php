@@ -18,14 +18,14 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Review\Approval\ApprovalDecisionHandler;
 use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
 use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
-use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
+use ADCT\ParishIntake\Directory\ApprovalRouteRepository;
+use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Plugin;
 
 final class ApprovalDecisionCheck
 {
@@ -34,7 +34,7 @@ final class ApprovalDecisionCheck
         global $wpdb;
         $suffix = bin2hex(random_bytes(5));
         $base = $wpdb->prefix . 'adct_pi_';
-        $db = new WordPressDatabaseConnection();
+        $db = new DatabaseConnection();
         $clock = new ApprovalDecisionCheckClock();
         $tokens = new ActionTokenService(new ActionTokenStore($db), $clock);
         $recipients = new ApprovalRecipients(new ApprovalRouteResolver(new ApprovalRouteRepository($db)));

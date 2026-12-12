@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\Infra\Audit\AuditQuery;
@@ -13,12 +13,13 @@ use ADCT\ParishIntake\Intake\Imap\MailboxMoveReceipt;
 use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\Intake\MailboxSettings;
 use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
-use ADCT\ParishIntake\WordPress\Admin\AuditLogPage;
-use ADCT\ParishIntake\WordPress\Admin\SubjectAuditPanel;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Jobs\RetentionCleanupJob;
-use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Ops\AuditLogPage;
+use ADCT\ParishIntake\Ops\RetentionCleanupJob;
+use ADCT\ParishIntake\Ops\RetentionSettings;
+use ADCT\ParishIntake\Ops\RetentionStore;
+use ADCT\ParishIntake\Ops\SubjectAuditPanel;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Plugin;
 
 /**
  * The audit log screen, against the real table.
@@ -370,9 +371,8 @@ final class AuditLogCheck
             }
 
             $job = new RetentionCleanupJob(
-                new WordPressDatabaseConnection($wpdb),
+                new RetentionStore(new DatabaseConnection($wpdb), new AuditCheckStorage()),
                 new AuditCheckProcessedMessages(),
-                new AuditCheckStorage(),
                 new AuditCheckMailboxSettings(),
                 static fn (): RetentionSettings => RetentionSettings::fromValues(
                     '0',
@@ -527,7 +527,7 @@ final class AuditCheckProcessedMessages extends ProcessedMailboxMessageStore
     }
 }
 
-final class AuditCheckStorage implements InboundMailStorageReaderInterface
+final class AuditCheckStorage extends PrivateStorage
 {
     public function storeRawMessage(string $rawMessage): string
     {

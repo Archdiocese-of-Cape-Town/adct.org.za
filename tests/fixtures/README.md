@@ -28,6 +28,7 @@ Test inputs for the parsing pipeline.
 | `change-notice-directory.json` | Directory used by cancellation/postponement fixtures | `cancellation`, `postponement` |
 | `confirmation-email/` | Local HTML/plain-text snapshots of the submitter preview | `ConfirmationRendererTest` |
 | `matching/notices.json` | Repeat-matching scenarios | `EventNoticeMatcherTest` |
+| `hook-registrations.txt` | Every WordPress hook the plugin registers at boot, in run order | `tests/Unit/Architecture/HookRegistrationTest.php` |
 | `pdfs/generate.php` | Regenerates the committed PDFs | run by hand: `php tests/fixtures/pdfs/generate.php` |
 | `posters/generate.php` | Regenerates the committed poster PNG | run by hand: `php tests/fixtures/posters/generate.php` |
 

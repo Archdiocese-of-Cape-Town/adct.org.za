@@ -8,7 +8,7 @@ use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use PHPUnit\Framework\TestCase;
 
 final class AttachmentRepositoryTest extends TestCase
@@ -280,7 +280,7 @@ final class AttachmentRepositoryTest extends TestCase
                 }
             }
 
-final class RecordingAttachmentDatabase implements DatabaseConnectionInterface
+final class RecordingAttachmentDatabase extends DatabaseConnection
 {
     /**
      * @var list<string>

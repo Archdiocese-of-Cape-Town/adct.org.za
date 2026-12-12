@@ -9,7 +9,7 @@ use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditEntry;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\Infra\Audit\AuditQuery;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -422,7 +422,7 @@ final class FakeClock implements ClockInterface
     }
 }
 
-final class FakeDatabaseConnection implements DatabaseConnectionInterface
+final class FakeDatabaseConnection extends DatabaseConnection
 {
     public string $tablePrefix = 'wp_';
 

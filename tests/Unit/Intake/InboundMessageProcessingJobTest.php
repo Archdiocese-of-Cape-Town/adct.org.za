@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Intake;
 
-use ADCT\ParishIntake\Core\Directory\ContactService;
+use ADCT\ParishIntake\Directory\ContactService;
 use ADCT\ParishIntake\Core\Directory\DirectorySnapshot;
-use ADCT\ParishIntake\Core\Directory\SenderLearningService;
+use ADCT\ParishIntake\Directory\SenderLearningService;
 use ADCT\ParishIntake\Core\Directory\SenderParishSuggester;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
@@ -20,7 +20,7 @@ use ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\Intake\EventCandidateStore;
 use ADCT\ParishIntake\Intake\InboundMessageProcessingFailure;
@@ -1110,7 +1110,7 @@ final class ProcessingMessageStore extends InboundMessageStore
     }
 }
 
-final class ProcessingFileStorage implements InboundMailStorageReaderInterface
+final class ProcessingFileStorage extends PrivateStorage
 {
     public int $readCount = 0;
 
@@ -1349,8 +1349,12 @@ final class ProcessingClock implements ClockInterface
     }
 }
 
-final class ProcessingLearningContactStore implements \ADCT\ParishIntake\Core\Ports\ParishContactStoreInterface
+final class ProcessingLearningContactStore extends \ADCT\ParishIntake\Directory\ParishContactRepository
 {
+    public function __construct()
+    {
+    }
+
     /**
      * @var array<int, array<string, mixed>>
      */

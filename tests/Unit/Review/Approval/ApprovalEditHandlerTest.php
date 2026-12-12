@@ -19,12 +19,11 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
     use ADCT\ParishIntake\Core\Auth\Capabilities;
-    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
     use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
     use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
     use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
-    use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+    use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
     use DateTimeImmutable;
     use DateTimeZone;
     use DomainException;
@@ -673,7 +672,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
          */
         private function tokens(EditDatabase $database): ActionTokenService
         {
-            return new ActionTokenService($database, new EditClock());
+            return new ActionTokenService(new \ADCT\ParishIntake\Tests\Support\DelegatingTokenStore($database), new EditClock());
         }
 
         private function mint(ActionTokenService $tokens, ActionTokenBinding $binding): string
@@ -890,7 +889,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
      * apart would let a genuine bug — consuming the token on a refused save —
      * pass unnoticed.
      */
-    final class EditDatabase implements DatabaseConnectionInterface, ActionTokenStoreInterface
+    final class EditDatabase extends DatabaseConnection
     {
         /**
          * @var array<string, mixed>

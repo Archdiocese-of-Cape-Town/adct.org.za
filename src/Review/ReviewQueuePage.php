@@ -9,8 +9,8 @@ use ADCT\ParishIntake\Confirm\ConfirmationResendService;
 use ADCT\ParishIntake\Confirm\ResendCooldown;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Parsing\Stages\ConfidenceScoringStage;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Publish\SourceMaterialStoreInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Publish\SourceMaterialStore;
 use ADCT\ParishIntake\Publish\CandidatePublisher;
 use ADCT\ParishIntake\Publish\SourceAttachment;
 use ADCT\ParishIntake\Core\Review\CandidateEditResult;
@@ -24,7 +24,7 @@ use ADCT\ParishIntake\Intake\InboundMessageRepository;
 use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\Review\Attachments\OcrControl;
 use ADCT\ParishIntake\Review\Attachments\PreviewableImage;
-use ADCT\ParishIntake\WordPress\Admin\SubjectAuditPanel;
+use ADCT\ParishIntake\Ops\SubjectAuditPanel;
 use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
@@ -86,14 +86,14 @@ final class ReviewQueuePage extends AdminScreen
         private readonly ReviewQueuePolicy $policy = new ReviewQueuePolicy(),
         private readonly ?InboundMessageRepository $messages = null,
         private readonly ?AttachmentRepository $attachments = null,
-        private readonly ?InboundMailStorageReaderInterface $storage = null,
+        private readonly ?PrivateStorage $storage = null,
         ?CandidateEditValidator $validator = null,
         private readonly string $pluginFile = '',
         private readonly ?OcrControl $ocr = null,
         private readonly ?AttachmentImageEndpoint $imageEndpoint = null,
         private readonly mixed $resendConfirmation = null,
         private readonly ?SubjectAuditPanel $auditPanel = null,
-        private readonly ?SourceMaterialStoreInterface $sourceMaterial = null
+        private readonly ?SourceMaterialStore $sourceMaterial = null
     ) {
         $this->review = new CandidateReview($queue, $publisher, $policy, $validator ?? new CandidateEditValidator());
         $this->view = new CandidateDetailView();

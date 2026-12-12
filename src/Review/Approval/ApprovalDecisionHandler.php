@@ -16,7 +16,7 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
 use ADCT\ParishIntake\Infra\Tokens\AtomicActionTokenHandlerInterface;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DomainException;
 use LogicException;
 use RuntimeException;
@@ -29,7 +29,7 @@ final class ApprovalDecisionHandler implements AtomicActionTokenHandlerInterface
 
     public function __construct(
         private readonly ActionTokenPurpose $action,
-        private readonly DatabaseConnectionInterface $database,
+        private readonly DatabaseConnection $database,
         private readonly ApprovalRecipients $recipients,
         private readonly CandidatePublisher $publisher,
         private readonly MailerInterface $mailer,

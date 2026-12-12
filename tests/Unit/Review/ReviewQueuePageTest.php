@@ -24,16 +24,16 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
         use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
         use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
         use ADCT\ParishIntake\Core\Ports\ClockInterface;
-        use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
-    use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+        use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
+    use ADCT\ParishIntake\Publish\PublicationStore;
     use ADCT\ParishIntake\Publish\CandidatePublisher;
         use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
         use ADCT\ParishIntake\Review\ReviewQueuePage;
     use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
     use ADCT\ParishIntake\Review\Attachments\OcrControl;
     use ADCT\ParishIntake\Review\Attachments\PosterImages;
-    use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-    use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+    use ADCT\ParishIntake\Intake\EventCandidateRepository;
+    use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
     use ADCT\ParishIntake\Intake\AttachmentRepository;
     use ADCT\ParishIntake\Review\ReviewQueueRepository;
     use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
@@ -1935,9 +1935,9 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
          * is read on each call rather than the mailer captured once, because the
          * stub is what builds that mailer.
          */
-        private function queueReflecting(ResendPageServiceStub $stub): MailQueueRepositoryInterface
+        private function queueReflecting(ResendPageServiceStub $stub): MailQueueRepository
         {
-            $queue = $this->createMock(MailQueueRepositoryInterface::class);
+            $queue = $this->createMock(MailQueueRepository::class);
             $queue->method('findByRecipientAndGroupKey')->willReturnCallback(
                 static fn (string $recipient, string $groupKey): ?MailQueueRecord => $stub->queuedRowFor(
                     $recipient,
@@ -2048,7 +2048,7 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
         private function publisher(ManualEntryDatabase $database): CandidatePublisher
         {
             return new CandidatePublisher(
-                new class ($database) implements PublicationStoreInterface {
+                new class ($database) extends PublicationStore {
                     public function __construct(private readonly ManualEntryDatabase $database)
                     {
                     }
@@ -2113,7 +2113,7 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
      * started reaching for the rest of the schema would fail here rather than
      * quietly passing on made-up rows.
      */
-    final class ManualEntryDatabase implements DatabaseConnectionInterface
+    final class ManualEntryDatabase extends DatabaseConnection
     {
         public const NEW_ID = ReviewQueuePageTestIds::NEW_CANDIDATE;
 
@@ -2474,7 +2474,7 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
         }
 
         /** Builds the real service; `$queue` reads back whatever the fake mailer recorded. */
-        public function service(MailQueueRepositoryInterface $queue): ConfirmationResendService
+        public function service(MailQueueRepository $queue): ConfirmationResendService
         {
             $clock = ConfirmDoubles::clock(($this->now ?? new \DateTimeImmutable('2026-10-12 09:15:00', new \DateTimeZone('Africa/Johannesburg')))->format('Y-m-d H:i:s'));
             $this->mailer = new QueueingMailer($this->queueStatus);

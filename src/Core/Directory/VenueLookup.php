@@ -4,18 +4,20 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Core\Directory;
 
-use ADCT\ParishIntake\Core\Ports\VenueLookupInterface;
-use ADCT\ParishIntake\Core\Ports\VenueLookupRepositoryInterface;
 use InvalidArgumentException;
 
-final class VenueLookup implements VenueLookupInterface
+/** Matches venue names and aliases in text against the active venues it is given. */
+final class VenueLookup
 {
     private VenueNameNormalizer $normalizer;
 
-    public function __construct(
-        private VenueLookupRepositoryInterface $venues,
-        ?VenueNameNormalizer $normalizer = null
-    ) {
+    /** @var list<Venue> */
+    private array $venues;
+
+    /** @param list<Venue> $venues inactive venues are ignored */
+    public function __construct(array $venues, ?VenueNameNormalizer $normalizer = null)
+    {
+        $this->venues = array_values(array_filter($venues, static fn (Venue $venue): bool => $venue->status === Venue::ACTIVE));
         $this->normalizer = $normalizer ?? new VenueNameNormalizer();
     }
 
@@ -38,7 +40,7 @@ final class VenueLookup implements VenueLookupInterface
 
         $matches = [];
 
-        foreach ($this->venues->findActiveVenues() as $venue) {
+        foreach ($this->venues as $venue) {
             if (
                 $venue->id < 1
                 || $venue->parishId < 1
@@ -136,7 +138,7 @@ final class VenueLookup implements VenueLookupInterface
         }
 
         $defaults = array_values(array_filter(
-            $this->venues->findActiveVenues(),
+            $this->venues,
             static fn (Venue $venue): bool => $venue->parishId === $parishId
                 && $venue->status === Venue::ACTIVE
                 && $venue->isDefault

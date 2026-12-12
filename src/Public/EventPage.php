@@ -9,9 +9,9 @@ use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Publish\Events\EventPostType;
 use ADCT\ParishIntake\Publish\Events\Occurrences;
 use ADCT\ParishIntake\Publish\SourceAttachment;
-use ADCT\ParishIntake\Publish\SourceMaterialStoreInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
+use ADCT\ParishIntake\Publish\SourceMaterialStore;
+use ADCT\ParishIntake\Directory\ParishRepository;
+use ADCT\ParishIntake\Directory\VenueRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use RuntimeException;
@@ -42,7 +42,7 @@ final class EventPage
         private VenueRepository $venues,
         private Occurrences $occurrences,
         private string $pluginFile,
-        private ?SourceMaterialStoreInterface $sourceMaterial = null
+        private ?SourceMaterialStore $sourceMaterial = null
     ) {
     }
 

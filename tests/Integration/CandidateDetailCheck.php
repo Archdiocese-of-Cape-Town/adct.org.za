@@ -20,10 +20,10 @@ use ADCT\ParishIntake\Intake\InboundMessageRepository;
 use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\Review\Attachments\OcrControl;
 use ADCT\ParishIntake\Review\ReviewQueuePage;
-use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
+use ADCT\ParishIntake\Directory\ParishContactRepository;
 use ADCT\ParishIntake\Review\ReviewQueueRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Plugin;
 
 /**
  * Thrown from the `wp_redirect` filter to stop a handler before it calls
@@ -52,7 +52,7 @@ final class CandidateDetailCheck
         $prefix = $wpdb->prefix . 'adct_pi_';
         $date = (new DateTimeImmutable('+14 days', new DateTimeZone('Africa/Johannesburg')))->format('Y-m-d');
 
-        $db = new WordPressDatabaseConnection();
+        $db = new DatabaseConnection();
         $queue = new ReviewQueueRepository($db, new SystemClock(), new ReviewQueuePolicy(), 0.55);
         $messages = new InboundMessageRepository($db);
         $attachments = new AttachmentRepository($db);
@@ -1743,7 +1743,7 @@ final class CandidateDetailCheck
      * against a stand-in that would only prove the stand-in works.
      */
     private static function resendService(
-        WordPressDatabaseConnection $database,
+        DatabaseConnection $database,
         ReviewQueueRepository $queue,
         InboundMessageRepository $messages,
         PrivateStorage $storage

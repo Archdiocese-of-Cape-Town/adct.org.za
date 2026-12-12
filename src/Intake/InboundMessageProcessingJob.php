@@ -6,7 +6,7 @@ namespace ADCT\ParishIntake\Intake;
 
 use ADCT\ParishIntake\Core\Directory\DirectoryLookup;
 use ADCT\ParishIntake\Core\Directory\EmailAddress;
-use ADCT\ParishIntake\Core\Directory\SenderLearningService;
+use ADCT\ParishIntake\Directory\SenderLearningService;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
 use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
@@ -15,7 +15,7 @@ use ADCT\ParishIntake\Core\Parsing\ParseOutcome;
 use ADCT\ParishIntake\Core\Parsing\Pipeline;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Infra\Jobs\Job;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\Intake\Ocr\OcrTextEnrichmentService;
@@ -58,7 +58,7 @@ final class InboundMessageProcessingJob extends Job
      */
     public function __construct(
         private InboundMessageStore $messages,
-        private InboundMailStorageReaderInterface $storage,
+        private PrivateStorage $storage,
         private MimeMessageParser $mimeParser,
         callable $pipelineFactory,
         private EventCandidateStore $candidates,

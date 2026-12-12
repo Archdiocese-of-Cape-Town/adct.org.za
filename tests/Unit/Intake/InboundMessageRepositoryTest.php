@@ -6,7 +6,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Intake;
 
 use ADCT\ParishIntake\Intake\InboundMessageRecord;
 use ADCT\ParishIntake\Intake\InboundMessageRepository;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
@@ -170,7 +170,7 @@ final class InboundMessageRepositoryTest extends TestCase
     }
 }
 
-final class InboundMessageRepositoryDatabase implements DatabaseConnectionInterface
+final class InboundMessageRepositoryDatabase extends DatabaseConnection
 {
     /**
      * @var list<array{query: string, arguments: array<int, mixed>}>

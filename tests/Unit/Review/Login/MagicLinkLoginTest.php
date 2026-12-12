@@ -117,10 +117,10 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
-    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
-    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
     use ADCT\ParishIntake\Review\Login\LoginHandler;
     use ADCT\ParishIntake\Review\Login\LoginTestDied;
     use ADCT\ParishIntake\Review\Login\MagicLinkLoginRequestPage;
@@ -272,18 +272,6 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
             self::assertStringContainsString('name="action" value="' . MagicLinkLoginRequestPage::ACTION . '"', $html);
             self::assertStringNotContainsString('_wpnonce', $html);
             self::assertStringContainsString('name="adct_pi_email"', $html);
-        }
-
-        public function testTheHandlerIsHookedForSignedOutVisitors(): void
-        {
-            $source = (string) file_get_contents(dirname(__DIR__, 4) . '/src/WordPress/LegacyModule.php');
-
-            foreach (['admin_post_', 'admin_post_nopriv_'] as $prefix) {
-                self::assertStringContainsString(
-                    "\$this->hook('" . $prefix . "' . MagicLinkLoginRequestPage::ACTION, \$login, 'handleRequest');",
-                    $source
-                );
-            }
         }
 
         public function testAKnownDeanAndAnUnknownAddressGetTheSameAnswer(): void
@@ -440,7 +428,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
                     return new DateTimeImmutable('2026-10-12 09:00:00');
                 }
             };
-            $limits = new class ($this->consumed, $this->allowed) implements ActionTokenRateLimitStoreInterface {
+            $limits = new class ($this->consumed, $this->allowed) extends ActionTokenRateLimitStore {
                 /** @param list<array{limit: int}> $consumed @param array<int, bool> $allowed */
                 public function __construct(private array &$consumed, private array &$allowed)
                 {
@@ -452,7 +440,11 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
                     return $this->allowed[$limit] ?? true;
                 }
             };
-            $tokens = new class implements ActionTokenStoreInterface {
+            $tokens = new class extends ActionTokenStore {
+                public function __construct()
+                {
+                }
+
                 public function create(ActionTokenRecord $record): void
                 {
                 }

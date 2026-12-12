@@ -15,8 +15,8 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenPreview;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
 use DateTimeZone;
 use DomainException;
 use LogicException;
@@ -53,7 +53,7 @@ final class NotifyModeChangeHandler implements ActionTokenActionHandlerInterface
     private const NOT_AN_APPROVER = 'You are no longer an approver, so this preference cannot be changed.';
 
     public function __construct(
-        private readonly DatabaseConnectionInterface $database,
+        private readonly DatabaseConnection $database,
         private readonly DeaneryApproverRepository $approvers,
         private readonly ClockInterface $clock
     ) {

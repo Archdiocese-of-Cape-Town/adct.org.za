@@ -10,7 +10,6 @@ use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Parsing\ParseContext;
 use ADCT\ParishIntake\Core\Parsing\ParseResult;
 use ADCT\ParishIntake\Core\Ports\AiProviderInterface;
-use ADCT\ParishIntake\Core\Ports\AiProvenanceInterface;
 use Throwable;
 
 final class AiEnrichmentStage implements StageInterface
@@ -63,7 +62,7 @@ final class AiEnrichmentStage implements StageInterface
                 if ($filled !== []) {
                     $result->markAiUsed(
                         $this->provider->name(),
-                        $this->provider instanceof AiProvenanceInterface ? $this->provider->model() : null,
+                        $this->provider->model(),
                         $filled
                     );
                     $result->addStrategy('ai_enrichment');

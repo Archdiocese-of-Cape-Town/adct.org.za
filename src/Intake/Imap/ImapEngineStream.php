@@ -20,7 +20,7 @@ final class ImapEngineStream implements ImapEngineStreamContract
     private bool $atLineStart = true;
 
     public function __construct(
-        private readonly TransportInterface $transport,
+        private readonly StreamTransport $transport,
         private readonly MailboxConnectionConfig $config,
     ) {
     }

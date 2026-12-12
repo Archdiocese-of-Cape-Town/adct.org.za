@@ -12,7 +12,7 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenPreview;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
@@ -28,7 +28,7 @@ final class ApprovalEditHandler implements ActionTokenActionHandlerInterface
     private const EDITABLE = ['title', 'event_date', 'event_time', 'description'];
 
     public function __construct(
-        private readonly DatabaseConnectionInterface $database,
+        private readonly DatabaseConnection $database,
         private readonly ApprovalRecipients $recipients,
         private readonly ClockInterface $clock
     ) {

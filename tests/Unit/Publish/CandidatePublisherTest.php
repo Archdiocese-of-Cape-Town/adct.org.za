@@ -7,9 +7,9 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish;
 use ADCT\ParishIntake\Core\Directory\SenderLookupResult;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Events\EventValidator;
-use ADCT\ParishIntake\Core\Ports\ParishContactStoreInterface;
+use ADCT\ParishIntake\Directory\ParishContactRepository;
 use ADCT\ParishIntake\Publish\PublicationAuthorityInterface;
-use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+use ADCT\ParishIntake\Publish\PublicationStore;
 use ADCT\ParishIntake\Publish\CandidatePublisher;
 use ADCT\ParishIntake\Publish\Publication;
 use ADCT\ParishIntake\Publish\ReviewRequiredPublicationAuthority;
@@ -633,7 +633,7 @@ final class CandidatePublisherTest extends TestCase
     private function publisher(
             RecordingPublicationStore $store,
             ?PublicationAuthorityInterface $authority = null,
-            ?ParishContactStoreInterface $contacts = null
+            ?ParishContactRepository $contacts = null
         ): CandidatePublisher {
             return new CandidatePublisher(
                 $store,
@@ -666,7 +666,7 @@ final class CandidatePublisherTest extends TestCase
     }
 }
 
-final class RecordingPublicationStore implements PublicationStoreInterface
+final class RecordingPublicationStore extends PublicationStore
 {
     public ?Publication $publication = null;
 
@@ -685,10 +685,8 @@ final class RecordingPublicationStore implements PublicationStoreInterface
  * The parish directory as the publication path sees it: an address mapped to the
  * parish links it has. forget() is the point of the class — a verification being
  * withdrawn mid-flight is a row disappearing, not a column changing.
- *
- * @implements ParishContactStoreInterface
  */
-final class FakeContactStore implements ParishContactStoreInterface
+final class FakeContactStore extends ParishContactRepository
 {
     /**
      * @param array<string, array<int, array<string, mixed>>> $directory

@@ -14,14 +14,7 @@
         },
     "autoload": {
         "psr-4": {
-            "ADCT\\ParishIntake\\Confirm\\": "src/Confirm/",
-            "ADCT\\ParishIntake\\Core\\": "src/Core/",
-            "ADCT\\ParishIntake\\Infra\\": "src/Infra/",
-            "ADCT\\ParishIntake\\Intake\\": "src/Intake/",
-            "ADCT\\ParishIntake\\Public\\": "src/Public/",
-            "ADCT\\ParishIntake\\Publish\\": "src/Publish/",
-            "ADCT\\ParishIntake\\Review\\": "src/Review/",
-            "ADCT\\ParishIntake\\WordPress\\": "src/WordPress/"
+            "ADCT\\ParishIntake\\": "src/"
         }
     },
     "autoload-dev": {

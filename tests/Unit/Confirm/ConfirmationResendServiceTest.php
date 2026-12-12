@@ -9,7 +9,7 @@ use ADCT\ParishIntake\Confirm\ConfirmationResendService;
 use ADCT\ParishIntake\Confirm\ResendCooldown;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Infra\Mail\MailPriority;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use DateTimeImmutable;
@@ -139,7 +139,7 @@ final class ConfirmationResendServiceTest extends TestCase
 
     private function service(): ConfirmationResendService
     {
-        $queue = $this->createStub(MailQueueRepositoryInterface::class);
+        $queue = $this->createStub(MailQueueRepository::class);
         $queue->method('findByRecipientAndGroupKey')->willReturnCallback(fn (string $recipient, string $key) => $this->mailer->byRecipientAndGroupKey($recipient, $key));
 
         return new ConfirmationResendService($this->clock, $this->mailer, ConfirmDoubles::composer($this->tokens, $this->clock), $queue, $this->confirmations);

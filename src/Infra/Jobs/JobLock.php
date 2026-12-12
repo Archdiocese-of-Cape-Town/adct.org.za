@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Infra\Jobs;
 
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use JsonException;
@@ -19,7 +19,7 @@ final class JobLock
     private const OPTION_PREFIX = 'adct_pi_job_lock_';
     private const MAX_ACQUIRE_ATTEMPTS = 3;
 
-    public function __construct(private readonly DatabaseConnectionInterface $database)
+    public function __construct(private readonly DatabaseConnection $database)
     {
     }
 

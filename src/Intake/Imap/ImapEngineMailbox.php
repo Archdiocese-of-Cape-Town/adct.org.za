@@ -4,16 +4,12 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Intake\Imap;
 
-use ADCT\ParishIntake\Core\Ports\ProcessedMailRetentionInterface;
 use ADCT\ParishIntake\Intake\MailboxCheckpoint;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
-/**
- * The mailbox port over directorytree/imapengine (ADR 0027). Same commands, limits and errors
- * as the legacy ImapMailbox; COPYUID is also read from untagged replies.
- */
-final class ImapEngineMailbox implements MailboxInterface, ProcessedMailRetentionInterface
+/** The mailbox port over directorytree/imapengine (ADR 0027); COPYUID is read from tagged and untagged replies. */
+final class ImapEngineMailbox implements MailboxInterface
 {
     private ImapEngineStream $stream;
 
@@ -28,7 +24,7 @@ final class ImapEngineMailbox implements MailboxInterface, ProcessedMailRetentio
 
     public function __construct(
         private readonly MailboxConnectionConfig $config,
-        ?TransportInterface $transport = null,
+        ?StreamTransport $transport = null,
     ) {
         $this->stream = new ImapEngineStream($transport ?? new StreamTransport(), $config);
         $this->connection = new ImapEngineConnection($this->stream);
@@ -304,58 +300,6 @@ final class ImapEngineMailbox implements MailboxInterface, ProcessedMailRetentio
         );
     }
 
-    public function nextOldProcessedUid(DateTimeImmutable $before, int $afterUid): array
-    {
-        if ($afterUid < 0 || $afterUid >= MailboxCheckpoint::MAX_UID) {
-            throw new InvalidArgumentException('The Processed folder UID cursor is invalid.');
-        }
-
-        $this->selectFolder($this->processedFolder());
-        $validity = $this->selectedUidValidity;
-
-        if ($validity === null) {
-            throw new ProtocolError('The Processed folder did not return UIDVALIDITY.');
-        }
-
-        // BEFORE uses the server's INTERNALDATE, by calendar day. Keep the entire cutoff day.
-        $keys = ['BEFORE ' . $before->format('d-M-Y')];
-
-        if ($afterUid > 0) {
-            $keys[] = 'UID ' . ($afterUid + 1) . ':*';
-        }
-
-        $reply = $this->require($this->connection->execute('UID SEARCH', $keys), 'The Processed folder could not be searched.');
-        $uids = array_values(array_filter(
-            self::searchUids($reply, 'The mail server returned an invalid Processed message UID.'),
-            static fn (int $uid): bool => $uid > $afterUid
-        ));
-
-        return ['validity' => $validity, 'uid' => $uids === [] ? null : min($uids)];
-    }
-
-    public function deleteOldProcessedUid(int $uid, int $expectedValidity): void
-    {
-        $this->validateUid($uid);
-        $this->selectFolder($this->processedFolder());
-
-        if ($this->selectedUidValidity === null || $this->selectedUidValidity !== $expectedValidity) {
-            throw new ProtocolError('The Processed folder UID identity changed; nothing was deleted.');
-        }
-
-        if (! $this->supports('UIDPLUS')) {
-            throw new ProtocolError('Safe Processed-folder cleanup requires UIDPLUS; no messages were deleted.');
-        }
-
-        $this->require(
-            $this->connection->execute('UID STORE', [(string) $uid, '+FLAGS.SILENT', '(\\Deleted)']),
-            'The old Processed message could not be marked for deletion.'
-        );
-        $this->require(
-            $this->connection->execute('UID EXPUNGE', [(string) $uid]),
-            'The old Processed message could not be removed.'
-        );
-    }
-
     public function close(): void
     {
         $this->selectedFolder = null;
@@ -573,15 +517,6 @@ final class ImapEngineMailbox implements MailboxInterface, ProcessedMailRetentio
         ]);
 
         return is_int($number) ? $number : null;
-    }
-
-    private function processedFolder(): string
-    {
-        if (! isset($this->config->folders['processed'])) {
-            throw new InvalidArgumentException('A Processed folder must be configured for retention.');
-        }
-
-        return $this->config->folders['processed'];
     }
 
     private function inboxFolder(): string

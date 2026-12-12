@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Infra\Tokens;
 
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
 use RuntimeException;
 
-/** Hit counters in adct_pi_action_token_rate_limits, counted atomically with LAST_INSERT_ID(). */
-final class ActionTokenRateLimitStore implements ActionTokenRateLimitStoreInterface
+/** Hit counters in adct_pi_action_token_rate_limits, counted atomically with LAST_INSERT_ID(). Not final: unit tests subclass it with fakes. */
+class ActionTokenRateLimitStore
 {
     private const RETENTION_SECONDS = 48 * 60 * 60;
 
-    public function __construct(private DatabaseConnectionInterface $database)
+    public function __construct(private DatabaseConnection $database)
     {
     }
 

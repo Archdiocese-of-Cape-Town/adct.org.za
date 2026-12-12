@@ -6,7 +6,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review;
 
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Review\ReviewQueueRepository;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -376,7 +376,7 @@ final class ManualCandidateClock implements ClockInterface
  * locked reads the manual route depends on: the source candidate, and the blocks
  * its message already uses.
  */
-final class ManualCandidateDatabase implements DatabaseConnectionInterface
+final class ManualCandidateDatabase extends DatabaseConnection
 {
     public const NEW_ID = 91;
 

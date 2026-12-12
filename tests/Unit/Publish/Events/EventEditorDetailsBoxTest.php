@@ -8,9 +8,9 @@ use ADCT\ParishIntake\Core\Events\EventValidator;
 use ADCT\ParishIntake\Core\Events\RRulePresetMapper;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Publish\Events\EventEditor;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Directory\ParishRepository;
+use ADCT\ParishIntake\Directory\VenueRepository;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
 
@@ -85,7 +85,7 @@ final class EventEditorDetailsBoxTest extends TestCase
 }
 
 /** Answers the editor's two directory reads: parishes, then venues. */
-final class EditorDirectoryDatabase implements DatabaseConnectionInterface
+final class EditorDirectoryDatabase extends DatabaseConnection
 {
     public function prefix(): string
     {

@@ -12,7 +12,7 @@ use ADCT\ParishIntake\Core\Ingestion\PreparedEmailAttachment;
 use ADCT\ParishIntake\Core\Ingestion\RawEmailAttachment;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Infra\Jobs\Job;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\Intake\Imap\AuthenticationFailed;
@@ -82,7 +82,7 @@ final class MailboxPollingJob extends Job
         private MailboxRepository $mailboxes,
         private InboundMessageStore $messages,
         private ProcessedMailboxMessageStore $processedMessages,
-        private InboundMailStorageReaderInterface $storage,
+        private PrivateStorage $storage,
         private SourceHealthRecorder $healthRecorder,
         private RawMessageInspector $inspector,
         private AttachmentStoragePolicy $attachmentPolicy,

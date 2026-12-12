@@ -8,7 +8,7 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
@@ -168,7 +168,7 @@ final class ActionTokenStoreTest extends TestCase
     }
 }
 
-final class ActionTokenStoreTestDatabase implements DatabaseConnectionInterface
+final class ActionTokenStoreTestDatabase extends DatabaseConnection
 {
     /**
      * @var list<array{query: string, arguments: array<int, mixed>}>

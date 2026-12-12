@@ -6,12 +6,11 @@ namespace ADCT\ParishIntake\Intake;
 
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
-use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\AbstractRepository;
+use ADCT\ParishIntake\Infra\Database\AbstractRepository;
 use InvalidArgumentException;
 
-/** Attachment rows. IntakeAttachmentReaderInterface limits what promotion (#172) can read. */
-final class AttachmentRepository extends AbstractRepository implements IntakeAttachmentReaderInterface
+/** Attachment rows. Not final: unit tests subclass it with fakes. */
+class AttachmentRepository extends AbstractRepository
 {
     protected const TABLE_SUFFIX = 'adct_pi_attachments';
 

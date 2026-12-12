@@ -17,7 +17,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
 
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -176,8 +176,12 @@ final class ActionTokenRateLimiterTest extends TestCase
     }
 }
 
-final class InMemoryActionTokenRateLimitStore implements ActionTokenRateLimitStoreInterface
+final class InMemoryActionTokenRateLimitStore extends ActionTokenRateLimitStore
 {
+    public function __construct()
+    {
+    }
+
     /**
      * @var array<string, array{window: string, count: int}>
      */

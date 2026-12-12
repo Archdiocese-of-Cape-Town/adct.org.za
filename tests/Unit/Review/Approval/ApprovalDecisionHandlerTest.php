@@ -51,7 +51,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
     use ADCT\ParishIntake\Core\Events\EventValidator;
     use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
-    use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+    use ADCT\ParishIntake\Publish\PublicationStore;
     use ADCT\ParishIntake\Publish\CandidatePublisher;
     use ADCT\ParishIntake\Publish\Publication;
     use ADCT\ParishIntake\Infra\Mail\MailerInterface;
@@ -65,10 +65,10 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
-    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
     use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
     use ADCT\ParishIntake\Review\Approval\ApprovalDecisionHandler;
-    use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+    use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
     use DateTimeImmutable;
     use DateTimeZone;
     use DomainException;
@@ -811,7 +811,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
         private function approve(
             ?DecisionDatabase $approvalDatabase = null,
             ?MailerInterface $approvalMailer = null,
-                    ?PublicationStoreInterface $approvalStore = null
+                    ?PublicationStore $approvalStore = null
                 ): ApprovalDecisionHandler {
                     return $this->handler(
                         ActionTokenPurpose::APPROVE_EVENT,
@@ -824,7 +824,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
         private function reject(
             ?DecisionDatabase $rejectDatabase = null,
             ?MailerInterface $rejectMailer = null,
-            ?PublicationStoreInterface $rejectStore = null
+            ?PublicationStore $rejectStore = null
         ): ApprovalDecisionHandler {
             return $this->handler(
                 ActionTokenPurpose::REJECT_EVENT,
@@ -841,7 +841,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
             ActionTokenPurpose $purpose,
             ?DecisionDatabase $database = null,
             ?MailerInterface $mailer = null,
-            ?PublicationStoreInterface $store = null,
+            ?PublicationStore $store = null,
             array $heldParishIds = [self::PARISH_ID]
         ): ApprovalDecisionHandler {
             $database ??= $this->database();
@@ -977,7 +977,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
      * handler's SQL is exercised without a database. It records what it is asked
      * to run, which is what lets a test assert that a refusal wrote nothing.
      */
-    final class DecisionDatabase implements DatabaseConnectionInterface
+    final class DecisionDatabase extends DatabaseConnection
     {
         /**
          * @var array<string, mixed>
@@ -1275,8 +1275,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
      * The fake mirrors that: without it, a rolled-back decision would look like it
      * had burned the link and a retry would be impossible.
      */
-    final class DecisionTokenStore implements ActionTokenStoreInterface
+    final class DecisionTokenStore extends ActionTokenStore
     {
+        public function __construct()
+        {
+        }
+
         /**
          * @var array<string, ActionTokenRecord>
          */
@@ -1357,7 +1361,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
      * non-idempotent fake would report a double publication that the real store
      * never performs.
      */
-        final class RecordingDecisionPublicationStore implements PublicationStoreInterface
+        final class RecordingDecisionPublicationStore extends PublicationStore
         {
             public int $publishes = 0;
 

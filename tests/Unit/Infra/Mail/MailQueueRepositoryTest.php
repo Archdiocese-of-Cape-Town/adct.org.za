@@ -11,7 +11,7 @@ use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
 use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
@@ -20,7 +20,7 @@ final class MailQueueRepositoryTest extends TestCase
 {
     public function testRecipientGroupLookupRestoresFingerprintAndThreadHeaders(): void
     {
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $preparedQuery = 'prepared idempotency lookup';
         $fingerprint = str_repeat('a', 64);
         $database->expects(self::once())->method('prefix')->willReturn('wp_');
@@ -67,7 +67,7 @@ final class MailQueueRepositoryTest extends TestCase
 
     public function testGroupKeyLookupReturnsRowsAcrossRecipients(): void
     {
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $preparedQuery = 'prepared group key lookup';
         $row = [
             'id' => '17',
@@ -119,7 +119,7 @@ final class MailQueueRepositoryTest extends TestCase
 
     public function testRecentSuppressedPreviewQueryIsBoundedAndReturnsOnlyTheSafePreviewFields(): void
     {
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $preparedQuery = 'prepared suppressed preview';
         $database->expects(self::once())
             ->method('prefix')
@@ -163,7 +163,7 @@ final class MailQueueRepositoryTest extends TestCase
 
     public function testPruningUsesTheConfiguredBatchLimitAndQueueTable(): void
     {
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $cutoff = new DateTimeImmutable('2026-08-26 00:00:00', new DateTimeZone('UTC'));
         $preparedQuery = 'prepared queue prune';
 
@@ -300,7 +300,7 @@ final class MailQueueRepositoryTest extends TestCase
 }
 
 /** Interpolates prepared arguments verbatim and answers getRow() from a script, so statements can be read back. */
-final class MailQueueRecordingDatabase implements DatabaseConnectionInterface
+final class MailQueueRecordingDatabase extends DatabaseConnection
 {
     /** @var list<string> */
     public array $statements = [];

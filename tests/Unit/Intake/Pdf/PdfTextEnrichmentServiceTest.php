@@ -7,8 +7,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Intake\Pdf;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\StopwatchInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Core\Support\SystemStopwatch;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\Intake\Pdf\AttachmentExtractionStore;
 use ADCT\ParishIntake\Intake\Pdf\PdfTextEnrichmentService;
@@ -325,7 +325,7 @@ final class PdfTextEnrichmentServiceTest extends TestCase
     private function budgetedService(
         AttachmentExtractionStore $store,
         PrinsFrankPdfTextExtractor $extractor,
-        StopwatchInterface $stopwatch
+        SystemStopwatch $stopwatch
     ): PdfTextEnrichmentService {
         return new PdfTextEnrichmentService(
             $store,
@@ -405,7 +405,7 @@ final class ThrowingStore extends AttachmentExtractionStore
     }
 }
 
-final class StubInboundStorage implements InboundMailStorageReaderInterface
+final class StubInboundStorage extends PrivateStorage
 {
     public const PRIVATE_DIRECTORY = '/var/private/';
 
@@ -485,7 +485,7 @@ final class ThrowingExtractor extends PrinsFrankPdfTextExtractor
  * Advances by a fixed step on every reading, so a test can drive a time budget
  * outwards without sleeping.
  */
-final class GrowingStopwatch implements StopwatchInterface
+final class GrowingStopwatch extends SystemStopwatch
 {
     private float $elapsed;
 

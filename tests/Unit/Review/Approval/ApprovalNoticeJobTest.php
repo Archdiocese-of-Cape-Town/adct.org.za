@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace {
 
     require_once __DIR__ . '/../../../Support/WordPressStubs.php';
+    require_once __DIR__ . '/../../../Support/NotifyModeFakes.php';
+    require_once __DIR__ . '/../../../Support/WordPressCapabilityStubs.php';
+    require_once __DIR__ . '/../../../Support/WordPressAuthDoubles.php';
+    // Review\Approval\esc_url(), so the links are escaped the same way however the suite is ordered.
+    require_once __DIR__ . '/../../../Support/FrontQueueWordPressStubs.php';
 }
 
 
@@ -20,21 +25,21 @@ use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
 use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\Tests\Support\NotifyModeClock;
 use ADCT\ParishIntake\Tests\Support\NotifyModeDatabase;
 use ADCT\ParishIntake\Review\Approval\ApprovalNoticeJob;
 use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
 use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -76,7 +81,7 @@ final class ApprovalNoticeJobTest extends TestCase
 
     public function testCorruptCandidateFieldsFailTheJobInsteadOfBeingSilentlySkipped(): void
     {
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $database->method('prefix')->willReturn('wp_');
         $database->method('lastError')->willReturn('');
         $database->method('prepare')->willReturnCallback(static fn (string $sql): string => $sql);
@@ -90,11 +95,11 @@ final class ApprovalNoticeJobTest extends TestCase
                 $this->createMock(ApprovalRouteRepositoryInterface::class)
             )),
             new ActionTokenService(
-                $this->createMock(ActionTokenStoreInterface::class),
+                $this->createMock(ActionTokenStore::class),
                 $this->createMock(ClockInterface::class)
             ),
             $this->createMock(MailerInterface::class),
-            $this->createMock(MailQueueRepositoryInterface::class),
+            $this->createMock(MailQueueRepository::class),
             $this->createMock(ClockInterface::class),
             new DeaneryApproverRepository($database)
         );
@@ -106,7 +111,7 @@ final class ApprovalNoticeJobTest extends TestCase
     public function testScansOnlyAwaitingUndecidedCandidatesInBoundedBatches(): void
     {
         $queries = [];
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $database->method('prefix')->willReturn('wp_');
         $database->method('lastError')->willReturn('');
         $database->method('prepare')->willReturnCallback(
@@ -122,11 +127,11 @@ final class ApprovalNoticeJobTest extends TestCase
                 $this->createMock(ApprovalRouteRepositoryInterface::class)
             )),
             new ActionTokenService(
-                $this->createMock(ActionTokenStoreInterface::class),
+                $this->createMock(ActionTokenStore::class),
                 $this->createMock(ClockInterface::class)
             ),
             $this->createMock(MailerInterface::class),
-            $this->createMock(MailQueueRepositoryInterface::class),
+            $this->createMock(MailQueueRepository::class),
             $this->createMock(ClockInterface::class),
             new DeaneryApproverRepository($database)
         );
@@ -141,7 +146,7 @@ final class ApprovalNoticeJobTest extends TestCase
     #[DataProvider('manualReviewFields')]
     public function testCandidatesWithManualMatchReviewFieldsDoNotCreateNoticesOrTokens(array $fields): void
     {
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $database->method('prefix')->willReturn('wp_');
         $database->method('lastError')->willReturn('');
         $database->method('prepare')->willReturnCallback(static fn (string $sql, mixed ...$args): string => $sql);
@@ -160,11 +165,11 @@ final class ApprovalNoticeJobTest extends TestCase
 
         $routes = $this->createMock(ApprovalRouteRepositoryInterface::class);
         $routes->expects(self::never())->method('findForParish');
-        $tokenStore = $this->createMock(ActionTokenStoreInterface::class);
+        $tokenStore = $this->createMock(ActionTokenStore::class);
         $tokenStore->expects(self::never())->method('create');
         $mailer = $this->createMock(MailerInterface::class);
         $mailer->expects(self::never())->method('enqueue');
-        $queue = $this->createMock(MailQueueRepositoryInterface::class);
+        $queue = $this->createMock(MailQueueRepository::class);
         $queue->expects(self::never())->method('findByRecipientAndGroupKey');
         $clock = $this->createMock(ClockInterface::class);
         $job = new ApprovalNoticeJob(
@@ -198,7 +203,7 @@ final class ApprovalNoticeJobTest extends TestCase
      */
     public function testACandidateWhoseParishNoLongerExistsIsSkippedWithoutStoppingTheRun(): void
     {
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $database->method('prefix')->willReturn('wp_');
         $database->method('lastError')->willReturn('');
         $database->method('prepare')->willReturnCallback(static fn (string $sql, mixed ...$args): string => $sql);
@@ -222,9 +227,9 @@ final class ApprovalNoticeJobTest extends TestCase
         $job = new ApprovalNoticeJob(
             $database,
             new ApprovalRecipients(new ApprovalRouteResolver($routes)),
-            new ActionTokenService($this->createMock(ActionTokenStoreInterface::class), $this->createMock(ClockInterface::class)),
+            new ActionTokenService($this->createMock(ActionTokenStore::class), $this->createMock(ClockInterface::class)),
             $this->createMock(MailerInterface::class),
-            $this->createMock(MailQueueRepositoryInterface::class),
+            $this->createMock(MailQueueRepository::class),
             $this->createMock(ClockInterface::class),
             new DeaneryApproverRepository($database)
         );
@@ -239,18 +244,18 @@ final class ApprovalNoticeJobTest extends TestCase
     public function testDigestGateOpensAtTheConfiguredLocalHour(int $hour, int $digestHour, bool $open): void
     {
         $job = new ApprovalNoticeJob(
-            $this->createMock(DatabaseConnectionInterface::class),
+            $this->createMock(DatabaseConnection::class),
             new ApprovalRecipients(new ApprovalRouteResolver(
                 $this->createMock(ApprovalRouteRepositoryInterface::class)
             )),
             new ActionTokenService(
-                $this->createMock(ActionTokenStoreInterface::class),
+                $this->createMock(ActionTokenStore::class),
                 $this->createMock(ClockInterface::class)
             ),
             $this->createMock(MailerInterface::class),
-            $this->createMock(MailQueueRepositoryInterface::class),
+            $this->createMock(MailQueueRepository::class),
             $this->createMock(ClockInterface::class),
-            new DeaneryApproverRepository($this->createMock(DatabaseConnectionInterface::class)),
+            new DeaneryApproverRepository($this->createMock(DatabaseConnection::class)),
             $digestHour
         );
 
@@ -275,18 +280,18 @@ final class ApprovalNoticeJobTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         new ApprovalNoticeJob(
-            $this->createMock(DatabaseConnectionInterface::class),
+            $this->createMock(DatabaseConnection::class),
             new ApprovalRecipients(new ApprovalRouteResolver(
                 $this->createMock(ApprovalRouteRepositoryInterface::class)
             )),
             new ActionTokenService(
-                $this->createMock(ActionTokenStoreInterface::class),
+                $this->createMock(ActionTokenStore::class),
                 $this->createMock(ClockInterface::class)
             ),
             $this->createMock(MailerInterface::class),
-            $this->createMock(MailQueueRepositoryInterface::class),
+            $this->createMock(MailQueueRepository::class),
             $this->createMock(ClockInterface::class),
-            new DeaneryApproverRepository($this->createMock(DatabaseConnectionInterface::class)),
+            new DeaneryApproverRepository($this->createMock(DatabaseConnection::class)),
             24
         );
     }
@@ -813,7 +818,7 @@ final class ApprovalNoticeJobTest extends TestCase
         $fake->addVisibleAssignment($assignmentId);
     }
 
-    $database = $this->createMock(DatabaseConnectionInterface::class);
+    $database = $this->createMock(DatabaseConnection::class);
     $database->method('prefix')->willReturn('wp_');
     $database->method('lastError')->willReturn('');
     // Faithful enough for the fakes that read prepared arguments back out
@@ -868,7 +873,7 @@ final class ApprovalNoticeJobTest extends TestCase
     ));
 
     $queueKey = null;
-    $queue = $this->createMock(MailQueueRepositoryInterface::class);
+    $queue = $this->createMock(MailQueueRepository::class);
     $queue->method('findByRecipientAndGroupKey')->willReturnCallback(
         static function (string $recipient, string $key) use (&$queueKey): null {
             $queueKey = $key;
@@ -877,7 +882,7 @@ final class ApprovalNoticeJobTest extends TestCase
     );
 
     $bindings = [];
-    $tokenStore = $this->createMock(ActionTokenStoreInterface::class);
+    $tokenStore = $this->createMock(ActionTokenStore::class);
     $tokenStore->method('create')->willReturnCallback(
         static function (ActionTokenRecord $record) use (&$bindings): void {
             $bindings[] = $record->binding;
@@ -925,7 +930,7 @@ final class ApprovalNoticeJobTest extends TestCase
      *
      * @param array<int, array{account: string, email: string}> $approvers
      */
-    private function approverDatabaseFor(array $approvers): DatabaseConnectionInterface
+    private function approverDatabaseFor(array $approvers): DatabaseConnection
     {
         $database = new NotifyModeDatabase();
         $database->setVisibleAssignments([]);

@@ -23,8 +23,8 @@ use ADCT\ParishIntake\Intake\SourceHealthRecorder;
 use ADCT\ParishIntake\Review\Approval\ApprovalNoticeJob;
 use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
 use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
-use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
-use ADCT\ParishIntake\WordPress\LegacyModule;
+use ADCT\ParishIntake\Ops\HealthAlerts;
+use ADCT\ParishIntake\Ops\OpsModule;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -231,7 +231,7 @@ final class AdminGuideClaimsTest extends TestCase
     ],
     [
     'signed-in duration',
-    LegacyModule::DEFAULT_AUTH_COOKIE_LIFETIME_DAYS,
+    OpsModule::DEFAULT_AUTH_COOKIE_LIFETIME_DAYS,
     self::OPERATOR_GUIDE,
     'last **365 days**',
     '365',
@@ -397,7 +397,7 @@ final class AdminGuideClaimsTest extends TestCase
     public function testThePosterLimitIsBoundedWhereTheScreenSaysItIsBounded(): void
     {
     $screen = self::methodBody(
-    'src/WordPress/Admin/ParserPage.php',
+    'src/Ops/ParserPage.php',
     'public function renderSettingsPage()'
     );
 
@@ -1003,7 +1003,7 @@ final class AdminGuideClaimsTest extends TestCase
     );
     self::assertStringContainsString(
     'RevertChangeHandler',
-    self::source('src/WordPress/Context.php'),
+    self::source('src/Context.php'),
     'RevertChangeHandler is no longer registered, so a minted token would act on nothing.'
     );
     self::assertStringContainsString(
@@ -1145,7 +1145,7 @@ final class AdminGuideClaimsTest extends TestCase
     self::guide(self::OPERATOR_GUIDE)
     );
 
-    $method = self::methodBody('src/WordPress/LegacyModule.php', 'public function authCookieExpiration');
+    $method = self::methodBody('src/Ops/OpsModule.php', 'public function authCookieExpiration');
 
     self::assertStringContainsString('! is_numeric($days)', $method, 'A non-numeric lifetime is no longer rejected.');
     self::assertStringContainsString(
@@ -1243,7 +1243,7 @@ final class AdminGuideClaimsTest extends TestCase
     self::assertSame(
     'review-approve-and-correct',
     self::anchorFor('Review, approve and correct'),
-    'The anchor rule changed under the help links; AdminHelpRegistryTest will catch the fallout.'
+    'The anchor rule changed under the help links; AdminHelpTest will catch the fallout.'
     );
     }
 
@@ -1263,7 +1263,7 @@ final class AdminGuideClaimsTest extends TestCase
     'The operator guide still says the outbound screen does not exist.'
     );
 
-    $page = self::source('src/WordPress/Admin/OutboundMailPage.php');
+    $page = self::source('src/Ops/OutboundMailPage.php');
 
     foreach (['<h1>Outbound email</h1>', '<h2>Test mode</h2>', '<h2>Suppressed mail log</h2>'] as $heading) {
     self::assertStringContainsString(
@@ -1480,7 +1480,7 @@ final class AdminGuideClaimsTest extends TestCase
     }
 
     /**
-    * GitHub's anchor rule, as AdminHelpRegistryTest implements it.
+    * GitHub's anchor rule, as AdminHelpTest implements it.
     */
     private static function anchorFor(string $heading): string
     {
@@ -1694,7 +1694,7 @@ final class AdminGuideClaimsTest extends TestCase
     {
     $labels = [];
 
-    foreach (self::phpFilesIn('src/WordPress') as $file) {
+    foreach (self::phpFilesIn('src') as $file) {
     if (preg_match_all(
     "/add_(?:sub)?menu_page\(\s*[^,]+,\s*('[^']+'|\"[^\"]+\")/",
     self::source($file),
@@ -1728,7 +1728,7 @@ final class AdminGuideClaimsTest extends TestCase
     {
     $names = [];
 
-    foreach ([...self::phpFilesIn('src/WordPress'), ...self::phpFilesIn('src/Review')] as $file) {
+    foreach (self::phpFilesIn('src') as $file) {
     $contents = self::normaliseLineEndings(self::source($file));
 
     // Both name arguments of add_(sub)menu_page: the page title and the

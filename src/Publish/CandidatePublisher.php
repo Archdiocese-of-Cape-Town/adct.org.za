@@ -10,7 +10,7 @@ use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Events\EventDetails;
 use ADCT\ParishIntake\Core\Events\EventValidator;
 use ADCT\ParishIntake\Core\Matching\MatchReviewPolicy;
-use ADCT\ParishIntake\Core\Ports\ParishContactStoreInterface;
+use ADCT\ParishIntake\Directory\ParishContactRepository;
 use DomainException;
 use RuntimeException;
 use Throwable;
@@ -20,13 +20,13 @@ final class CandidatePublisher
 {
     /**
      * @param PublicationAuthorityInterface|null $authority ADR 0023 / #200: null refuses every contact change.
-     * @param ParishContactStoreInterface|null $contacts the live directory a contact change is re-checked against.
+     * @param ParishContactRepository|null $contacts the live directory a contact change is re-checked against.
      */
     public function __construct(
-        private PublicationStoreInterface $store,
+        private PublicationStore $store,
         private EventValidator $validator,
         private ?PublicationAuthorityInterface $authority = null,
-        private ?ParishContactStoreInterface $contacts = null
+        private ?ParishContactRepository $contacts = null
     ) {
     }
 
@@ -149,7 +149,7 @@ final class CandidatePublisher
     }
 
     /** approved_by resolved against the directory now; any failure is UNKNOWN, which no authority accepts. */
-    private function resolveSender(array $row, ParishContactStoreInterface $contacts): SenderLookupResult
+    private function resolveSender(array $row, ParishContactRepository $contacts): SenderLookupResult
     {
         $email = is_string($row['approved_by'] ?? null) ? trim($row['approved_by']) : '';
         try {

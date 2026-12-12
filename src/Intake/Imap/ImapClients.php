@@ -4,49 +4,27 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Intake\Imap;
 
-use ADCT\ParishIntake\Core\Ports\ProcessedMailRetentionInterface;
-use InvalidArgumentException;
-
-/**
- * Chooses the IMAP client. ImapEngine is the default; define('ADCT_PI_IMAP_CLIENT', 'legacy')
- * in wp-config.php selects the hand-written client until CI proves parity (removed in S8).
- */
+/** Opens the IMAP adapter (ADR 0027). The legacy client and its ADCT_PI_IMAP_CLIENT switch were removed in S8. */
 final class ImapClients
 {
-    public const IMAPENGINE = 'imapengine';
-    public const LEGACY = 'legacy';
     public const CONSTANT = 'ADCT_PI_IMAP_CLIENT';
 
-    public static function configured(): string
+    public static function open(MailboxConnectionConfig $config, ?StreamTransport $transport = null): MailboxInterface
     {
-        return self::parse(defined(self::CONSTANT) ? constant(self::CONSTANT) : null);
+        self::noteRemovedSwitch(defined(self::CONSTANT) ? constant(self::CONSTANT) : null);
+
+        return new ImapEngineMailbox($config, $transport);
     }
 
-    /** Null (constant not defined) means the default. */
-    public static function parse(mixed $value): string
+    /** A leftover define(ADCT_PI_IMAP_CLIENT, 'legacy') is logged and ignored; returns whether it was. */
+    public static function noteRemovedSwitch(mixed $value): bool
     {
-        if ($value === null) {
-            return self::IMAPENGINE;
+        if (! is_string($value) || strtolower(trim($value)) !== 'legacy') {
+            return false;
         }
 
-        $client = is_string($value) ? strtolower(trim($value)) : $value;
+        error_log('[ADCT Parish Intake] ADCT_PI_IMAP_CLIENT is set to \'legacy\', but the legacy IMAP client was removed; using ImapEngine. Remove the constant from wp-config.php.');
 
-        if ($client !== self::IMAPENGINE && $client !== self::LEGACY) {
-            throw new InvalidArgumentException(self::CONSTANT . " must be 'imapengine' or 'legacy'.");
-        }
-
-        return $client;
-    }
-
-    public static function open(
-        MailboxConnectionConfig $config,
-        ?string $client = null,
-        ?TransportInterface $transport = null,
-    ): MailboxInterface&ProcessedMailRetentionInterface {
-        return match ($client ?? self::configured()) {
-            self::LEGACY => new ImapMailbox($config, $transport),
-            self::IMAPENGINE => new ImapEngineMailbox($config, $transport),
-            default => throw new InvalidArgumentException('Unknown IMAP client.'),
-        };
+        return true;
     }
 }

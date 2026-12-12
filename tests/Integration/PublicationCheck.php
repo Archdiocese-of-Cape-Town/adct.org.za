@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
+use ADCT\ParishIntake\Intake\EventCandidateRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Publish\Events\EventListingGeneration;
 use ADCT\ParishIntake\Publish\Events\EventEditor;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Plugin;
 
 final class PublicationCheck
 {
@@ -14,7 +14,7 @@ final class PublicationCheck
     {
         global $wpdb;
 
-        $candidates = new EventCandidateRepository(new WordPressDatabaseConnection());
+        $candidates = new EventCandidateRepository(new DatabaseConnection());
         $publisher = Plugin::context()->candidatePublisher();
         $generation = new EventListingGeneration();
         $initialGeneration = $generation->current();

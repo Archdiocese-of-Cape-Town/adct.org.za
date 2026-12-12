@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Publish;
 
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Infra\Audit\ActorResolver;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Infra\Audit\AuditWriter;
+use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use DomainException;
 use InvalidArgumentException;
 use RuntimeException;
@@ -23,8 +23,9 @@ use Throwable;
  *   MIME type; the parish's filename is only escaped display text.
  * - forEvent() reads the meta and nothing else, so unpromoted material has no route to a public page.
  * - No database handle: a transaction rollback cannot undo a file write.
+ * Not final: unit tests subclass it with fakes.
  */
-final class SourceMaterialStore implements SourceMaterialStoreInterface
+class SourceMaterialStore
 {
     /** Registered as post meta by Events\EventPostType. */
     public const META_KEY = 'source_attachment_ids';
@@ -43,10 +44,10 @@ final class SourceMaterialStore implements SourceMaterialStoreInterface
     private const FILENAME_LIMIT = 255;
 
     public function __construct(
-        private readonly IntakeAttachmentReaderInterface $attachments,
-        private readonly InboundMailStorageReaderInterface $storage,
+        private readonly AttachmentRepository $attachments,
+        private readonly PrivateStorage $storage,
         private readonly ActorResolver $actorResolver,
-        private readonly AuditWriter $audit
+        private readonly AuditLogRepository $audit
     ) {
     }
 

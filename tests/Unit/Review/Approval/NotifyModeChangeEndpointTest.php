@@ -2,17 +2,19 @@
 
 declare(strict_types=1);
 
-namespace ADCT\ParishIntake\WordPress\Auth {
+namespace ADCT\ParishIntake\Tests\Doubles\Auth {
 
     require_once __DIR__ . '/../../../Support/WordPressAuthDoubles.php';
         require_once __DIR__ . '/../../../Support/WordPressCapabilityStubs.php';
+    require_once __DIR__ . '/../../../Support/NotifyModeFakes.php';
+    require_once __DIR__ . '/../../../Support/WordPressStubs.php';
 
         // get_user_by(), user_can(), esc_*(), __(), home_url() and add_query_arg()
         // come from the shared doubles and WordPressStubs.php. Only the two nonce
         // functions are declared here, because the endpoint's own tests are the
         // only place that needs them and a second declaration of an existing
         // namespaced function is a fatal, not a shadow.
-    if (! function_exists('ADCT\ParishIntake\WordPress\Auth\wp_create_nonce')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\wp_create_nonce')) {
         /**
          * Deterministic, because the endpoint only asks whether the nonce it
          * holds matches the action it built — so a test can build the same one.
@@ -39,14 +41,14 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenHttpResponse;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
-    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
     use ADCT\ParishIntake\Tests\Support\NotifyModeClock;
     use ADCT\ParishIntake\Tests\Support\NotifyModeDatabase;
     use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
-    use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
+    use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
     use DateTimeImmutable;
     use PHPUnit\Framework\TestCase;
     use WP_User;
@@ -635,7 +637,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
 
         private function tokens(): ActionTokenService
         {
-            return new ActionTokenService($this->database, new NotifyModeClock(self::NOW));
+            return new ActionTokenService(new \ADCT\ParishIntake\Tests\Support\DelegatingTokenStore($this->database), new NotifyModeClock(self::NOW));
         }
 
         private function issue(ActionTokenService $tokens): string
@@ -667,8 +669,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
         }
     }
 
-    final class NotifyModeRateLimitStore implements ActionTokenRateLimitStoreInterface
+    final class NotifyModeRateLimitStore extends ActionTokenRateLimitStore
     {
+        public function __construct()
+        {
+        }
+
         public function consume(string $scopeHash, DateTimeImmutable $windowStart, int $limit): bool
         {
             return true;

@@ -33,8 +33,8 @@ use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Review\Attachments\ActionTokenImageEndpoint;
 use ADCT\ParishIntake\Review\Attachments\OcrControl;
 use ADCT\ParishIntake\Review\Attachments\PosterImages;
-use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
+use ADCT\ParishIntake\Intake\EventCandidateRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 
 final class OcrImageCheck
 {
@@ -75,7 +75,7 @@ final class OcrImageCheck
             return;
         }
 
-        $database = new WordPressDatabaseConnection();
+        $database = new DatabaseConnection();
         $clock = new OcrImageCheckClock();
         $tokens = new ActionTokenService(new ActionTokenStore($database), $clock);
         $limiter = new ActionTokenRateLimiter(

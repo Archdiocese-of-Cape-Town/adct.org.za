@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Public;
 
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Public\PlaceCoordinateLookup;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -146,7 +146,7 @@ final class PlaceCoordinateLookupTest extends TestCase
     }
 }
 
-final class SuburbLookupDatabase implements DatabaseConnectionInterface
+final class SuburbLookupDatabase extends DatabaseConnection
 {
     /** @var list<mixed> */
     public array $rows = [];

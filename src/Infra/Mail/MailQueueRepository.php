@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Infra\Mail;
 
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
 use InvalidArgumentException;
 use RuntimeException;
 
-final class MailQueueRepository implements MailQueueRepositoryInterface
+/** The adct_pi_mail_queue table. Not final: unit tests subclass it with fakes. */
+class MailQueueRepository
 {
     public const SUPPRESSED_PREVIEW_LIMIT = 20;
     public const SUPPRESSED_PREVIEW_BODY_LIMIT = 2000;
@@ -21,7 +22,7 @@ final class MailQueueRepository implements MailQueueRepositoryInterface
     private const INTERRUPTED_ERROR_CODE = 'delivery_outcome_unknown_after_interruption';
     private const GROUP_KEY_PATTERN = '/\A[a-z0-9][a-z0-9._:-]{0,190}\z/D';
 
-    public function __construct(private readonly DatabaseConnectionInterface $database)
+    public function __construct(private readonly DatabaseConnection $database)
     {
     }
 

@@ -6,7 +6,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review;
 
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Review\ReviewQueueRepository;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -2063,7 +2063,7 @@ final class ReviewQueueFixedClock implements ClockInterface
     }
 }
 
-final class ReviewQueueRecordingDatabase implements DatabaseConnectionInterface
+final class ReviewQueueRecordingDatabase extends DatabaseConnection
 {
     /** @var list<string> */
     public array $queries = [];

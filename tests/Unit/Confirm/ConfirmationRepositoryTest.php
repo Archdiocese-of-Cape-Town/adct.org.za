@@ -11,9 +11,9 @@ use ADCT\ParishIntake\Confirm\ConfirmationResult;
 use ADCT\ParishIntake\Confirm\ResendCooldown;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Ingestion\PermanentInboundHeaderReadException;
-use ADCT\ParishIntake\Core\Ports\InboundHeaderStorageInterface;
-use ADCT\ParishIntake\Core\Ports\ParishContactStoreInterface;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Directory\ParishContactRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Review\ReviewQueueRepository;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -189,7 +189,7 @@ final class ConfirmationRepositoryTest extends TestCase
     /** @param string|\Throwable|null $headers the stored header block, or what reading it throws */
     private function repository(string|\Throwable|null $headers, int $updated = 1): ConfirmationRepository
     {
-        $database = $this->createStub(DatabaseConnectionInterface::class);
+        $database = $this->createStub(DatabaseConnection::class);
         $database->method('prefix')->willReturn('wp_');
         $database->method('prepare')->willReturnCallback(function (string $sql, mixed ...$arguments): string {
             $this->prepared[] = [$sql, $arguments];
@@ -208,11 +208,11 @@ final class ConfirmationRepositoryTest extends TestCase
         });
         $database->method('getResults')->willReturnCallback(fn (): array => array_shift($this->results) ?? []);
         $database->method('query')->willReturnCallback(static fn (string $sql): int => str_starts_with($sql, 'UPDATE') ? $updated : 1);
-        $contacts = $this->createStub(ParishContactStoreInterface::class);
+        $contacts = $this->createStub(ParishContactRepository::class);
         $contacts->method('findByEmail')->willReturnCallback(
             static fn (string $email): array => $email === 'trusted@example.test' ? [['parish_id' => 4, 'trust' => SenderTrust::VERIFIED]] : []
         );
-        $storage = $this->createMock(InboundHeaderStorageInterface::class);
+        $storage = $this->createMock(PrivateStorage::class);
         $storage->expects($headers === null ? self::never() : self::atMost(1))->method('readHeaderBlock')
             ->willReturnCallback(static fn (): string => $headers instanceof \Throwable ? throw $headers : (string) $headers);
         $queue = new ReviewQueueRepository($database, ConfirmDoubles::clock('2026-10-12 09:15:00'));

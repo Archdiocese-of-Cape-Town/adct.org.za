@@ -27,4 +27,4 @@ Package metadata: [Webklex on Packagist](https://packagist.org/packages/webklex/
 - We own the supported subset of IMAP protocol handling. Unit tests use a scripted transport and the separate GreenMail job verifies actual SMTP delivery and IMAP operations.
 - On servers without UIDPLUS, `EXPUNGE` may also remove other messages already marked `\Deleted` in the selected folder. OAuth2/XOAUTH2 and broader IMAP features remain out of scope.
 
-ADR 0027 replaces the built-in client with `directorytree/imapengine` and re-measures the cost. The built-in client stays selectable (`ADCT_PI_IMAP_CLIENT = 'legacy'`) until slice S8 deletes it.
+ADR 0027 replaces the built-in client with `directorytree/imapengine` and re-measures the cost. Slice S8 deleted the built-in client.

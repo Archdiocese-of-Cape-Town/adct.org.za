@@ -1,6 +1,6 @@
 # ADR 0027: IMAP client library (directorytree/imapengine)
 
-- Status: Accepted
+- Status: Accepted. The legacy client was removed in S8.
 - Date: 2026-12-05
 - Supersedes: the client choice in 0013. Carries out the IMAP part of 0017.
 
@@ -11,9 +11,9 @@
 - Require `directorytree/imapengine:^1.27`. `Intake\Imap\ImapEngineMailbox` (first `Infra\Imap`) implements the mailbox and retention ports; move receipts are part of `MailboxInterface`.
 - ImapEngine frames commands and parses responses. Our `StreamTransport` keeps the socket: TLS verification, timeouts and a 1 MiB line cap. A literal over the size limit closes the connection before it is read.
 - ImapEngine tokenizes the free text of status replies, so an unbalanced `"`, `<`, `[`, `{` or `(` in a server's message would make it read on into the next lines (a rejected login reported as a timeout). `ImapEngineStream` blanks those characters in the text of `OK`/`NO`/`BAD`/`BYE`/`PREAUTH` and `+` lines, keeping a well-formed leading response code; literals are never touched. A server that closes the connection is a `ConnectionFailed`, not a `ProtocolError`, and an unsolicited `FETCH` without a UID is skipped.
-- The adapter uses ImapEngine's connection layer. Its Folder/Message API cannot refuse a message by `RFC822.SIZE` before download. It also reads `COPYUID` only from the tagged reply, but Dovecot sends it untagged after `UID MOVE` (RFC 6851). The adapter reads both, and the legacy client now does too.
+- The adapter uses ImapEngine's connection layer. Its Folder/Message API cannot refuse a message by `RFC822.SIZE` before download. It also reads `COPYUID` only from the tagged reply, but Dovecot sends it untagged after `UID MOVE` (RFC 6851). The adapter reads both.
 - The adapter finds library classes by name (ADR 0024). `ImapEngine::alias()` points a local name at the prefixed or plain class, so the adapter can extend and implement them.
-- ImapEngine is the default. `define('ADCT_PI_IMAP_CLIENT', 'legacy')` keeps the old client available until CI shows both clients behave the same. The scripted unit tests and the GreenMail tests run against both. S8 deletes the old client.
+- ImapEngine is the only client. The old built-in client stayed selectable through `define('ADCT_PI_IMAP_CLIENT', 'legacy')` while the scripted unit tests and the GreenMail tests ran against both; S8 deleted it. A constant still set to `'legacy'` is logged once per connection and ignored.
 
 ## Measured cost
 Strauss 0.30.0 on dist-equivalent archives:

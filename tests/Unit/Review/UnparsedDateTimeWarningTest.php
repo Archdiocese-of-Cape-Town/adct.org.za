@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ADCT\ParishIntake\WordPress\Admin {
+namespace ADCT\ParishIntake\Tests\Doubles\Admin {
 
         // Per-namespace copies in this test file, as `ParserPageTest` does. These two
         // are the ones the editor reaches for that tests/Support/WordPressStubs.php
@@ -45,12 +45,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
 
     use ADCT\ParishIntake\Core\Events\EventValidator;
         use ADCT\ParishIntake\Core\Ports\ClockInterface;
-        use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+        use ADCT\ParishIntake\Publish\PublicationStore;
         use ADCT\ParishIntake\Publish\CandidatePublisher;
         use ADCT\ParishIntake\Review\CandidateDetailView;
         use ADCT\ParishIntake\Review\CandidateEditForm;
         use ADCT\ParishIntake\Review\ReviewQueuePage;
-        use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+        use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
         use ADCT\ParishIntake\Review\ReviewQueueRepository;
         use PHPUnit\Framework\Attributes\DataProvider;
         use PHPUnit\Framework\TestCase;
@@ -559,7 +559,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
                                 ];
                                             }
 
-                                            private function page(?PublicationStoreInterface $store = null): ReviewQueuePage
+                                            private function page(?PublicationStore $store = null): ReviewQueuePage
                                             {
                                                 return new ReviewQueuePage(
                                                     new ReviewQueueRepository($this->database, new WarningFixedClock()),
@@ -588,7 +588,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
                                          * queue page reads the counts to label its tabs; an empty count simply
                                          * renders "0", which is not what these tests are about.
                                          */
-                                        final class WarningRowDatabase implements DatabaseConnectionInterface
+                                        final class WarningRowDatabase extends DatabaseConnection
                                         {
                                             /** @var list<array<string, mixed>> */
                                             public array $rows = [];
@@ -672,8 +672,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
                                          * do, and reaching it would mean the gate had let something through that
                                          * should not have gone.
                                          */
-                                        final class WarningNullStore implements PublicationStoreInterface
+                                        final class WarningNullStore extends PublicationStore
                                         {
+                                            public function __construct()
+                                            {
+                                            }
+
                                             public function publish(int $candidateId, callable $prepare): int
                                             {
                                                 throw new \RuntimeException('These tests render screens; they never publish.');
@@ -681,8 +685,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
                                         }
                                     
     /** Records what it was asked to publish. */
-    final class WarningRecordingStore implements PublicationStoreInterface
+    final class WarningRecordingStore extends PublicationStore
     {
+        public function __construct()
+        {
+        }
+
         /** @var list<int> */
         public array $published = [];
 

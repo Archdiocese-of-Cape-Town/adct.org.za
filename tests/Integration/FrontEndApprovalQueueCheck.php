@@ -16,8 +16,8 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Review\Login\LoginHandler;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use ADCT\ParishIntake\Review\ReviewQueueRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Plugin;
 
 /**
  * Issue #72: "A dean logs in with an emailed link, sees only their own
@@ -45,7 +45,7 @@ final class FrontEndApprovalQueueCheck
         // would never produce, so the two are kept apart deliberately.
         $editDate = (new DateTimeImmutable('tomorrow', new DateTimeZone('Africa/Johannesburg')))->format('d/m/Y');
         $prefix = $wpdb->prefix . 'adct_pi_';
-        $database = new WordPressDatabaseConnection();
+        $database = new DatabaseConnection();
         $queue = new ReviewQueueRepository($database, new SystemClock(), new ReviewQueuePolicy(), 0.55);
         $page = new FrontEndApprovalQueue(
             $queue,

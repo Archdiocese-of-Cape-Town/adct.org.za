@@ -2,28 +2,28 @@
 
 declare(strict_types=1);
 
-namespace ADCT\ParishIntake\WordPress\Auth {
+namespace ADCT\ParishIntake\Tests\Doubles\Auth {
 
     require_once __DIR__ . '/../../../Support/WordPressAuthDoubles.php';
     require_once __DIR__ . '/../../../Support/WordPressStubs.php';
     require_once __DIR__ . '/../../../Support/ReviewAttachmentStubs.php';
 
     // Infra\Tokens forwards to these doubles (tests/Support/WordPressStubs.php).
-    if (! function_exists('ADCT\ParishIntake\WordPress\Auth\wp_create_nonce')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\wp_create_nonce')) {
         function wp_create_nonce(string $action): string
         {
             return 'nonce-for-' . $action;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Auth\wp_verify_nonce')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\wp_verify_nonce')) {
         function wp_verify_nonce(string $nonce, string $action): string|false
         {
             return $nonce === 'nonce-for-' . $action ? $nonce : false;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Auth\error_log')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\error_log')) {
         function error_log(string $message): bool
         {
             $GLOBALS['adct_endpoint_error_log'][] = $message;
@@ -49,12 +49,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenPreview;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
-    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
-    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
     use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
     use ADCT\ParishIntake\Review\Attachments\ActionTokenImageEndpoint;
     use ADCT\ParishIntake\Review\Attachments\OcrControl;
@@ -425,8 +425,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
         }
     }
 
-    final class EndpointTestTokenStore implements ActionTokenStoreInterface
+    final class EndpointTestTokenStore extends ActionTokenStore
     {
+        public function __construct()
+        {
+        }
+
         /** @var array<string, ActionTokenRecord> */
         private array $records = [];
 
@@ -460,8 +464,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
         }
     }
 
-    final class EndpointTestRateLimitStore implements ActionTokenRateLimitStoreInterface
+    final class EndpointTestRateLimitStore extends ActionTokenRateLimitStore
     {
+        public function __construct()
+        {
+        }
+
         public function consume(string $scopeHash, DateTimeImmutable $windowStart, int $limit): bool
         {
             return true;

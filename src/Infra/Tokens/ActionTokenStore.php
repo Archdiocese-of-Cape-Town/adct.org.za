@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Infra\Tokens;
 
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use RuntimeException;
 
-/** The adct_pi_action_tokens table; consume() is the conditional UPDATE that makes a token single-use. */
-final class ActionTokenStore implements ActionTokenStoreInterface
+/** The adct_pi_action_tokens table; consume() is the conditional UPDATE that makes a token single-use. Not final: unit tests subclass it with fakes. */
+class ActionTokenStore
 {
-    public function __construct(private DatabaseConnectionInterface $database)
+    public function __construct(private DatabaseConnection $database)
     {
     }
 

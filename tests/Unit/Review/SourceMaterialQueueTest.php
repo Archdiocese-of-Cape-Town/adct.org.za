@@ -6,13 +6,13 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
 
     use ADCT\ParishIntake\Core\Auth\Capabilities;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
-    use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
-    use ADCT\ParishIntake\Publish\SourceMaterialStoreInterface;
+    use ADCT\ParishIntake\Core\Ports\AttachmentRepository;
+    use ADCT\ParishIntake\Publish\SourceMaterialStore;
     use ADCT\ParishIntake\Publish\SourceAttachment;
     use ADCT\ParishIntake\Infra\Audit\AuditAction;
     use ADCT\ParishIntake\Review\CandidateDetailView;
     use ADCT\ParishIntake\Review\ReviewQueuePage;
-    use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+    use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
     use ADCT\ParishIntake\Review\ReviewQueueRepository;
     use DateTimeImmutable;
     use DateTimeZone;
@@ -424,7 +424,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
                 'The rendered form must post the nonce the handler demands.'
             );
             self::assertStringContainsString(
-                'action="' . esc_url(\ADCT\ParishIntake\WordPress\Admin\admin_url('admin-post.php')) . '"',
+                'action="' . esc_url(\ADCT\ParishIntake\Tests\Doubles\Admin\admin_url('admin-post.php')) . '"',
                 $markup,
                 'The form posts to admin-post.php, where the handler is registered.'
             );
@@ -739,7 +739,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
                 . '<input type="hidden" name="%s" value="nonce-value">'
                 . '<input type="hidden" name="candidate" value="%d"></form>',
                 CandidateDetailView::PROMOTE_FORM,
-                esc_url(\ADCT\ParishIntake\WordPress\Admin\admin_url('admin-post.php')),
+                esc_url(\ADCT\ParishIntake\Tests\Doubles\Admin\admin_url('admin-post.php')),
                 ReviewQueuePage::PROMOTE_SOURCE_NONCE,
                 QueueIds::CANDIDATE
             );
@@ -793,7 +793,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
                  * survive: it renders everything else and offers nothing.
                  */
                 private function page(
-                    ?SourceMaterialStoreInterface $store,
+                    ?SourceMaterialStore $store,
                     ?QueueDatabase $database = null
                 ): ReviewQueuePage {
                     $database ??= new QueueDatabase();
@@ -835,7 +835,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
      * something plausible, so a test cannot pass because this fake happened to
      * answer a question it was never asked.
      */
-    final class StoredInboundStorage implements \ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface
+    final class StoredInboundStorage extends \ADCT\ParishIntake\Infra\Storage\PrivateStorage
     {
         public function storeRawMessage(string $rawMessage): string
         {
@@ -888,8 +888,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
         public const HEIC_ATTACHMENT = 77;
     }
 
-    final class RefusingPublicationStore implements \ADCT\ParishIntake\Publish\PublicationStoreInterface
-    {        public function publish(int $candidateId, callable $prepare): int
+    final class RefusingPublicationStore extends \ADCT\ParishIntake\Publish\PublicationStore
+    {
+    public function __construct()
+    {
+    }
+        public function publish(int $candidateId, callable $prepare): int
         {
             throw new \LogicException('Publishing must never be reachable from the promote route.');
         }
@@ -912,8 +916,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
      * what makes the assertions above about the *route* rather than about the
      * store happening to work.
      */
-    final class RecordingSourceMaterialStore implements SourceMaterialStoreInterface
+    final class RecordingSourceMaterialStore extends SourceMaterialStore
     {
+        public function __construct()
+        {
+        }
+
         /** @var list<array{0: int, 1: int, 2: string}> */
         public array $promoted = [];
 
@@ -968,7 +976,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
      * reaching for the rest of the schema would fail here rather than pass on
      * made-up rows.
      */
-    final class QueueDatabase implements DatabaseConnectionInterface
+    final class QueueDatabase extends DatabaseConnection
     {
             /** Matches every attachment query this plugin makes. */
             private const ATTACHMENTS = 'wp_adct_pi_attachments';

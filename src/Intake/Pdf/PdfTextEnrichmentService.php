@@ -7,8 +7,7 @@ namespace ADCT\ParishIntake\Intake\Pdf;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\StopwatchInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Core\Support\SystemStopwatch;
 use Throwable;
 
@@ -27,9 +26,9 @@ final class PdfTextEnrichmentService
     public function __construct(
         private readonly AttachmentExtractionStore $store,
         private readonly PrinsFrankPdfTextExtractor $extractor,
-        private readonly InboundMailStorageReaderInterface $storage,
+        private readonly PrivateStorage $storage,
         private readonly ?PdfExtractionLimits $limits = null,
-        private readonly ?StopwatchInterface $stopwatch = null,
+        private readonly ?SystemStopwatch $stopwatch = null,
     ) {
     }
 

@@ -20,21 +20,21 @@ use ADCT\ParishIntake\Core\Approval\Approver;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\FollowUpRepositoryInterface;
+use ADCT\ParishIntake\Directory\FollowUpRepository;
 use ADCT\ParishIntake\Infra\Jobs\JobState;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Mail\MailPriority;
 use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
 use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
 use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
 use ADCT\ParishIntake\Review\Approval\ApprovalReminderJob;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
@@ -344,12 +344,12 @@ final class ApprovalReminderJobTest extends TestCase
     private function build(ApprovalReminderSettings $settings): ApprovalReminderJob
     {
         return new ApprovalReminderJob(
-            $this->createMock(DatabaseConnectionInterface::class),
+            $this->createMock(DatabaseConnection::class),
             new ApprovalRecipients(new ApprovalRouteResolver($this->routes(true, true))),
-            new ActionTokenService($this->createMock(ActionTokenStoreInterface::class), $this->clock()),
+            new ActionTokenService($this->createMock(ActionTokenStore::class), $this->clock()),
             $this->createMock(MailerInterface::class),
-            $this->createMock(MailQueueRepositoryInterface::class),
-            $this->createMock(FollowUpRepositoryInterface::class),
+            $this->createMock(MailQueueRepository::class),
+            $this->createMock(FollowUpRepository::class),
             $this->clock(),
             static fn (): ApprovalReminderSettings => $settings
         );
@@ -399,7 +399,7 @@ final class ApprovalReminderJobTest extends TestCase
                     ])]
             : [];
 
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $database->method('prefix')->willReturn('wp_');
         $database->method('lastError')->willReturn('');
         $database->method('prepare')->willReturnCallback(
@@ -435,7 +435,7 @@ final class ApprovalReminderJobTest extends TestCase
             }
         );
 
-        $queue = $this->createMock(MailQueueRepositoryInterface::class);
+        $queue = $this->createMock(MailQueueRepository::class);
         $queue->method('findByRecipientAndGroupKey')->willReturn(
             $reminderAlreadyQueued ? $this->queuedReminder() : null
         );
@@ -452,7 +452,7 @@ final class ApprovalReminderJobTest extends TestCase
         $job = new ApprovalReminderJob(
             $database,
             new ApprovalRecipients(new ApprovalRouteResolver($this->routes($deanReminders, $reviewerReminders))),
-            new ActionTokenService($this->createMock(ActionTokenStoreInterface::class), $this->clock()),
+            new ActionTokenService($this->createMock(ActionTokenStore::class), $this->clock()),
             $mailer,
             $queue,
             $this->followUpWriter(),
@@ -463,9 +463,9 @@ final class ApprovalReminderJobTest extends TestCase
         return $job->processNext(null);
     }
 
-    private function followUpWriter(): FollowUpRepositoryInterface
+    private function followUpWriter(): FollowUpRepository
     {
-        $followUps = $this->createMock(FollowUpRepositoryInterface::class);
+        $followUps = $this->createMock(FollowUpRepository::class);
         $followUps->method('record')->willReturnCallback(
             function (
                 ?int $parishId,

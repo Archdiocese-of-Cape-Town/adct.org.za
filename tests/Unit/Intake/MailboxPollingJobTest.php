@@ -8,7 +8,7 @@ use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\MessageContentHasher;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Core\Sources\Source;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
@@ -1041,7 +1041,7 @@ final class PollingMessageStore extends InboundMessageStore
     }
 }
 
-final class PollingFileStorage implements InboundMailStorageReaderInterface
+final class PollingFileStorage extends PrivateStorage
 {
     /** @var array<string, string> */
     public array $files = [];

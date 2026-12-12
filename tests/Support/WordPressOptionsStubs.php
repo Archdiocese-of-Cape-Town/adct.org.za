@@ -5,15 +5,15 @@ declare(strict_types=1);
 /**
  * The single option-store stub every test that touches a namespaced WordPress option function must
  * require. PHP fatals on a second declaration of the same namespaced function, so the option stubs for
- * `ADCT\ParishIntake\WordPress\Jobs`, `ADCT\ParishIntake\Infra\Jobs` and `ADCT\ParishIntake\Intake\Ocr` live here, once, and all of them
+ * `ADCT\ParishIntake\Ops`, `ADCT\ParishIntake\Infra\Jobs` and `ADCT\ParishIntake\Intake\Ocr` and `ADCT\ParishIntake\Infra\Http` live here, once, and all of them
  * read and write the one `$GLOBALS['wpdb']` fake that `new_options_database()` seeds in setUp().
  *
- * The fake doubles as the `DatabaseConnectionInterface` the job lock writes through, modelling only the
+ * The fake doubles as the `DatabaseConnection` the job lock writes through, modelling only the
  * options-table statements the lock issues (INSERT IGNORE, compare-and-swap UPDATE and DELETE, SELECT).
  */
 
 namespace {
-    final class FakeWordPressOptionsDatabase implements \ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface
+    final class FakeWordPressOptionsDatabase extends \ADCT\ParishIntake\Infra\Database\DatabaseConnection
     {
         public string $options = 'wp_options';
         public string $prefix = 'wp_';
@@ -163,9 +163,9 @@ namespace {
     }
 }
 
-namespace ADCT\ParishIntake\WordPress\Jobs {
+namespace ADCT\ParishIntake\Ops {
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Jobs\add_option')) {
+    if (! function_exists('ADCT\ParishIntake\Ops\add_option')) {
         function add_option(string $option, $value = '', string $deprecated = '', $autoload = 'yes'): bool
         {
             $database = $GLOBALS['wpdb'] ?? null;
@@ -185,7 +185,7 @@ namespace ADCT\ParishIntake\WordPress\Jobs {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Jobs\get_option')) {
+    if (! function_exists('ADCT\ParishIntake\Ops\get_option')) {
         function get_option(string $option, $default = false)
         {
             $database = $GLOBALS['wpdb'] ?? null;
@@ -194,7 +194,7 @@ namespace ADCT\ParishIntake\WordPress\Jobs {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Jobs\update_option')) {
+    if (! function_exists('ADCT\ParishIntake\Ops\update_option')) {
             /**
              * WordPress returns true when the stored value actually changed, and
              * JobStateStore::save() leans on that to tell a real write
@@ -217,7 +217,7 @@ namespace ADCT\ParishIntake\WordPress\Jobs {
             }
         }
 
-        if (! function_exists('ADCT\ParishIntake\WordPress\Jobs\delete_option')) {
+        if (! function_exists('ADCT\ParishIntake\Ops\delete_option')) {
             function delete_option(string $option): bool
             {
                 $database = $GLOBALS['wpdb'] ?? null;
@@ -238,14 +238,30 @@ namespace ADCT\ParishIntake\Infra\Jobs {
     if (! function_exists('ADCT\ParishIntake\Infra\Jobs\get_option')) {
         function get_option(string $option, $default = false)
         {
-            return \ADCT\ParishIntake\WordPress\Jobs\get_option($option, $default);
+            return \ADCT\ParishIntake\Ops\get_option($option, $default);
         }
     }
 
     if (! function_exists('ADCT\ParishIntake\Infra\Jobs\update_option')) {
         function update_option(string $option, $value, $autoload = null): bool
         {
-            return \ADCT\ParishIntake\WordPress\Jobs\update_option($option, $value, $autoload);
+            return \ADCT\ParishIntake\Ops\update_option($option, $value, $autoload);
+        }
+    }
+}
+
+namespace ADCT\ParishIntake\Infra\Http {
+    if (! function_exists('ADCT\ParishIntake\Infra\Http\get_option')) {
+        function get_option(string $option, $default = false)
+        {
+            return \ADCT\ParishIntake\Ops\get_option($option, $default);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Http\update_option')) {
+        function update_option(string $option, $value, $autoload = null): bool
+        {
+            return \ADCT\ParishIntake\Ops\update_option($option, $value, $autoload);
         }
     }
 }
@@ -254,14 +270,7 @@ namespace ADCT\ParishIntake\Intake\Ocr {
     if (! function_exists('ADCT\ParishIntake\Intake\Ocr\get_option')) {
         function get_option(string $option, $default = false)
         {
-            return \ADCT\ParishIntake\WordPress\Jobs\get_option($option, $default);
-        }
-    }
-
-    if (! function_exists('ADCT\ParishIntake\Intake\Ocr\update_option')) {
-        function update_option(string $option, $value, $autoload = null): bool
-        {
-            return \ADCT\ParishIntake\WordPress\Jobs\update_option($option, $value, $autoload);
+            return \ADCT\ParishIntake\Ops\get_option($option, $default);
         }
     }
 }

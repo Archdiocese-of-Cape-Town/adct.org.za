@@ -19,13 +19,13 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
     use ADCT\ParishIntake\Core\Auth\Capabilities;
-    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
     use ADCT\ParishIntake\Tests\Support\NotifyModeClock;
     use ADCT\ParishIntake\Tests\Support\NotifyModeDatabase;
     use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
-    use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-    use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
+    use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+    use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
     use DateTimeImmutable;
     use DateTimeZone;
     use DomainException;
@@ -63,7 +63,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
      *
      * No WordPress stubs are declared in this file. WordPressStubs.php and
      * WordPressAuthDoubles.php already declare get_user_by() and user_can() in
-     * ADCT\ParishIntake\WordPress\Auth, and a second declaration in the same
+     * ADCT\ParishIntake\Tests\Doubles\Auth, and a second declaration in the same
      * namespace is a fatal, not a shadow. This harness drives those copies
      * through the globals they read — adct_test_users and adct_test_caps for the
      * account directory, which is what get_user_by() and user_can() in this
@@ -678,7 +678,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
             $database = $this->database();
             $binding = $this->binding();
             $clock = new NotifyModeClock('2026-09-25 08:00:00');
-            $tokens = new ActionTokenService($database, $clock);
+            $tokens = new ActionTokenService(new \ADCT\ParishIntake\Tests\Support\DelegatingTokenStore($database), $clock);
             $secret = $tokens->issue($binding)->token();
             $original = $database->assignmentRows();
 
@@ -686,13 +686,13 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
 
             self::assertSame(
                 ActionTokenStatus::EXPIRED,
-                (new ActionTokenService($database, $later))->inspect($secret)->status,
+                (new ActionTokenService(new \ADCT\ParishIntake\Tests\Support\DelegatingTokenStore($database), $later))->inspect($secret)->status,
                 'The link must stop working once its lifetime has passed.'
             );
 
             try {
                 $this->handlerOver($database, $later)
-                    ->save($binding, $secret, new ActionTokenService($database, $later), Approver::NOTIFY_DIGEST);
+                    ->save($binding, $secret, new ActionTokenService(new \ADCT\ParishIntake\Tests\Support\DelegatingTokenStore($database), $later), Approver::NOTIFY_DIGEST);
                 self::fail('An expired link must not change a preference.');
             } catch (DomainException $refused) {
                 self::assertStringContainsString('already been used', $refused->getMessage());
@@ -823,7 +823,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
 
         private function tokens(NotifyModeDatabase $database): ActionTokenService
         {
-            return new ActionTokenService($database, new NotifyModeClock(self::NOW));
+            return new ActionTokenService(new \ADCT\ParishIntake\Tests\Support\DelegatingTokenStore($database), new NotifyModeClock(self::NOW));
         }
 
         private function mint(ActionTokenService $tokens, ActionTokenBinding $binding): string

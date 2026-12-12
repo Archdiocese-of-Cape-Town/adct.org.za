@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens;
 
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
@@ -98,7 +98,7 @@ final class ActionTokenRateLimitStoreTest extends TestCase
     }
 }
 
-final class ActionTokenRateLimitStoreTestDatabase implements DatabaseConnectionInterface
+final class ActionTokenRateLimitStoreTestDatabase extends DatabaseConnection
 {
     /**
      * @var list<array{query: string, arguments: array<int, mixed>}>

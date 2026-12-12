@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Intake;
 
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Ops\RetentionSettings;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -22,7 +22,7 @@ class InboundMessageStore
     private ?Closure $retentionSettings;
 
     public function __construct(
-        private DatabaseConnectionInterface $database,
+        private DatabaseConnection $database,
         private InboundMessageRepository $messages,
         private AttachmentRepository $attachments,
         ?callable $retentionSettings = null

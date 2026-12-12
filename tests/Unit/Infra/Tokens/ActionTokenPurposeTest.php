@@ -8,7 +8,7 @@ use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
 use ADCT\ParishIntake\Core\Events\EventValidator;
 use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Publish\PublicationStoreInterface;
+use ADCT\ParishIntake\Publish\PublicationStore;
 use ADCT\ParishIntake\Publish\CandidatePublisher;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
@@ -20,8 +20,8 @@ use ADCT\ParishIntake\Review\Login\LoginHandler;
 use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
 use ADCT\ParishIntake\Publish\RevertChangeHandler;
 use ADCT\ParishIntake\Publish\UnpublishEventHandler;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
 use ADCT\ParishIntake\Publish\Events\EventListingGeneration;
 use ADCT\ParishIntake\Publish\Events\Occurrences;
 use DateTimeZone;
@@ -59,7 +59,7 @@ final class ActionTokenPurposeTest extends TestCase
     /** handledPurposes() mirrors the registration block in Context, read as source so it cannot drift. */
     public function testPluginRegistersExactlyTheHandlersThisTestTreatsAsHandled(): void
     {
-        $source = self::read('src/WordPress/Context.php');
+        $source = self::read('src/Context.php');
         $start = strpos($source, '// handler registration begins');
         $end = $start === false ? false : strpos($source, '// handler registration ends', $start);
 
@@ -129,11 +129,11 @@ final class ActionTokenPurposeTest extends TestCase
     private static function handledPurposes(): array
     {
         $clock = self::createStub(ClockInterface::class);
-        $database = self::createStub(DatabaseConnectionInterface::class);
+        $database = self::createStub(DatabaseConnection::class);
         $routes = new ApprovalRouteResolver(self::createStub(ApprovalRouteRepositoryInterface::class));
         $recipients = new ApprovalRecipients($routes);
         $publisher = new CandidatePublisher(
-            self::createStub(PublicationStoreInterface::class),
+            self::createStub(PublicationStore::class),
             new EventValidator(new DateTimeZone('Africa/Johannesburg'))
         );
 
@@ -177,7 +177,7 @@ final class ActionTokenPurposeTest extends TestCase
         $clock = self::createStub(ClockInterface::class);
 
         return new RevertChangeHandler(
-            self::createStub(DatabaseConnectionInterface::class),
+            self::createStub(DatabaseConnection::class),
             new ApprovalRecipients(
                 new ApprovalRouteResolver(self::createStub(ApprovalRouteRepositoryInterface::class))
             ),
@@ -194,7 +194,7 @@ final class ActionTokenPurposeTest extends TestCase
             $clock = self::createStub(ClockInterface::class);
 
             return new UnpublishEventHandler(
-                self::createStub(DatabaseConnectionInterface::class),
+                self::createStub(DatabaseConnection::class),
                 new ApprovalRecipients(
                     new ApprovalRouteResolver(self::createStub(ApprovalRouteRepositoryInterface::class))
                 ),
@@ -209,7 +209,7 @@ final class ActionTokenPurposeTest extends TestCase
     private static function editHandler(): ApprovalEditHandler
     {
         return new ApprovalEditHandler(
-            self::createStub(DatabaseConnectionInterface::class),
+            self::createStub(DatabaseConnection::class),
             new ApprovalRecipients(
                 new ApprovalRouteResolver(self::createStub(ApprovalRouteRepositoryInterface::class))
             ),
@@ -219,7 +219,7 @@ final class ActionTokenPurposeTest extends TestCase
 
     private static function notifyModeHandler(): NotifyModeChangeHandler
     {
-        $database = self::createStub(DatabaseConnectionInterface::class);
+        $database = self::createStub(DatabaseConnection::class);
 
         return new NotifyModeChangeHandler(
             $database,

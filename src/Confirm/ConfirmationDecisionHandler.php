@@ -17,7 +17,7 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
 use ADCT\ParishIntake\Infra\Tokens\AtomicActionTokenHandlerInterface;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeZone;
 use DomainException;
 use LogicException;
@@ -43,7 +43,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
 
     public function __construct(
         private readonly ActionTokenPurpose $action,
-        private readonly DatabaseConnectionInterface $database,
+        private readonly DatabaseConnection $database,
         private readonly ApprovalRouteResolver $routes,
         private readonly CandidatePublisher $publisher,
         private readonly ClockInterface $clock

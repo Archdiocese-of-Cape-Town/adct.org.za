@@ -7,7 +7,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish\Events;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Publish\Events\EventEditor;
-use ADCT\ParishIntake\WordPress\Context;
+use ADCT\ParishIntake\Context;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;

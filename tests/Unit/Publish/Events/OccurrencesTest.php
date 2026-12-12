@@ -8,7 +8,7 @@ use ADCT\ParishIntake\Core\Events\ExpandedOccurrence;
 use ADCT\ParishIntake\Core\Events\OccurrenceExpander;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Publish\Events\Occurrences;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -211,7 +211,7 @@ final class OccurrencesTest extends TestCase
     }
 }
 
-final class RecordingOccurrenceDatabase implements DatabaseConnectionInterface
+final class RecordingOccurrenceDatabase extends DatabaseConnection
 {
     /**
      * @var list<array{query: string, arguments: array<int, mixed>}>

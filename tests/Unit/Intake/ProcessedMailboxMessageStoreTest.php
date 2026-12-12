@@ -8,7 +8,7 @@ use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
 use ADCT\ParishIntake\Intake\Imap\MailboxMoveReceipt;
 use ADCT\ParishIntake\Intake\MailboxSettings;
 use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -135,7 +135,7 @@ final class ProcessedMailboxMessageStoreTest extends TestCase
     }
 }
 
-final class ProcessedMailboxMessageStoreTestDatabase implements DatabaseConnectionInterface
+final class ProcessedMailboxMessageStoreTestDatabase extends DatabaseConnection
 {
     /** @var list<array{query: string, arguments: array<int, mixed>}> */
     public array $preparedQueries = [];

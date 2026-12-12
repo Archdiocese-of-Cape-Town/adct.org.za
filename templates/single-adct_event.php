@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Plugin;
 
 get_header();
 

@@ -10,14 +10,14 @@ use ADCT\ParishIntake\Core\Events\EventValidationResult;
 use ADCT\ParishIntake\Core\Events\EventValidator;
 use ADCT\ParishIntake\Core\Events\RRulePresetMapper;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Publish\SourceAttachment;
-use ADCT\ParishIntake\Publish\SourceMaterialStoreInterface;
+use ADCT\ParishIntake\Publish\SourceMaterialStore;
 use ADCT\ParishIntake\Review\Attachments\PosterImages;
-use ADCT\ParishIntake\WordPress\Admin\SubjectAuditPanel;
-use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
+use ADCT\ParishIntake\Ops\SubjectAuditPanel;
+use ADCT\ParishIntake\Directory\ParishRepository;
+use ADCT\ParishIntake\Directory\VenueRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
@@ -68,8 +68,8 @@ final class EventEditor
         private DateTimeZone $timezone,
         private ClockInterface $clock,
         private ?SubjectAuditPanel $auditPanel = null,
-        private ?SourceMaterialStoreInterface $sourceMaterial = null,
-        private ?IntakeAttachmentReaderInterface $attachments = null,
+        private ?SourceMaterialStore $sourceMaterial = null,
+        private ?AttachmentRepository $attachments = null,
         private ?PosterImages $candidates = null
     ) {
     }

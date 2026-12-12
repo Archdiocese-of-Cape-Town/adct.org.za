@@ -10,11 +10,11 @@ use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Parsing\ParseResult;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
-use ADCT\ParishIntake\Core\Ports\AiCallGateInterface;
+use ADCT\ParishIntake\Infra\Http\CallGate;
 use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
-use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
-use ADCT\ParishIntake\Core\Ports\HttpResponse;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
+use ADCT\ParishIntake\Infra\Http\HttpClient;
+use ADCT\ParishIntake\Infra\Http\HttpResponse;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Tests\Support\EmailFixtureLoader;
 use ADCT\ParishIntake\Intake\Ocr\ImageExtractionStore;
 use ADCT\ParishIntake\Intake\Ocr\OcrEnrichmentResult;
@@ -400,7 +400,7 @@ final class PosterImageExtractionStore extends ImageExtractionStore
  * Refusing anything else means a bug that passed a path instead of a stored name
  * fails loudly rather than reading an arbitrary file off the host.
  */
-final class PosterInboundStorage implements InboundMailStorageReaderInterface
+final class PosterInboundStorage extends PrivateStorage
 {
     public function __construct(private readonly string $stagedPath)
     {
@@ -438,7 +438,7 @@ final class PosterInboundStorage implements InboundMailStorageReaderInterface
 /**
  * Returns the recorded reply, so the real adapter does the parsing.
  */
-final class RecordedReplyHttpClient implements HttpClientInterface
+final class RecordedReplyHttpClient extends HttpClient
 {
     public ?string $url = null;
 
@@ -469,8 +469,12 @@ final class RecordedReplyHttpClient implements HttpClientInterface
     }
 }
 
-final class CountingOcrGate implements AiCallGateInterface
+final class CountingOcrGate extends CallGate
 {
+    public function __construct()
+    {
+    }
+
     public int $calls = 0;
 
     /** @var list<int> */

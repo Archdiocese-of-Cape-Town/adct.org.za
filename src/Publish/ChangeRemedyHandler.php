@@ -17,7 +17,7 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
 use ADCT\ParishIntake\Infra\Tokens\AtomicActionTokenHandlerInterface;
 use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Publish\Events\EventListingGeneration;
 use ADCT\ParishIntake\Publish\Events\EventOccurrenceHooks;
 use ADCT\ParishIntake\Publish\Events\Occurrences;
@@ -50,7 +50,7 @@ abstract class ChangeRemedyHandler implements AtomicActionTokenHandlerInterface
     protected const RECOVERED = '';
 
     public function __construct(
-        protected readonly DatabaseConnectionInterface $database,
+        protected readonly DatabaseConnection $database,
         private readonly ApprovalRecipients $recipients,
         private readonly MailerInterface $mailer,
         protected readonly ClockInterface $clock,

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Intake;
 
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
-use ADCT\ParishIntake\WordPress\Database\Repository\AbstractRepository;
+use ADCT\ParishIntake\Infra\Database\AbstractRepository;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;

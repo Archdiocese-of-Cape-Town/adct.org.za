@@ -15,11 +15,11 @@ use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Confirm\ConfirmationDecisionHandler;
-use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
+use ADCT\ParishIntake\Directory\ApprovalRouteRepository;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Plugin;
 
 final class ConfirmationDecisionCheck
 {
@@ -30,7 +30,7 @@ final class ConfirmationDecisionCheck
         $now = gmdate('Y-m-d H:i:s');
         $date = (new DateTimeImmutable('tomorrow', new DateTimeZone('Africa/Johannesburg')))->format('Y-m-d');
         $prefix = $wpdb->prefix . 'adct_pi_';
-        $db = new WordPressDatabaseConnection();
+        $db = new DatabaseConnection();
         $clock = new SystemClock();
         $tokens = new ActionTokenService(new ActionTokenStore($db), $clock);
         $route = new ApprovalRouteResolver(new ApprovalRouteRepository($db));

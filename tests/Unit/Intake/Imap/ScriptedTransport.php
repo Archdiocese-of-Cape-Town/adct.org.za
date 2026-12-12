@@ -6,10 +6,10 @@ namespace ADCT\ParishIntake\Tests\Unit\Intake\Imap;
 
 use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
 use ADCT\ParishIntake\Intake\Imap\ProtocolError;
-use ADCT\ParishIntake\Intake\Imap\TransportInterface;
+use ADCT\ParishIntake\Intake\Imap\StreamTransport;
 use Throwable;
 
-final class ScriptedTransport implements TransportInterface
+final class ScriptedTransport extends StreamTransport
 {
     /** @var list<string> */
     public array $writes = [];
@@ -24,23 +24,17 @@ final class ScriptedTransport implements TransportInterface
 
     private bool $failureThrown = false;
 
-    /**
-     * @param bool $imapEngineTags Scripts and assertions use the legacy A0001 tags; ImapEngine
-     *                             sends TAG1, so incoming tags are mapped to it and writes back.
-     */
+    /** Scripts and assertions use A0001 tags; ImapEngine sends TAG1, so incoming tags are mapped to it and writes back. */
     public function __construct(
         private string $incoming,
         private ?Throwable $readFailure = null,
         private ?Throwable $connectFailure = null,
-        private bool $imapEngineTags = false,
     ) {
-        if ($imapEngineTags) {
-            $this->incoming = (string) preg_replace_callback(
-                '/^A(\d{4}) /m',
-                static fn (array $tag): string => 'TAG' . (int) $tag[1] . ' ',
-                $incoming
-            );
-        }
+        $this->incoming = (string) preg_replace_callback(
+            '/^A(\d{4}) /m',
+            static fn (array $tag): string => 'TAG' . (int) $tag[1] . ' ',
+            $incoming
+        );
     }
 
     public function connect(MailboxConnectionConfig $config): void
@@ -59,15 +53,11 @@ final class ScriptedTransport implements TransportInterface
 
     public function write(string $data): void
     {
-        if ($this->imapEngineTags) {
-            $data = (string) preg_replace_callback(
-                '/^TAG(\d+) /',
-                static fn (array $tag): string => sprintf('A%04d ', (int) $tag[1]),
-                $data
-            );
-        }
-
-        $this->writes[] = $data;
+        $this->writes[] = (string) preg_replace_callback(
+            '/^TAG(\d+) /',
+            static fn (array $tag): string => sprintf('A%04d ', (int) $tag[1]),
+            $data
+        );
     }
 
     public function readLine(): string

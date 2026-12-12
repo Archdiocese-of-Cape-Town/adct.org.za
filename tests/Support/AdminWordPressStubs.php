@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ADCT\ParishIntake\WordPress\Admin {
+namespace ADCT\ParishIntake\Tests\Doubles\Admin {
     /**
      * Guarded WordPress stubs for the admin screen tests.
      *
@@ -39,7 +39,7 @@ namespace ADCT\ParishIntake\WordPress\Admin {
     // reason current_user_can() is: several screen tests need it, and a second
     // declaration would be a fatal. It fans out to whichever per-class buffer
     // the calling test set up, so each test still owns its own capture.
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\error_log')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\error_log')) {
         function error_log(string $message): bool
         {
             if (isset($GLOBALS['audit_page_logs']) && is_array($GLOBALS['audit_page_logs'])) {
@@ -54,14 +54,14 @@ namespace ADCT\ParishIntake\WordPress\Admin {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\esc_html')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\esc_html')) {
         function esc_html(mixed $text): string
         {
             return htmlspecialchars(is_string($text) ? $text : '', ENT_QUOTES, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\esc_attr')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\esc_attr')) {
         function esc_attr(mixed $text): string
         {
             return htmlspecialchars(is_string($text) ? $text : '', ENT_QUOTES, 'UTF-8');
@@ -72,42 +72,42 @@ namespace ADCT\ParishIntake\WordPress\Admin {
     // textarea content, which is the same escaping. WordPress escapes
     // single quotes here too, which matters because the admin screens write
     // attributes and textarea bodies through both.
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\esc_textarea')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\esc_textarea')) {
         function esc_textarea(mixed $text): string
         {
             return htmlspecialchars(is_string($text) ? $text : '', ENT_QUOTES, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\esc_url')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\esc_url')) {
         function esc_url(mixed $url): string
         {
             return htmlspecialchars(is_string($url) ? $url : '', ENT_QUOTES, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\esc_url_raw')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\esc_url_raw')) {
         function esc_url_raw(mixed $url): string
         {
             return is_string($url) ? trim($url) : '';
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\esc_html__')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\esc_html__')) {
         function esc_html__(string $text, string $domain = 'default'): string
         {
             return htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\absint')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\absint')) {
         function absint(mixed $value): int
         {
             return abs((int) $value);
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\selected')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\selected')) {
         function selected(mixed $current, mixed $value, bool $echo = true): string
         {
             $markup = (string) $current === (string) $value ? " selected='selected'" : '';
@@ -120,28 +120,28 @@ namespace ADCT\ParishIntake\WordPress\Admin {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\admin_url')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\admin_url')) {
         function admin_url(string $path = ''): string
         {
             return 'https://example.test/wp-admin/' . ltrim($path, '/');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\add_query_arg')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\add_query_arg')) {
         function add_query_arg(array $arguments, string $url): string
         {
             return $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($arguments);
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\sanitize_text_field')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\sanitize_text_field')) {
         function sanitize_text_field(mixed $value): string
         {
             return is_string($value) ? trim(strip_tags($value)) : '';
         }
     }
 
-        if (! function_exists('ADCT\ParishIntake\WordPress\Admin\sanitize_key')) {
+        if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\sanitize_key')) {
             /**
              * WordPress keeps only the characters a key or a slug may contain. The
              * admin screens use it on every $_GET value before dispatching on it, so
@@ -157,14 +157,14 @@ namespace ADCT\ParishIntake\WordPress\Admin {
     // Near enough to WordPress for these purposes: it drops anything that is
     // not part of a single address, which is exactly the filter a query
     // argument carrying a recipient has to survive before it is echoed back.
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\sanitize_email')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\sanitize_email')) {
         function sanitize_email(mixed $value): string
         {
             return is_string($value) ? (string) filter_var($value, FILTER_SANITIZE_EMAIL) : '';
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\wp_unslash')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\wp_unslash')) {
         function wp_unslash(mixed $value): mixed
         {
             return $value;
@@ -178,7 +178,7 @@ namespace ADCT\ParishIntake\Infra\Admin {
     if (! function_exists('ADCT\ParishIntake\Infra\Admin\screen_stub')) {
         function screen_stub(string $name, array $arguments): mixed
         {
-            $screen = 'ADCT\ParishIntake\WordPress\Admin\\' . $name;
+            $screen = 'ADCT\ParishIntake\Tests\Doubles\Admin\\' . $name;
 
             return (function_exists($screen) ? $screen : $name)(...$arguments);
         }

@@ -17,13 +17,13 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenDeliveryException;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStoreInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalStatus;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
@@ -132,8 +132,12 @@ final class ActionTokenRenewalServiceTest extends TestCase
     }
 }
 
-final class RenewalServiceTokenStore implements ActionTokenStoreInterface
+final class RenewalServiceTokenStore extends ActionTokenStore
 {
+    public function __construct()
+    {
+    }
+
     /** @var array<string, ActionTokenRecord> */
     public array $records = [];
 
@@ -167,7 +171,7 @@ final class RenewalServiceTokenStore implements ActionTokenStoreInterface
     }
 }
 
-final class RenewalServiceRateLimitStore implements ActionTokenRateLimitStoreInterface
+final class RenewalServiceRateLimitStore extends ActionTokenRateLimitStore
 {
     public function __construct(private bool $allowed = true)
     {

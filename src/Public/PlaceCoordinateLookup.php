@@ -6,7 +6,7 @@ namespace ADCT\ParishIntake\Public;
 
 use ADCT\ParishIntake\Core\Events\KnownPlace;
 use ADCT\ParishIntake\Core\Ports\PlaceCoordinateLookupInterface;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -16,7 +16,7 @@ final class PlaceCoordinateLookup implements PlaceCoordinateLookupInterface
     /** Roughly 120 parishes are seeded; the cap leaves room for venues without reading a huge table. */
     public const HARD_LIMIT = 5000;
 
-    public function __construct(private readonly DatabaseConnectionInterface $database)
+    public function __construct(private readonly DatabaseConnection $database)
     {
     }
 

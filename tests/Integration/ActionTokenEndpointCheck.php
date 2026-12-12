@@ -23,7 +23,7 @@ use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 
 final class ActionTokenEndpointCheck
 {
@@ -31,7 +31,7 @@ final class ActionTokenEndpointCheck
     {
         global $wpdb;
 
-        $database = new WordPressDatabaseConnection();
+        $database = new DatabaseConnection();
         $tokenStore = new ActionTokenStore($database);
         $clock = new ActionTokenEndpointCheckClock();
         $tokens = new ActionTokenService($tokenStore, $clock);

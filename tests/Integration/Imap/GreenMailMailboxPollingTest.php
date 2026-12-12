@@ -8,7 +8,7 @@ use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
 use ADCT\ParishIntake\Core\Ingestion\MessageContentHasher;
 use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Jobs\JobLock;
@@ -31,7 +31,6 @@ use ADCT\ParishIntake\Intake\MailboxSettings;
 use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
 use ADCT\ParishIntake\Intake\SourceHealthRecorder;
 use ADCT\ParishIntake\Intake\SourceHealthState;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
@@ -46,10 +45,8 @@ final class GreenMailMailboxPollingTest extends TestCase
     private const ARCHIVE_FOLDER = 'Polling integration archive';
     public const SOURCE_ID = 23;
 
-    #[DataProvider('clients')]
-    public function testPollingResumesDeduplicatesAndMovesOversizedMailWithoutBlocking(string $client): void
+    public function testPollingResumesDeduplicatesAndMovesOversizedMailWithoutBlocking(): void
     {
-        $this->useClient($client);
         $this->waitForGreenMail();
         $this->prepareMailbox();
         $processedFolder = 'Processed-Polling-' . bin2hex(random_bytes(4));
@@ -128,10 +125,8 @@ final class GreenMailMailboxPollingTest extends TestCase
         }
     }
 
-    #[DataProvider('clients')]
-    public function testPollingStoresAutomationFlagsAndUntrustedAuthenticationVerdicts(string $client): void
+    public function testPollingStoresAutomationFlagsAndUntrustedAuthenticationVerdicts(): void
     {
-        $this->useClient($client);
         $this->waitForGreenMail();
         $this->prepareMailbox();
         $processedFolder = 'Processed-Screening-' . bin2hex(random_bytes(4));
@@ -159,10 +154,8 @@ final class GreenMailMailboxPollingTest extends TestCase
         self::assertFalse($messages->records[0]->authResults?->checksFor('dmarc')[0]->trusted);
     }
 
-    #[DataProvider('clients')]
-    public function testPollingRestartsTheCheckpointWhenUidValidityChanges(string $client): void
+    public function testPollingRestartsTheCheckpointWhenUidValidityChanges(): void
     {
-        $this->useClient($client);
         $this->waitForGreenMail();
         $this->prepareMailbox();
         $folder = 'Validity-Polling-' . bin2hex(random_bytes(4));
@@ -604,7 +597,7 @@ final class GreenMailPollingMessageStore extends InboundMessageStore
     }
 }
 
-final class GreenMailPollingFileStorage implements InboundMailStorageReaderInterface
+final class GreenMailPollingFileStorage extends PrivateStorage
 {
     /** @var array<string, string> */
     public array $files = [];

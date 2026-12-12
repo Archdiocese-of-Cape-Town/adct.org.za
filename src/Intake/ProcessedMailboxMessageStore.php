@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Intake;
 
 use ADCT\ParishIntake\Intake\Imap\MailboxMoveReceipt;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -16,7 +16,7 @@ class ProcessedMailboxMessageStore
 {
     private const MAX_BATCH_SIZE = 100;
 
-    public function __construct(private DatabaseConnectionInterface $database)
+    public function __construct(private DatabaseConnection $database)
     {
     }
 

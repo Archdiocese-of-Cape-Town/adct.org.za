@@ -11,7 +11,7 @@ use RuntimeException;
 /**
  * Checked reads and writes for the approval classes; each user holds `$database` and `$clock`.
  *
- * @property-read \ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface $database
+ * @property-read \ADCT\ParishIntake\Infra\Database\DatabaseConnection $database
  * @property-read \ADCT\ParishIntake\Core\Ports\ClockInterface $clock
  */
 trait ApprovalSql

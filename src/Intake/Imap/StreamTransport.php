@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Intake\Imap;
 
-final class StreamTransport implements TransportInterface
+/** The TCP/TLS socket under ImapEngineStream. Not final: tests replace it with ScriptedTransport. */
+class StreamTransport
 {
     private const MAX_RESPONSE_LINE_BYTES = 1048576;
 

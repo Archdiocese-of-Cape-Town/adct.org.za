@@ -30,7 +30,7 @@ final class MailQueue implements MailerInterface
      * @param (Closure(): void)|null $dispatchNow Runs a short send pass after a priority-one email is queued.
      */
     public function __construct(
-        private readonly MailQueueRepositoryInterface $repository,
+        private readonly MailQueueRepository $repository,
         private readonly ClockInterface $clock,
         public readonly int $hourlyCap = self::DEFAULT_HOURLY_CAP,
         private readonly ?TestModeSettings $testMode = null,

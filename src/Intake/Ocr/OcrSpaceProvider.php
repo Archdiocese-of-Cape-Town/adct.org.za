@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Intake\Ocr;
 
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
-use ADCT\ParishIntake\Core\Ports\AiCallGateInterface;
-use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
-use ADCT\ParishIntake\Core\Ports\HttpResponse;
+use ADCT\ParishIntake\Infra\Http\CallGate;
+use ADCT\ParishIntake\Infra\Http\HttpClient;
+use ADCT\ParishIntake\Infra\Http\HttpResponse;
 use Closure;
 use InvalidArgumentException;
 use JsonException;
@@ -42,8 +42,8 @@ class OcrSpaceProvider
 
     public function __construct(
         string $apiKey,
-        private readonly HttpClientInterface $httpClient,
-        private readonly AiCallGateInterface $gate,
+        private readonly HttpClient $httpClient,
+        private readonly CallGate $gate,
         private readonly int $maxImageBytes = self::DEFAULT_MAX_IMAGE_BYTES,
         private readonly string $endpoint = self::DEFAULT_ENDPOINT,
     ) {

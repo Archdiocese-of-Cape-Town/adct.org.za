@@ -11,7 +11,7 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\Review\Attachments\ActionTokenImageEndpoint;
 use ADCT\ParishIntake\Review\Attachments\PreviewableImage;
 use DateTimeImmutable;
@@ -347,8 +347,12 @@ final class FrozenClock implements ClockInterface
     }
 }
 
-final class TokenStore implements ActionTokenStoreInterface
+final class TokenStore extends ActionTokenStore
 {
+    public function __construct()
+    {
+    }
+
     /** @var array<string, ActionTokenRecord> */
     private array $records = [];
 

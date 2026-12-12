@@ -7,7 +7,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Intake\Ocr;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Intake\Ocr\ImageExtractionStore;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -160,7 +160,7 @@ final class OcrStoreFixedClock implements ClockInterface
     }
 }
 
-final class OcrStoreRecordingDatabase implements DatabaseConnectionInterface
+final class OcrStoreRecordingDatabase extends DatabaseConnection
 {
     /**
      * @var list<string>

@@ -6,11 +6,15 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm;
 
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use DateTimeImmutable;
 
-final class MemoryTokenStore implements ActionTokenStoreInterface
+final class MemoryTokenStore extends ActionTokenStore
 {
+    public function __construct()
+    {
+    }
+
     /** @var array<string, ActionTokenRecord> */
     public array $records = [];
 

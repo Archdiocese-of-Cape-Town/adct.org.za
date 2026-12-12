@@ -7,15 +7,12 @@ use ADCT\ParishIntake\Core\Approval\ApproverSettings;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Infra\Auth\RoleInstaller;
 use ADCT\ParishIntake\Core\Database\SchemaDefinitions;
-use ADCT\ParishIntake\Core\Directory\ContactService;
-use ADCT\ParishIntake\Core\Directory\DeaneryCsvImporter;
+use ADCT\ParishIntake\Directory\ContactService;
 use ADCT\ParishIntake\Core\Directory\DirectorySnapshot;
 use ADCT\ParishIntake\Core\Directory\ImportRow;
-use ADCT\ParishIntake\Core\Directory\ParishCsvImporter;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Directory\Venue;
-use ADCT\ParishIntake\Core\Directory\VenueAdministrationService;
-use ADCT\ParishIntake\Core\Directory\VenueDirectoryImporter;
+use ADCT\ParishIntake\Directory\Venues;
 use ADCT\ParishIntake\Core\Directory\VenueLookup;
 use ADCT\ParishIntake\Core\Events\EventValidator;
 use ADCT\ParishIntake\Core\Events\OccurrenceExpander;
@@ -31,7 +28,6 @@ use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
 use ADCT\ParishIntake\Core\Sources\Source;
-use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
 use ADCT\ParishIntake\Core\Sources\SourceRole;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Sources\SourceType;
@@ -60,25 +56,24 @@ use ADCT\ParishIntake\Intake\InboundMessageStore;
 use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
 use ADCT\ParishIntake\Intake\SourceHealthRecorder;
-use ADCT\ParishIntake\WordPress\Admin\OutboundMailPage;
+use ADCT\ParishIntake\Ops\OutboundMailPage;
 use ADCT\ParishIntake\Publish\ChangeHistoryBox;
-use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
-use ADCT\ParishIntake\WordPress\Database\SchemaInstaller;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Directory\DeaneryApproverAssignmentService;
-use ADCT\ParishIntake\WordPress\Directory\DirectoryImportService;
-use ADCT\ParishIntake\WordPress\Directory\WordPressDirectoryVersionStore;
+use ADCT\ParishIntake\Directory\ApprovalRouteRepository;
+use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
+use ADCT\ParishIntake\Directory\DeaneryRepository;
+use ADCT\ParishIntake\Intake\EventCandidateRepository;
+use ADCT\ParishIntake\Directory\ParishContactRepository;
+use ADCT\ParishIntake\Directory\ParishRepository;
+use ADCT\ParishIntake\Intake\SourceRepository;
+use ADCT\ParishIntake\Directory\VenueRepository;
+use ADCT\ParishIntake\Infra\Database\SchemaInstaller;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Directory\DirectoryImport;
+use ADCT\ParishIntake\Directory\DirectoryVersion;
 use ADCT\ParishIntake\Publish\Events\EventEditor;
 use ADCT\ParishIntake\Publish\Events\EventPostType;
 use ADCT\ParishIntake\Publish\Events\Occurrences;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Plugin;
 
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-admin/includes/user.php';
@@ -635,7 +630,7 @@ if (has_action($outboundMailHook) === false) {
 }
 
 $outboundMailPage = new OutboundMailPage(new MailQueueRepository(
-    new WordPressDatabaseConnection()
+    new DatabaseConnection()
 ));
 ob_start();
 try {
@@ -1278,11 +1273,12 @@ if ($failedManualParserChecks !== []) {
     );
 }
 
-$aiGate = new \ADCT\ParishIntake\WordPress\Ai\WordPressAiCallGate(
+$aiGate = new \ADCT\ParishIntake\Infra\Http\CallGate(
     new \ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore(
-        new \ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection()
+        new \ADCT\ParishIntake\Infra\Database\DatabaseConnection()
     ),
     new \ADCT\ParishIntake\Core\Support\SystemClock(),
+    \ADCT\ParishIntake\Infra\Http\CallGate::AI,
     2
 );
 if (! $aiGate->reserve() || ! $aiGate->reserve() || $aiGate->reserve()) {
@@ -1396,8 +1392,8 @@ if (! is_string($seedDeaneriesCsv) || ! is_string($seedParishesCsv)) {
     $fail('The directory seed CSV files are not mounted in the integration environment.');
 }
 
-$database = new WordPressDatabaseConnection($wpdb);
-$directoryVersions = new WordPressDirectoryVersionStore($database);
+$database = new DatabaseConnection($wpdb);
+$directoryVersions = new DirectoryVersion($database);
 $parishRepository = new ParishRepository($database, $directoryVersions);
 $deaneryRepository = new DeaneryRepository($database);
 $contactRepository = new ParishContactRepository($database, $directoryVersions);
@@ -1405,18 +1401,14 @@ $venueRepository = new VenueRepository($database, $directoryVersions);
 $sourceRepository = new SourceRepository($database);
 $clock = new SystemClock();
 $contactService = new ContactService($contactRepository, $clock);
-$sourceRegistry = new SourceRegistryService($sourceRepository, $clock);
 $sourceHealthRecorder = new SourceHealthRecorder(new MailboxRepository($database), $clock);
-$venueImporter = new VenueDirectoryImporter($venueRepository, $clock);
-$importService = new DirectoryImportService(
-    new ParishCsvImporter(),
-    new DeaneryCsvImporter(),
+$importService = new DirectoryImport(
     $parishRepository,
     $deaneryRepository,
     $contactService,
-    $clock,
-    $sourceRegistry,
-    $venueImporter
+    $sourceRepository,
+    new Venues($venueRepository, $clock),
+    $clock
 );
 $contactTable = $wpdb->prefix . 'adct_pi_parish_contacts';
 $parishTable = $wpdb->prefix . 'adct_pi_parishes';
@@ -1634,14 +1626,14 @@ if (count($officialSources) !== 1 || $officialSources[0]->type !== SourceType::E
     $fail('The imported parish did not have exactly one official email source.');
 }
 
-$icsSource = $sourceRegistry->save(new Source(
+$icsSource = $sourceRepository->save(new Source(
     0,
     $firstParishId,
     SourceType::ICS,
     'https://example.test/calendar.ics',
     SourceRole::MONITORED
 ));
-$icsSource = $sourceRegistry->save(new Source(
+$icsSource = $sourceRepository->save(new Source(
     $icsSource->id,
     $firstParishId,
     SourceType::ICS,
@@ -1700,14 +1692,14 @@ if (
     $fail('A successful source check did not reset health while retaining the operator-controlled unreliable status.');
 }
 
-$archdioceseSourceOne = $sourceRegistry->save(new Source(
+$archdioceseSourceOne = $sourceRepository->save(new Source(
     0,
     null,
     SourceType::MANUAL,
     'Archdiocese event desk',
     SourceRole::OFFICIAL
 ));
-$archdioceseSourceTwo = $sourceRegistry->save(new Source(
+$archdioceseSourceTwo = $sourceRepository->save(new Source(
     0,
     null,
     SourceType::MANUAL,
@@ -1722,7 +1714,7 @@ if (
     $fail('Archdiocese-wide official sources were incorrectly constrained to one per type.');
 }
 
-$venueAdministration = new VenueAdministrationService($venueRepository, $clock);
+$venueAdministration = new Venues($venueRepository, $clock);
 $acceptanceVenue = $venueAdministration->save($firstParishId, 0, [
     'name' => "St Mary's Hall",
     'aliases' => "Saint Mary's Hall, St Marys",
@@ -1732,9 +1724,9 @@ $acceptanceVenue = $venueAdministration->save($firstParishId, 0, [
     'longitude' => '18.4',
     'is_default' => '1',
 ]);
-$venueLookup = new VenueLookup($venueRepository);
-$venueMatch = $venueLookup->match('The gathering will be at Saint Marys Hall.', $firstParishId);
-$defaultVenue = $venueLookup->defaultVenueFor($firstParishId);
+$venueLookup = static fn (): VenueLookup => new VenueLookup($venueRepository->findActiveVenues());
+$venueMatch = $venueLookup()->match('The gathering will be at Saint Marys Hall.', $firstParishId);
+$defaultVenue = $venueLookup()->defaultVenueFor($firstParishId);
 $defaultVenueCount = (int) $wpdb->get_var($wpdb->prepare(
     "SELECT COUNT(*) FROM {$venueTable} WHERE parish_id = %d AND status = 'active' AND is_default = 1",
     $firstParishId
@@ -1769,7 +1761,7 @@ if ($replacementVenue === null) {
 }
 
 $venueAdministration->deactivate($firstParishId, $acceptanceVenue->id);
-$defaultAfterDeactivation = $venueLookup->defaultVenueFor($firstParishId);
+$defaultAfterDeactivation = $venueLookup()->defaultVenueFor($firstParishId);
 $deactivatedVenue = $venueRepository->findVenue($acceptanceVenue->id);
 
 if (
@@ -1782,7 +1774,7 @@ if (
 }
 
 $venueAdministration->reactivate($firstParishId, $acceptanceVenue->id);
-$defaultAfterReactivation = $venueLookup->defaultVenueFor($firstParishId);
+$defaultAfterReactivation = $venueLookup()->defaultVenueFor($firstParishId);
 
 if ($defaultAfterReactivation === null || $defaultAfterReactivation->venueId !== $replacementVenue->id) {
     $fail('Reactivating a venue changed the parish default unexpectedly.');
@@ -2009,7 +2001,7 @@ $eventFilterEditor = new EventEditor(
     $eventFilterClock
 );
 $eventFilterMaintenance = new Occurrences(
-    new WordPressDatabaseConnection(),
+    new DatabaseConnection(),
     new OccurrenceExpander($eventFilterTimezone, new RRuleValidator()),
     $eventFilterClock
 );
@@ -3031,7 +3023,7 @@ if (
 
 $manualParserVerifiedEmail = 'manual-parser@example.test';
 $contactService->linkOfficial($firstParishId, $manualParserVerifiedEmail);
-$manualParserDefaultVenue = $venueLookup->defaultVenueFor($firstParishId);
+$manualParserDefaultVenue = $venueLookup()->defaultVenueFor($firstParishId);
 
 if ($manualParserDefaultVenue === null) {
     $fail('The verified-sender parser integration fixture has no active default venue.');
@@ -3218,7 +3210,7 @@ if (
 
 $mailboxEmail = 'intake-mailbox-integration@example.test';
 $mailboxSource = $sourceRepository->findGlobalEmailSource($mailboxEmail);
-$mailboxSource = $sourceRegistry->save(new Source(
+$mailboxSource = $sourceRepository->save(new Source(
     $mailboxSource?->id ?? 0,
     null,
     SourceType::EMAIL,
@@ -3232,7 +3224,7 @@ $mailboxSource = $sourceRegistry->save(new Source(
     $mailboxSource?->consecutiveFailures ?? 0,
     $mailboxSource?->lastError
 ));
-$mailboxDatabase = new WordPressDatabaseConnection();
+$mailboxDatabase = new DatabaseConnection();
 $mailboxRepository = new MailboxRepository($mailboxDatabase);
 $existingMailbox = $mailboxRepository->findMailboxBySourceId($mailboxSource->id);
 $mailboxSettings = (new MailboxSettingsValidator())->validate([
@@ -3865,7 +3857,7 @@ if (
 
 $secondaryMailboxEmail = 'intake-mailbox-secondary@example.test';
 $secondaryMailboxSource = $sourceRepository->findGlobalEmailSource($secondaryMailboxEmail);
-$secondaryMailboxSource = $sourceRegistry->save(new Source(
+$secondaryMailboxSource = $sourceRepository->save(new Source(
     $secondaryMailboxSource?->id ?? 0,
     null,
     SourceType::EMAIL,
@@ -4482,10 +4474,10 @@ $backfillParishId = $parishRepository->insert([
     'updated_at' => $backfillTimestamp,
 ]);
 $venueCountBeforeBackfill = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$venueTable}");
-$backfillCreated = $importService->ensureVenuesFromDirectory();
+$backfillCreated = $importService->ensureVenues();
 $backfilledVenues = $venueRepository->findForParish($backfillParishId);
 $venueCountAfterBackfill = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$venueTable}");
-$repeatedBackfillCreated = $importService->ensureVenuesFromDirectory();
+$repeatedBackfillCreated = $importService->ensureVenues();
 $venueCountAfterRepeatedBackfill = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$venueTable}");
 
 if (
@@ -4538,7 +4530,6 @@ if ($parishRepository->updateDeaneryForParishes(
 }
 
 $approverRepository = new DeaneryApproverRepository($database);
-$assignmentService = new DeaneryApproverAssignmentService($approverRepository);
 $approverAssignmentIds = [];
 $approverUserIds = [];
 $mailAttemptCount = 0;
@@ -4577,14 +4568,14 @@ try {
 
         if ($existingUser instanceof WP_User) {
             $userId = (int) $existingUser->ID;
-            $assignmentId = $assignmentService->assignExistingUser(
+            $assignmentId = $approverRepository->assignExistingUser(
                 $centralDeaneryId,
                 $userId,
                 $settings,
                 $routeTimestamp
             );
         } else {
-            $assignmentId = $assignmentService->createUserAndAssign(
+            $assignmentId = $approverRepository->createUserAndAssign(
                 $centralDeaneryId,
                 $approver['login'],
                 $approver['account_email'],
@@ -4650,7 +4641,7 @@ if ($cityDeanery === null) {
 }
 
 $cityDeaneryId = (int) $cityDeanery['id'];
-$extraAssignmentId = $assignmentService->assignExistingUser(
+$extraAssignmentId = $approverRepository->assignExistingUser(
     $cityDeaneryId,
     $approverUserIds[0],
     new ApproverSettings(
@@ -4662,7 +4653,7 @@ $extraAssignmentId = $assignmentService->assignExistingUser(
     ),
     $routeTimestamp
 );
-$assignmentService->deactivateAssignment(
+$approverRepository->deactivateAssignment(
     $approverAssignmentIds[0],
     $centralDeaneryId,
     $routeTimestamp
@@ -4673,14 +4664,14 @@ if (! ($firstApproverUser instanceof WP_User) || ! in_array('deanery_approver', 
     $fail('Deactivating one assignment removed a role still needed by another active assignment.');
 }
 
-$assignmentService->deactivateAssignment($extraAssignmentId, $cityDeaneryId, $routeTimestamp);
+$approverRepository->deactivateAssignment($extraAssignmentId, $cityDeaneryId, $routeTimestamp);
 $firstApproverUser = get_user_by('id', $approverUserIds[0]);
 
 if ($firstApproverUser instanceof WP_User && in_array('deanery_approver', $firstApproverUser->roles, true)) {
     $fail('The deanery approver role remained after the user lost their final active assignment.');
 }
 
-$administratorAssignmentId = $assignmentService->assignExistingUser(
+$administratorAssignmentId = $approverRepository->assignExistingUser(
     $cityDeaneryId,
     (int) $administrators[0]->ID,
     new ApproverSettings(
@@ -4702,7 +4693,7 @@ if (
     $fail('Assigning an existing user removed one of their other WordPress roles.');
 }
 
-$assignmentService->deactivateAssignment(
+$approverRepository->deactivateAssignment(
     $administratorAssignmentId,
     $cityDeaneryId,
     $routeTimestamp
@@ -5227,7 +5218,7 @@ if ($mailQueueStats->sentInLastHour < 1) {
     $fail('The mail queue status API did not count the safely intercepted test delivery.');
 }
 
-$mailQueueRepository = new MailQueueRepository(new WordPressDatabaseConnection());
+$mailQueueRepository = new MailQueueRepository(new DatabaseConnection());
 $queueNow = (new SystemClock())->now();
 $claimOne = $mailQueueRepository->enqueue(
     new OutboundEmail(
@@ -5329,7 +5320,7 @@ $testModeDispatchGuard = static function ($pre, $arguments) use (&$attemptedDuri
     return true;
 };
 $toggleDispatcher = new MailQueue(
-    new MailQueueRepository(new WordPressDatabaseConnection()),
+    new MailQueueRepository(new DatabaseConnection()),
     new SystemClock()
 );
 $sentBeforeTestModeDispatch = Plugin::context()->mailer()->stats()->sentInLastHour;
@@ -5375,7 +5366,7 @@ if ($deletedToggleFixture !== 1) {
     $fail('The queued test-mode toggle fixture could not be removed.');
 }
 
-$assignmentService->deactivateAssignment(
+$approverRepository->deactivateAssignment(
     $approverAssignmentIds[1],
     $centralDeaneryId,
     $routeTimestamp

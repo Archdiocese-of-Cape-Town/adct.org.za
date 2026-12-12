@@ -8,9 +8,9 @@ use ADCT\ParishIntake\Core\Events\OccurrenceWindow;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Infra\Audit\AuditWriter;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
+use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Intake\EventCandidateRepository;
 use ADCT\ParishIntake\Publish\Events\EventEditor;
 use ADCT\ParishIntake\Publish\Events\EventListingGeneration;
 use ADCT\ParishIntake\Publish\Events\EventOccurrenceHooks;
@@ -25,19 +25,20 @@ use Throwable;
  * Writes one publication in a single transaction: the adct_event post, its meta and type, occurrences,
  * the change-trail row for an update, the candidate states and the audit row. Re-publishing a candidate
  * that is already live on its event is a no-op (idempotent retry). It never copies source material.
+ * Not final: unit tests subclass it with fakes.
  */
-final class PublicationStore implements PublicationStoreInterface
+class PublicationStore
 {
     use EventTrail;
 
     public function __construct(
-        private DatabaseConnectionInterface $database,
+        private DatabaseConnection $database,
         private EventCandidateRepository $candidates,
         private Occurrences $occurrences,
         private EventListingGeneration $listingGeneration,
         private ClockInterface $clock,
         private DateTimeZone $timezone,
-        private ?AuditWriter $audit = null
+        private ?AuditLogRepository $audit = null
     ) {
     }
 

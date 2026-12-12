@@ -39,12 +39,12 @@ final class PluginBootWithoutWordPressTest extends TestCase
         {
         }
 
-        ADCT\ParishIntake\WordPress\Plugin::boot($argv[1] . '/adct-parish-intake.php');
+        ADCT\ParishIntake\Plugin::boot($argv[1] . '/adct-parish-intake.php');
 
         // Services are lazy, so build them all, except the getters that need
         // plugins_url() or $wpdb and are only built from a hook.
-        $needsWordPress = ADCT\ParishIntake\WordPress\Context::NEEDS_WORDPRESS;
-        $context = ADCT\ParishIntake\WordPress\Plugin::context();
+        $needsWordPress = ADCT\ParishIntake\Context::NEEDS_WORDPRESS;
+        $context = ADCT\ParishIntake\Plugin::context();
         foreach ((new ReflectionClass($context))->getMethods(ReflectionMethod::IS_PUBLIC) as $getter) {
             if (! $getter->isStatic() && ! $getter->isConstructor() && $getter->getNumberOfParameters() === 0
                 && ! in_array($getter->getName(), $needsWordPress, true)) {

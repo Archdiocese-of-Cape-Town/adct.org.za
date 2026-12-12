@@ -6,7 +6,7 @@ namespace ADCT\ParishIntake\Review\Attachments;
 
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Intake\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
+use ADCT\ParishIntake\Intake\EventCandidateRepository;
 use Throwable;
 
 /**

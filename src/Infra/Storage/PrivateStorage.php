@@ -6,8 +6,6 @@ namespace ADCT\ParishIntake\Infra\Storage;
 
 use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
 use ADCT\ParishIntake\Core\Ingestion\PermanentInboundHeaderReadException;
-use ADCT\ParishIntake\Core\Ports\InboundHeaderStorageInterface;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -16,8 +14,9 @@ use Throwable;
  * Raw inbound emails and their attachments under uploads/adct-parish-intake/private, denied to the web.
  *
  * Files get random 64-hex names; only such names are ever resolved or deleted, so nothing can escape the directory.
+ * Not final: unit tests subclass it with in-memory fakes.
  */
-final class PrivateStorage implements InboundMailStorageReaderInterface, InboundHeaderStorageInterface
+class PrivateStorage
 {
     private const DIRECTORY_NAME = 'adct-parish-intake';
     private const PRIVATE_SUBDIRECTORY = 'private';

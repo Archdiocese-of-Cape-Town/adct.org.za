@@ -10,14 +10,13 @@ use ADCT\ParishIntake\Core\Ports\AiProviderInterface;
 use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
-use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
-use ADCT\ParishIntake\Intake\Imap\ImapMailbox;
+use ADCT\ParishIntake\Intake\Imap\ImapEngineMailbox;
 use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
 use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
 use ADCT\ParishIntake\Intake\Imap\MailboxSearchCriteria;
 use ADCT\ParishIntake\Intake\Imap\RawMailMessage;
-use ADCT\ParishIntake\Intake\Imap\TransportInterface;
+use ADCT\ParishIntake\Intake\Imap\StreamTransport;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -93,16 +92,15 @@ final class CoreIsolationTest extends TestCase
             MailboxInterface::class,
             MailerInterface::class,
             AiProviderInterface::class,
-            HttpClientInterface::class,
-            TransportInterface::class,
         ] as $interface) {
             self::assertTrue(interface_exists($interface), $interface);
         }
 
+        self::assertTrue(class_exists(StreamTransport::class));
         self::assertTrue(class_exists(MailboxConnectionConfig::class));
         self::assertTrue(class_exists(MailboxSearchCriteria::class));
         self::assertTrue(class_exists(RawMailMessage::class));
-        self::assertTrue(class_exists(ImapMailbox::class));
+        self::assertTrue(class_exists(ImapEngineMailbox::class));
         self::assertTrue(class_exists(PipelineFactory::class));
         self::assertTrue(class_exists(ApprovalRouteResolver::class));
     }

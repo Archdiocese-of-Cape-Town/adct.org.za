@@ -21,9 +21,9 @@ use ADCT\ParishIntake\Intake\MailboxPollingJob;
 use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\Intake\MailboxSettings;
 use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Publish\Events\EventPostType;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Plugin;
 
 /**
  * The whole main journey, end to end, through the plugin's own jobs and token
@@ -137,7 +137,7 @@ final class JourneyCheck
                 . "\nMessage-ID: <journey-" . $suffix . '@example.test>', $raw, 1);
             $raw = str_replace(['events@example.test', '12/10/2026', 'Example Parish'],
                 [$submitter, $eventDay->format('d/m/Y'), $parishName], (string) $raw);
-            $source = $context->sourceRegistry()->save(new Source(0, null, SourceType::EMAIL,
+            $source = $context->sources()->save(new Source(0, null, SourceType::EMAIL,
                 'journey-intake-' . $suffix . '@example.test', SourceRole::OFFICIAL, SourceStatus::ACTIVE));
             $created['source'] = $source->id;
             $settings = (new MailboxSettingsValidator())->validate([
@@ -151,7 +151,7 @@ final class JourneyCheck
 
             // 2a. The poll job (see KNOWN_GAPS: built from Context's collaborators, fake factory).
             $onlyJourney = new class ($context->database(), $source->id) extends MailboxRepository {
-                public function __construct(DatabaseConnectionInterface $database, private readonly int $sourceId)
+                public function __construct(DatabaseConnection $database, private readonly int $sourceId)
                 {
                     parent::__construct($database);
                 }

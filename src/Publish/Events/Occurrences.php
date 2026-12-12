@@ -10,7 +10,7 @@ use ADCT\ParishIntake\Core\Events\OccurrenceExpander;
 use ADCT\ParishIntake\Core\Events\OccurrenceWindow;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Publish\EventTrail;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -27,7 +27,7 @@ class Occurrences
     use EventTrail;
 
     public function __construct(
-        private DatabaseConnectionInterface $database,
+        private DatabaseConnection $database,
         private OccurrenceExpander $expander,
         private ClockInterface $clock,
         private ?Closure $invalidateListing = null

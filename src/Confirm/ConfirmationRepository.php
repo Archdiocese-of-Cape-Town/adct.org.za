@@ -9,10 +9,10 @@ use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
 use ADCT\ParishIntake\Core\Ingestion\InvalidInboundHeaderBlockException;
 use ADCT\ParishIntake\Core\Ingestion\PermanentInboundHeaderReadException;
-use ADCT\ParishIntake\Core\Ports\InboundHeaderStorageInterface;
-use ADCT\ParishIntake\Core\Ports\ParishContactStoreInterface;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Directory\ParishContactRepository;
 use ADCT\ParishIntake\Review\ReviewQueueRepository;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -31,9 +31,9 @@ class ConfirmationRepository
 
     /** @param ?Closure(): ReviewQueueRepository $reviewQueue the resend booking, resolved on first use */
     public function __construct(
-        private readonly DatabaseConnectionInterface $database,
-        private readonly ParishContactStoreInterface $contacts,
-        private readonly InboundHeaderStorageInterface $headerStorage,
+        private readonly DatabaseConnection $database,
+        private readonly ParishContactRepository $contacts,
+        private readonly PrivateStorage $headerStorage,
         private readonly InboundHeaderBlockParser $headerParser = new InboundHeaderBlockParser(),
         private readonly DateTimeZone $timezone = new DateTimeZone('Africa/Johannesburg'),
         private readonly ?Closure $reviewQueue = null

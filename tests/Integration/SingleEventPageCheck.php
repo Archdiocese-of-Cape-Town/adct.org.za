@@ -7,8 +7,8 @@ use ADCT\ParishIntake\Core\Events\OccurrenceWindow;
 use ADCT\ParishIntake\Core\Events\RRuleValidator;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Core\Directory\Venue;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Directory\VenueRepository;
 use ADCT\ParishIntake\Publish\Events\EventPostType;
 use ADCT\ParishIntake\Publish\Events\Occurrences;
 
@@ -19,12 +19,12 @@ final class SingleEventPageCheck
         $timezone = wp_timezone();
         $clock = new SystemClock();
         $maintenance = new Occurrences(
-            new WordPressDatabaseConnection(),
+            new DatabaseConnection(),
             new OccurrenceExpander($timezone, new RRuleValidator()),
             $clock,
             null
         );
-        $venueRepository = new VenueRepository(new WordPressDatabaseConnection());
+        $venueRepository = new VenueRepository(new DatabaseConnection());
         $window = OccurrenceWindow::rollingTwelveMonths($clock->now(), $timezone);
         $ownedIds = [];
 

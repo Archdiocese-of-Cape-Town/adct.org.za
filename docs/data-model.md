@@ -374,7 +374,7 @@ filter dropdown and the tests cannot drift apart:
 | `event_published` | event | `PublicationStore`, in the publish transaction |
 | `source_material_promoted` | event | `SourceMaterialStore`, at promotion time, naming the media id, role and intake attachment id |
 | `source_material_removed` | event | `SourceMaterialStore`, on removal, naming the same three values |
-| `contact_verified`, `contact_blocked`, `contact_unblocked`, `contact_linked`, `contact_confirmed`, `contact_edited`, `contact_removed` | parish contact | `ContactAuditRecorder` on the senders screen |
+| `contact_verified`, `contact_blocked`, `contact_unblocked`, `contact_linked`, `contact_confirmed`, `contact_edited`, `contact_removed` | parish contact | `ContactService::record()` on the Senders and parish screens; the subject is the address's link to that parish |
 | `settings_updated` | settings | `SettingsAuditRecorder` |
 
 #61's data-model note above calls the candidate-detail row `update_fields`; the
@@ -480,7 +480,7 @@ The listing cache generation is a random, option-backed `adct_pi_event_listing_g
 ## Retention (POPIA)
 
 - Raw `.eml` files and attachments: opt-in; the configured day limit defaults to **365 days** after receipt. Extracted candidates and published events stay.
-- **Promoted media copies are exempt.** A copy made at promotion time is a site asset on a public page, not inbox ephemera, so deleting the private original after the retention window must not break or unpublish it. The exemption is structural rather than a flag: `WordPressRetentionStore` can only delete through `PrivateStorage`, which accepts exactly one shape of name — 64 hex characters plus a known extension — while a promoted copy is named `adct-source-…` and lives in `wp-content/uploads` rather than the private inbound directory. `PromotedMediaRetentionTest` puts real files in real directories, promotes one for real, runs the real retention store over the same message, and then checks the public file is still there and the event still points at it.
+- **Promoted media copies are exempt.** A copy made at promotion time is a site asset on a public page, not inbox ephemera, so deleting the private original after the retention window must not break or unpublish it. The exemption is structural rather than a flag: `RetentionStore` can only delete through `PrivateStorage`, which accepts exactly one shape of name — 64 hex characters plus a known extension — while a promoted copy is named `adct-source-…` and lives in `wp-content/uploads` rather than the private inbound directory. `PromotedMediaRetentionTest` puts real files in real directories, promotes one for real, runs the real retention store over the same message, and then checks the public file is still there and the event still points at it.
 - Processed-folder mail: opt-in; only exact plugin-move receipts matching source, mailbox identity, Processed folder and destination UIDVALIDITY are eligible. Existing or otherwise untracked messages are never pruned by this job.
 - Action tokens: deleted 30 days after expiry.
 - Bulletin sections with personal information (Mass intentions, sick lists, finances) are skipped by the parser and never copied into candidates, events or AI prompts ([E3.7](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/74)).
@@ -496,7 +496,7 @@ described above.
 
 **#58 adds no columns and no migration.** The per-record panel added on the
 candidate detail screen, the event editor and the parish row reads the same
-`adct_pi_audit_log` rows through the existing `AuditLogReader`, filtered on
+`adct_pi_audit_log` rows through the existing `Infra\Audit\AuditLogRepository`, filtered on
 `subject_type` and `subject_id` together. No new table, column or index is
 introduced, because the pair is exactly the existing `KEY subject
 (subject_type,subject_id)` on that table. The panel shows at most 25 rows
@@ -513,14 +513,19 @@ misleading partial answer.
 
 The daily `retention_cleanup` job uses the existing `retention_until`
 timestamp on each inbound message, set at receipt from the configurable
-raw-data day limit (default 365 days). Only terminal messages (`parsed`,
-`ignored`, `skipped`, `failed`) can lose their raw `.eml` and attachment
-files. The job leaves the message, attachment metadata, parsed candidates,
-events and `event_changes` in place; it clears `raw_path`, normalized
-`body_text`, attachment file paths and extracted attachment text. A failed
-message whose raw file has expired cannot be requeued. Existing rows keep
-their saved deadline when the setting changes. Missing files are safe to
-retry; invalid paths and symlinks fail the job visibly.
+raw-data day limit (default 365 days). Only `parsed`, `ignored` and
+`skipped` messages can lose their raw `.eml` and attachment files, and never
+while a candidate from them is still a draft, awaiting the submitter,
+awaiting approval or approved. The job leaves the message, attachment
+metadata, parsed candidates, events and `event_changes` in place; it clears
+`raw_path`, normalized `body_text`, attachment file paths and extracted
+attachment text. Existing rows keep their saved deadline when the setting
+changes. The cleared pointers are committed before any file is deleted, so a
+failed or rolled-back transaction leaves rows and files as they were. A file
+that cannot be deleted after the commit (a symlink, a permissions error) is
+logged and queued in the `adct_pi_retention_pending_files` option, and the
+next run retries it; the row is never pointed back at it. Missing files are
+safe to retry.
 
 Processed-folder copies use a configurable day limit (default 30). The job
 deletes only UIDs mapped by successful plugin moves and matching the source,

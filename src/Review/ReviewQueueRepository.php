@@ -10,7 +10,7 @@ use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
@@ -51,7 +51,7 @@ final class ReviewQueueRepository
     private readonly string $postmeta;
 
     public function __construct(
-        private readonly DatabaseConnectionInterface $database,
+        private readonly DatabaseConnection $database,
         private readonly ClockInterface $clock,
         private readonly ReviewQueuePolicy $policy = new ReviewQueuePolicy(),
         private readonly float $confidenceThreshold = 0.55

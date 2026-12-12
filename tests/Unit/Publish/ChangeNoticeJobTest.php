@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace {
 
     require_once __DIR__ . '/../../Support/WordPressStubs.php';
+    require_once __DIR__ . '/../../Support/WordPressCapabilityStubs.php';
+    require_once __DIR__ . '/../../Support/WordPressAuthDoubles.php';
 }
 
 namespace ADCT\ParishIntake\Tests\Unit\Publish {
@@ -20,19 +22,19 @@ use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Mail\MailPriority;
 use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
 use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
 use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
-use ADCT\ParishIntake\Infra\Tokens\ActionTokenStoreInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
 use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
 use ADCT\ParishIntake\Publish\RevertChangeHandler;
 use ADCT\ParishIntake\Publish\UnpublishEventHandler;
 use ADCT\ParishIntake\Publish\ChangeNoticeJob;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -515,7 +517,7 @@ final class ChangeNoticeJobTest extends TestCase
 
         $select = '';
         $statements = [];
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $database->method('prefix')->willReturn((string) ($overrides['prefix'] ?? 'wp_'));
         $database->method('lastError')->willReturn(($overrides['lookupError'] ?? false) ? 'boom' : '');
         $database->method('prepare')->willReturnCallback(
@@ -571,7 +573,7 @@ final class ChangeNoticeJobTest extends TestCase
 
         $queueKeys = [];
         $queued = $overrides['queuedGroups'] ?? [];
-        $queue = $this->createMock(MailQueueRepositoryInterface::class);
+        $queue = $this->createMock(MailQueueRepository::class);
         $queue->method('findByRecipientAndGroupKey')->willReturnCallback(
             static function (string $recipient, string $key) use (&$queueKeys, $queued, $overrides): ?MailQueueRecord {
                 $queueKeys[] = $key;
@@ -584,7 +586,7 @@ final class ChangeNoticeJobTest extends TestCase
         );
 
         $bindings = [];
-        $tokenStore = $this->createMock(ActionTokenStoreInterface::class);
+        $tokenStore = $this->createMock(ActionTokenStore::class);
         $tokenStore->method('create')->willReturnCallback(
             static function (ActionTokenRecord $record) use (&$bindings): void {
                 $bindings[] = $record->binding;
@@ -633,7 +635,7 @@ final class ChangeNoticeJobTest extends TestCase
 
     private function job(int $digestHour): ChangeNoticeJob
     {
-        $database = $this->createMock(DatabaseConnectionInterface::class);
+        $database = $this->createMock(DatabaseConnection::class);
         $database->method('prefix')->willReturn('wp_');
 
         return new ChangeNoticeJob(
@@ -642,11 +644,11 @@ final class ChangeNoticeJobTest extends TestCase
                 $this->createMock(ApprovalRouteRepositoryInterface::class)
             )),
             new ActionTokenService(
-                $this->createMock(ActionTokenStoreInterface::class),
+                $this->createMock(ActionTokenStore::class),
                 $this->createMock(ClockInterface::class)
             ),
             $this->createMock(MailerInterface::class),
-            $this->createMock(MailQueueRepositoryInterface::class),
+            $this->createMock(MailQueueRepository::class),
             $this->createMock(ClockInterface::class),
             $digestHour
         );

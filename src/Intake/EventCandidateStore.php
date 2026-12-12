@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Intake;
 
 use ADCT\ParishIntake\Core\Parsing\ParseOutcome;
-use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
+use ADCT\ParishIntake\Intake\EventCandidateRepository;
 use InvalidArgumentException;
 use JsonException;
 

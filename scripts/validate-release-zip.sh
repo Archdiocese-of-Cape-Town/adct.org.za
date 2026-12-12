@@ -39,7 +39,7 @@ package_dir="$temp_dir/unpacked/adct-parish-intake"
 for required_file in \
     adct-parish-intake.php \
     uninstall.php \
-    src/WordPress/Autoloader.php \
+    src/Autoloader.php \
     src/Infra/Jobs/JobRunner.php \
     src/Infra/Tokens/ActionTokenEndpoint.php \
     src/Infra/Mail/MailQueue.php \

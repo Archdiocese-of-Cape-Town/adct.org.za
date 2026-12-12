@@ -6,14 +6,14 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish;
 
 require_once __DIR__ . '/../../Support/WordPressMediaStubs.php';
 
-use ADCT\ParishIntake\Core\Ports\IntakeAttachmentReaderInterface;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Publish\SourceAttachment;
 use ADCT\ParishIntake\Infra\Audit\ActorResolver;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
-use ADCT\ParishIntake\Infra\Audit\AuditWriter;
+use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
-use ADCT\ParishIntake\WordPress\Database\WordPressRetentionStore;
+use ADCT\ParishIntake\Ops\RetentionStore;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Publish\SourceMaterialStore;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -34,7 +34,7 @@ use PHPUnit\Framework\TestCase;
  * public file still there, and does the event still point at it?
  *
  * The exemption turns out to be structural rather than a flag somebody has to
- * remember to set. `WordPressRetentionStore` can only ever delete through
+ * remember to set. `RetentionStore` can only ever delete through
  * `PrivateStorage`, which accepts exactly one shape of name --
  * 64 hex characters plus a known extension. A promoted copy is named
  * `adct-source-...`, and it lives in the uploads directory rather than the
@@ -275,10 +275,10 @@ final class PromotedMediaRetentionTest extends TestCase
             $this->intakeRelativePath
         );
 
-        (new WordPressRetentionStore(
+        self::assertTrue((new RetentionStore(
             $database,
             new PrivateStorage($this->intakeDir)
-        ))->removeExpiredMessageFiles($messageId, $cutoff);
+        ))->removeMessageFiles($messageId, $cutoff, $cutoff));
 
         self::assertContains(
             'UPDATE-INBOUND-MESSAGE',
@@ -331,7 +331,7 @@ final class PromotedMediaRetentionTest extends TestCase
     }
 }
 
-final class RetentionTestAttachmentReader implements IntakeAttachmentReaderInterface
+final class RetentionTestAttachmentReader extends AttachmentRepository
 {
     /**
      * @param array<int, array<string, mixed>> $rows
@@ -363,8 +363,12 @@ final class RetentionTestAttachmentReader implements IntakeAttachmentReaderInter
         }
     }
 
-final class RetentionTestAuditWriter implements AuditWriter
+final class RetentionTestAuditWriter extends AuditLogRepository
 {
+    public function __construct()
+    {
+    }
+
     /**
      * @param array<string, mixed> $details
      */
@@ -384,9 +388,9 @@ final class RetentionTestAuditWriter implements AuditWriter
  * of them -- reads and writes alike -- so the test can prove the cleanup
  * actually happened and did not stray into the media library.
  */
-final class RetentionTestDatabase implements DatabaseConnectionInterface
+final class RetentionTestDatabase extends DatabaseConnection
 {
-    private const TABLE_PREFIX = 'wp_adct_pi_';
+    private const TABLE_PREFIX = '`wp_adct_pi_';
 
     /**
      * @var list<string>
@@ -416,13 +420,13 @@ final class RetentionTestDatabase implements DatabaseConnectionInterface
     {
         $this->lastError = '';
 
-        if (str_contains($query, 'UPDATE ' . self::TABLE_PREFIX . 'inbound_messages')) {
+        if (str_contains($query, 'UPDATE ' . self::TABLE_PREFIX . 'inbound_messages`')) {
             $this->log[] = 'UPDATE-INBOUND-MESSAGE';
 
             return 1;
         }
 
-        if (str_contains($query, 'UPDATE ' . self::TABLE_PREFIX . 'attachments')) {
+        if (str_contains($query, 'UPDATE ' . self::TABLE_PREFIX . 'attachments`')) {
             $this->log[] = 'UPDATE-ATTACHMENTS';
 
             return 1;
@@ -437,10 +441,6 @@ final class RetentionTestDatabase implements DatabaseConnectionInterface
     {
         $this->log[] = $query;
 
-        if (str_contains($query, 'SELECT raw_path FROM ' . self::TABLE_PREFIX . 'inbound_messages')) {
-            return ['raw_path' => $this->rawPath];
-        }
-
         return null;
     }
 
@@ -448,11 +448,12 @@ final class RetentionTestDatabase implements DatabaseConnectionInterface
     {
         $this->log[] = $query;
 
-        if (str_contains($query, 'SELECT id, storage_path FROM ' . self::TABLE_PREFIX . 'attachments')) {
-            return [[
-                'id' => 7,
-                'storage_path' => $this->attachmentPath,
-            ]];
+        if (str_contains($query, 'SELECT m.raw_path FROM ' . self::TABLE_PREFIX . 'inbound_messages`')) {
+            return [['raw_path' => $this->rawPath]];
+        }
+
+        if (str_contains($query, 'SELECT storage_path FROM ' . self::TABLE_PREFIX . 'attachments`')) {
+            return [['storage_path' => $this->attachmentPath]];
         }
 
         return [];

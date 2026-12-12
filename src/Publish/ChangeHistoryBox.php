@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Publish;
 
 use ADCT\ParishIntake\Core\Events\ChangeDiff;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use WP_Post;
@@ -21,7 +21,7 @@ final class ChangeHistoryBox
     public const BOX_ID = 'adct_event_change_history';
     public const LIMIT = 25;
 
-    public function __construct(private readonly DatabaseConnectionInterface $database)
+    public function __construct(private readonly DatabaseConnection $database)
     {
     }
 

@@ -11,14 +11,14 @@ use ADCT\ParishIntake\Infra\Jobs\Job;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Mail\MailPriority;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use OutOfBoundsException;
@@ -42,11 +42,11 @@ final class ChangeNoticeJob extends Job
     private array $notifiedThisRun = [];
 
     public function __construct(
-        private readonly DatabaseConnectionInterface $database,
+        private readonly DatabaseConnection $database,
         private readonly ApprovalRecipients $recipients,
         private readonly ActionTokenService $tokens,
         private readonly MailerInterface $mailer,
-        private readonly MailQueueRepositoryInterface $queue,
+        private readonly MailQueueRepository $queue,
         private readonly ClockInterface $clock,
         private readonly int $digestHour = self::DEFAULT_DIGEST_HOUR
     ) {

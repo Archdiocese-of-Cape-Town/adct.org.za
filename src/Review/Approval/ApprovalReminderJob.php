@@ -6,16 +6,16 @@ namespace ADCT\ParishIntake\Review\Approval;
 
 use ADCT\ParishIntake\Core\Matching\MatchReviewPolicy;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\FollowUpRepositoryInterface;
+use ADCT\ParishIntake\Directory\FollowUpRepository;
 use ADCT\ParishIntake\Infra\Jobs\Job;
 use ADCT\ParishIntake\Infra\Jobs\JobState;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Mail\MailPriority;
-use ADCT\ParishIntake\Infra\Mail\MailQueueRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
 use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
-use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use RuntimeException;
@@ -35,12 +35,12 @@ final class ApprovalReminderJob extends Job
     private $settingsProvider;
 
     public function __construct(
-        private readonly DatabaseConnectionInterface $database,
+        private readonly DatabaseConnection $database,
         private readonly ApprovalRecipients $recipients,
         private readonly ActionTokenService $tokens,
         private readonly MailerInterface $mailer,
-        private readonly MailQueueRepositoryInterface $queue,
-        private readonly FollowUpRepositoryInterface $followUps,
+        private readonly MailQueueRepository $queue,
+        private readonly FollowUpRepository $followUps,
         private readonly ClockInterface $clock,
         callable $settingsProvider
     ) {
@@ -129,7 +129,7 @@ final class ApprovalReminderJob extends Job
                 MailPriority::REMINDER_OR_DIGEST, $key
             ));
             $this->followUps->record(
-                $parishId, FollowUpRepositoryInterface::KIND_APPROVAL_REMINDER, FollowUpRepositoryInterface::CHANNEL_EMAIL,
+                $parishId, FollowUpRepository::KIND_APPROVAL_REMINDER, FollowUpRepository::CHANNEL_EMAIL,
                 'candidate ' . $candidateId, null, 'queued'
             );
         }

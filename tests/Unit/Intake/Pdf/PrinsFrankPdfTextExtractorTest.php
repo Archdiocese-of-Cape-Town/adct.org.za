@@ -6,7 +6,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Intake\Pdf;
 
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
-use ADCT\ParishIntake\Core\Ports\StopwatchInterface;
+use ADCT\ParishIntake\Core\Support\SystemStopwatch;
 use ADCT\ParishIntake\Intake\Pdf\PrinsFrankPdfTextExtractor;
 use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
@@ -49,9 +49,9 @@ private const PREFIXED_VENDOR_NAMESPACE = 'ADCT\ParishIntake\Dependencies\PrinsF
         declare(strict_types=1);
 
         require __DIR__ . '/vendor-prefixed/autoload.php';
-        require __DIR__ . '/src/WordPress/Autoloader.php';
+        require __DIR__ . '/src/Autoloader.php';
 
-        \ADCT\ParishIntake\WordPress\Autoloader::register();
+        \ADCT\ParishIntake\Autoloader::register();
 
         $subject = $argv[1];
 
@@ -611,9 +611,9 @@ private const PREFIXED_VENDOR_NAMESPACE = 'ADCT\ParishIntake\Dependencies\PrinsF
  * Reports the same elapsed time on every reading, so a timeout can be tested
  * without actually waiting for one.
  */
-final readonly class FixedStopwatch implements StopwatchInterface
+final class FixedStopwatch extends SystemStopwatch
 {
-    public function __construct(private float $seconds)
+    public function __construct(private readonly float $seconds)
     {
     }
 
