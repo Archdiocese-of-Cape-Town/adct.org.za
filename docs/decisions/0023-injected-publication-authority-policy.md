@@ -1,6 +1,6 @@
 # ADR 0023: Publication authority is an injected policy, defaulting to review
 
-- Status: Proposed
+- Status: Accepted — implemented; see `src/Publish/PublicationAuthorityInterface.php` (wired in `Context::candidatePublisher()`). #200 itself is still open.
 - Date: 2026-10-05
 - Issue: [#71](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/71)
 - Related: [#200](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/200) (open owner decision, deliberately not closed here), [ADR 0008](0008-approval-by-dean-or-archdiocese-reviewer.md)
@@ -32,3 +32,5 @@ There is also a second, quieter reason to keep this pluggable. "Verified" is a l
 - **A `bool` flag or an option.** Readable, but it makes the policy a value that can be changed on a live site by anyone who reaches the settings screen, and gives the audit trail no way to say who decided. The owner is one person; the answer belongs in code where a pull request shows it.
 - **Letting `CandidatePublisher` decide for itself, with the check inline.** This is the shape the code had before this ADR. It is the one that would have quietly shipped the permissive reading, because the permissive reading is what the code was already doing.
 - **Closing #200 in the same pull request.** The question is the owner's and the answer belongs to the archdiocese, not to the implementer. This ADR records that a decision is pending and makes it cheap to answer; it does not answer it.
+
+Note (2026-12, lean rewrite): `Plugin::publisher()` is now `Context::candidatePublisher()`, and `ParishContactStoreInterface` was removed; `CandidatePublisher` takes `Directory\ParishContactRepository` directly. The decision is unchanged.

@@ -1,6 +1,6 @@
 # ADR 0019: Handwritten ICS feed renderer, validated by a test-only library
 
-- Status: Proposed
+- Status: Accepted — implemented; see `src/Core/Events/IcsCalendar.php` (sabre/vobject in `require-dev`, used by `IcsCalendarTest` and `IcsFeedTest`)
 - Date: 2026-10-02
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR 0024: Resolve prefixed dependency classes by name at runtime
 
-- Status: Proposed
+- Status: Accepted — implemented; see `src/Intake/Pdf/PrinsFrankPdfTextExtractor.php`, `src/Core/Ingestion/MimeParserClassResolver.php` and `scripts/check-release-bootstrap.php`
 - Date: 2026-10-04
 
 ## Context

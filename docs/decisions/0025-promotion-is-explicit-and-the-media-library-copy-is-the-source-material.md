@@ -1,6 +1,6 @@
 # ADR 0025: Promotion is explicit, and the media-library copy is the source material
 
-- Status: Proposed
+- Status: Accepted — implemented; see `src/Publish/SourceMaterialStore.php`
 - Date: 2026-10-19
 - Issue: [#172](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/172)
 - Related: [ADR 0017](0017-library-first-protocol-and-format-handling.md), [ADR 0018](0018-client-side-ocr-for-image-posters.md), [ADR 0016](0016-pre-release-schema-changes.md)
@@ -178,3 +178,5 @@ that nobody had to justify at the time.
   rejected flag: it makes a publication policy reachable from a settings screen
   by anyone who gets there, and it gives the audit trail no way to say who
   decided.
+
+Note (2026-12, lean rewrite): there is no separate `PromotionDecision` port in the code. `CandidatePublisher` has no promotion path at all, and the copy is made only by `Publish\SourceMaterialStore`, reached from the two `admin_post_` handlers. `PostParent` above means the `post_parent` field.

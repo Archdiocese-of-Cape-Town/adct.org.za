@@ -1,6 +1,6 @@
 # ADR 0021: Opt-in server-side queue OCR for image posters
 
-- Status: Proposed
+- Status: Accepted — implemented; see `src/Intake/Ocr/` (`OcrTextEnrichmentService`, `OcrSpaceProvider`, `OcrSettings`)
 - Date: 2026-10-05
 
 ## Context
