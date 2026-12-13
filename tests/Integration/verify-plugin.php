@@ -3905,7 +3905,10 @@ $mailboxPasswordOption = Secrets::optionName(
     Secrets::IMAP_PASSWORD,
     $savedMailbox->secretScope()
 );
-update_option($mailboxPasswordOption, $mailboxPassword, false);
+// Saved through Secrets so it carries the host+username fingerprint the page checks before calling it usable.
+if (! (new Secrets())->storeMailboxPassword($savedMailbox->secretScope(), $savedMailbox->accountFingerprint(), $mailboxPassword)) {
+    $fail('The mailbox password could not be stored for the Mailboxes page check.');
+}
 $originalGet = $_GET;
 $_GET = ['page' => $mailboxesPageSlug];
 ob_start();
@@ -5423,6 +5426,8 @@ require WP_CONTENT_DIR . '/test-harness/EventsListingCheck.php';
 require WP_CONTENT_DIR . '/test-harness/HealthCheck.php';
 require_once __DIR__ . '/JourneyCheck.php';
 JourneyCheck::run($fail);
+require_once __DIR__ . '/ConfirmationFollowUpCheck.php';
+ConfirmationFollowUpCheck::run($fail);
 
 if (! defined('WP_UNINSTALL_PLUGIN')) {
     define('WP_UNINSTALL_PLUGIN', $pluginBasename);
