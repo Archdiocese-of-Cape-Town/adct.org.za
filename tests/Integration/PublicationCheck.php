@@ -202,7 +202,8 @@ final class PublicationCheck
             $previousChanges = $count($changes, $eventId);
             $failed = $make('update', $eventId, 'reviewer', 'Rollback occurrence candidate', 'spiritual');
             $inject = static function (string $query) use ($occurrences): string {
-                return str_starts_with($query, "INSERT INTO {$occurrences} ")
+                // The store may quote the table name, so match it with or without backticks.
+                return preg_match('/\AINSERT INTO `?' . preg_quote($occurrences, '/') . '`? /', $query) === 1
                     ? 'INSERT INTO adct_publication_intentional_failure VALUES (1)'
                     : $query;
             };
@@ -238,7 +239,8 @@ final class PublicationCheck
             $previousChanges = $count($changes, $eventId);
             $failedHistory = $make('cancellation', $eventId, 'reviewer', 'Rollback history candidate', 'social');
             $breakHistory = static function (string $query) use ($changes): string {
-                return str_starts_with($query, "INSERT INTO {$changes} ")
+                // The store may quote the table name, so match it with or without backticks.
+                return preg_match('/\AINSERT INTO `?' . preg_quote($changes, '/') . '`? /', $query) === 1
                     ? 'INSERT INTO adct_publication_intentional_failure VALUES (1)'
                     : $query;
             };
