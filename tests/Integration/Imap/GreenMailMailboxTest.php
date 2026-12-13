@@ -25,6 +25,7 @@ final class GreenMailMailboxTest extends TestCase
         $this->deliverMessage();
         $mailbox = $this->openMailbox($this->config());
         $uid = 0;
+        $processedBefore = 0;
 
         try {
             $unseen = $mailbox->search(MailboxSearchCriteria::unseen());
@@ -40,6 +41,7 @@ final class GreenMailMailboxTest extends TestCase
 
             $mailbox->ensureFolder('Processed');
             self::assertContains('Processed', $mailbox->listFolders());
+            $processedBefore = count($mailbox->searchFolder(MailboxSearchCriteria::all(), 'Processed'));
 
             $mailbox->markSeen($uid);
             self::assertNotContains($uid, $mailbox->search(MailboxSearchCriteria::unseen()));
@@ -52,7 +54,10 @@ final class GreenMailMailboxTest extends TestCase
         $processedMailbox = $this->openMailbox($this->config('Processed'));
 
         try {
-            self::assertContains($uid, $processedMailbox->search(MailboxSearchCriteria::all()));
+            // UIDs are per folder, so the moved copy is found by count and content, not by its INBOX UID.
+            $processed = $processedMailbox->search(MailboxSearchCriteria::all());
+            self::assertCount($processedBefore + 1, $processed);
+            self::assertStringContainsString('Subject: GreenMail adapter test', $processedMailbox->fetch(max($processed))->raw);
         } finally {
             $processedMailbox->close();
         }
