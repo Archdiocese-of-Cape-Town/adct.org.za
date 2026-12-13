@@ -66,6 +66,8 @@ final class ApprovalDecisionHandler implements AtomicActionTokenHandlerInterface
         )) : null;
         if ($message !== null) {
             $details[] = 'Submitted by: ' . (string) ($message['sender_email'] ?? 'Unknown');
+        } elseif (($row['source'] ?? '') === 'portal') {
+            $details[] = 'Submitted on My events by: ' . (string) ($row['confirmed_by'] ?? 'Unknown');
         }
         $notes = ApprovalPreview::notes($row['notes'] ?? null);
         if (in_array('unknown_sender', $notes, true)) {

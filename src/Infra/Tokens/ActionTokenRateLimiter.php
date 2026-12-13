@@ -17,6 +17,8 @@ final class ActionTokenRateLimiter
     public const IP_REQUEST_LIMIT = 20;
     public const WINDOW_SECONDS = 3600;
     public const LOGIN_COOLDOWN_SECONDS = 60;
+    /** ADR 0028: portal submissions, edits and cancellations per signed-in user per hour. */
+    public const PORTAL_SUBMISSION_LIMIT = 10;
 
     /** @param string|null $hmacKey null reads wp_salt('auth') on first use */
     public function __construct(
@@ -49,6 +51,12 @@ final class ActionTokenRateLimiter
         }
 
         return $this->consume('login-email:' . $address, self::LOGIN_COOLDOWN_SECONDS, 1) ? 0 : self::LOGIN_COOLDOWN_SECONDS;
+    }
+
+    /** One portal submission by this user, within the hourly cap. */
+    public function allowPortalSubmission(int $userId): bool
+    {
+        return $userId > 0 && $this->consume('portal-user:' . $userId, self::WINDOW_SECONDS, self::PORTAL_SUBMISSION_LIMIT);
     }
 
     /**

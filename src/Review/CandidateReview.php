@@ -232,6 +232,28 @@ final class CandidateReview
         return array_values(array_unique($sentences));
     }
 
+    /**
+     * ADR 0028: what the approver is deciding when it is not a plain new event from an email, or null.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function kindSentence(array $row): ?string
+    {
+        $event = (int) ($row['match_event_id'] ?? 0);
+        $kind = match ((string) ($row['match_kind'] ?? 'new')) {
+            'update' => 'A change to published event #' . $event . '.',
+            'cancellation' => 'A cancellation of published event #' . $event . '; approving it marks the event cancelled.',
+            'postponement' => 'A postponement of published event #' . $event . '.',
+            default => '',
+        };
+        $portal = ($row['source'] ?? '') === 'portal'
+            ? 'Sent from My events by ' . (string) ($row['confirmed_by'] ?? 'a parish contact') . '.'
+            : '';
+        $sentence = trim($kind . ' ' . $portal);
+
+        return $sentence === '' ? null : $sentence;
+    }
+
     /** @param array<string, mixed> $row the sentence for an unreadable date only, which is what asks for acknowledgement */
     public static function unparsedDateSentence(array $row): ?string
     {

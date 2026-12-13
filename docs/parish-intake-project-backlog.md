@@ -15,7 +15,7 @@ Parishes send their events the way they already communicate, starting with email
 | 0 – Foundations | Done in code. CI on PHP 8.2–8.4, release zip, Playground previews, one baseline schema, job framework, roles, secrets. |
 | 1 – MVP email loop | Built and covered by tests, including a whole-journey check in wp-env (`tests/Integration/JourneyCheck.php`). Still to do: the staging check and a pilot (see [Open before launch](#open-before-launch)). |
 | 1.5 – Posters and PDFs | Done. Column-aware PDF text ([ADR 0015](decisions/0015-pure-php-pdf-text-extraction.md)), manual entry beside the poster, browser OCR ([ADR 0018](decisions/0018-client-side-ocr-for-image-posters.md)), opt-in queue OCR ([ADR 0021](decisions/0021-opt-in-server-side-queue-ocr.md)), promoting a poster to the event page ([ADR 0025](decisions/0025-promotion-is-explicit-and-the-media-library-copy-is-the-source-material.md)). |
-| 2 – Self-service, monitoring, more inputs | Open. |
+| 2 – Self-service, monitoring, more inputs | Open. E9 part A (My events) is done. |
 | 3 – Secondary channels | Open. |
 
 ### Done: epics E0–E8
@@ -89,10 +89,15 @@ Found during the rewrite and left for separate issues:
 **Exit criteria:** a parish contact signs in with a link, stays signed in, and edits or cancels their own event. Overdue parishes get reminders (when switched on). Archdiocesan Google Calendar events appear in the listing.
 
 ### E9 – Parish self-service portal ([E9](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/13))
-Magic-link sign-in exists for deanery approvers only (ADR 0007). Still to build:
-- Sign-in and long sessions for `parish_contact`
-- My events: list, edit, cancel, duplicate
-- Submit a new event through a form
+Part A is done ([ADR 0028](decisions/0028-parish-portal-sessions-and-submissions.md); integration check `tests/Integration/ParishPortalCheck.php`):
+- [x] Sign-in and long sessions for `parish_contact` (365 days; deanery approvers 30 days)
+- [x] My events: list, edit, cancel, duplicate (edits and cancellations go through approval)
+- [x] Submit a new event through a form (source `portal`, counts as the sender's confirmation, 10 an hour)
+
+Still to build:
+- Approver notice emails for portal changes and cancellations (today only new events are emailed; changes reach the queue and reminders)
+- Match later email bulletins against events first entered on My events (repeat matching still joins inbound messages)
+- A venue picker in the shared edit form (venue is a numeric ID)
 - The submitter's **Edit** link from the confirmation email, and reply-with-changes handling (In-Reply-To → update candidate)
 - Expiry and reminders for unanswered confirmations
 - Admin: invite contacts, sign out everywhere

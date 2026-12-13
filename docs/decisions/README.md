@@ -10,7 +10,7 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0004](0004-trust-and-confirmation-model.md) | Trust and confirmation model | Accepted; point 4 superseded by 0008 |
 | [0005](0005-offline-first-parsing-with-pluggable-ai.md) | Offline-first parsing with pluggable AI and OCR | Accepted |
 | [0006](0006-secondary-channels-approach.md) | Approach to secondary channels | Proposed (Phase 3 channels not built) |
-| [0007](0007-auth-with-wordpress-users-and-magic-links.md) | Auth with WordPress users, custom roles and magic links | Accepted |
+| [0007](0007-auth-with-wordpress-users-and-magic-links.md) | Auth with WordPress users, custom roles and magic links | Accepted; session lengths amended by 0028 |
 | [0008](0008-approval-by-dean-or-archdiocese-reviewer.md) | Every new event approved by a dean or archdiocese reviewer | Accepted |
 | [0009](0009-preview-and-test-environments.md) | Playground PR previews, test sites from the CI zip, temporary staging only | Accepted |
 | [0010](0010-scheduled-jobs-with-2-hour-cron-limit.md) | Scheduled jobs with a 2-hour cron limit: WP-Cron + 2-hourly backstop + optional external pinger | Accepted |
@@ -31,6 +31,7 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0025](0025-promotion-is-explicit-and-the-media-library-copy-is-the-source-material.md) | Promotion is explicit and human; the media-library copy is the source material | Accepted; implemented |
 | [0026](0026-one-baseline-schema-before-first-release.md) | One baseline schema until the first release; no pre-release migration chain | Accepted |
 | [0027](0027-imap-client-library.md) | IMAP client library: directorytree/imapengine, with measured cost and Strauss mitigations | Accepted; legacy client removed |
+| [0028](0028-parish-portal-sessions-and-submissions.md) | Parish portal sessions and submissions (My events); amends 0007 | Accepted; implemented (E9 part A) |
 
 Template:
 

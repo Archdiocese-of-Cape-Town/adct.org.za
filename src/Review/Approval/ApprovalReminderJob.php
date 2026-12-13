@@ -91,7 +91,7 @@ final class ApprovalReminderJob extends Job
     {
         $event = $this->rows($this->database->prepare(
             'SELECT c.id, c.fields, c.notes, c.message_id, c.matched_candidate_id,'
-            . ' m.sender_email, m.sender_name, p.name AS parish_name'
+            . ' COALESCE(m.sender_email, c.confirmed_by) AS sender_email, m.sender_name, p.name AS parish_name'
             . ' FROM ' . $this->table('adct_pi_event_candidates') . ' c'
             . ' LEFT JOIN ' . $this->table('adct_pi_inbound_messages') . ' m ON m.id = c.message_id'
             . ' LEFT JOIN ' . $this->table('adct_pi_parishes') . ' p ON p.id = c.parish_id'

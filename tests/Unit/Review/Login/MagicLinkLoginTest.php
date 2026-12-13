@@ -181,7 +181,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
             yield 'dean granted manage_options directly' => [['deanery_approver'], [...$dean, 'manage_options']];
             yield 'dean granted the review capability' => [['deanery_approver'], [...$dean, Capabilities::REVIEW]];
             yield 'dean who also manages settings' => [['deanery_approver'], [...$dean, Capabilities::MANAGE_SETTINGS]];
-            yield 'parish contact with no approval capability' => [['parish_contact'], ['read']];
+            yield 'parish contact who is also an editor' => [['parish_contact', 'editor'], ['read', 'edit_posts']];
+            yield 'subscriber with no portal role' => [['subscriber'], ['read']];
             yield 'no roles at all' => [[], $dean];
             yield 'dean granted promote_users on the account' => [['deanery_approver'], $dean, ['promote_users']];
             yield 'dean granted edit_users on the account' => [['deanery_approver'], $dean, ['edit_users']];
@@ -211,6 +212,20 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
             $this->account(self::DEAN, 42, ['parish_contact', 'deanery_approver'], [Capabilities::APPROVE_DEANERY]);
 
             self::assertNotNull(LoginHandler::portalUser(self::DEAN));
+        }
+
+        /** ADR 0028: a parish contact signs in to My events, with wording of its own. */
+        public function testAParishContactMaySignInToMyEvents(): void
+        {
+            $this->account(self::DEAN, 42, ['parish_contact'], ['read']);
+            $handler = new LoginHandler();
+
+            self::assertSame(42, LoginHandler::portalUser(self::DEAN)?->ID);
+            self::assertSame('Log in to My events', $handler->preview($this->binding())?->title);
+            self::assertStringContainsString('My events', $handler->perform($this->binding())->message);
+            self::assertSame([[42, true]], $GLOBALS['adct_login_cookies']);
+            $this->submit(self::DEAN);
+            self::assertSame('Your sign-in link for My events', $this->mail[0]->subject ?? null);
         }
 
         public function testADeactivatedUnknownOrMovedAccountIsRefused(): void

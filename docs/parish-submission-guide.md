@@ -4,7 +4,9 @@ This guide is for parish staff who want an event to appear on the
 Archdiocese events page and in the public calendar.
 
 You do not need to install anything and you do not need a WordPress
-account. You only need to send an email.
+account. You only need to send an email. If the archdiocese has given your
+parish office a **My events** account, you can also send, change and cancel
+events on the website (see [Using My events](#using-my-events)).
 
 ## The short version
 
@@ -81,8 +83,38 @@ address the notice came from, so it arrives in the same inbox.
 | The event is a photo of a poster only | The text has to be typed. Open the poster, read the date, time and place, and put them in the email body as text. |
 | The venue is wrong | The event was matched to the wrong parish or hall. Tell the archdiocese which church or hall it is, and it will be corrected before approval. |
 | You sent it twice by mistake | Do not worry. A reviewer will see both and keep the correct one. Say which notice to keep if they ask. |
-| You need to change an approved event | Send a new email saying what changed. Do not email a second copy of the event. |
-| You need the event taken off | Email `events@adct.org.za` and say which event, in the first line. |
+| You need to change an approved event | Use **Edit** on My events, or send a new email saying what changed. Do not email a second copy of the event. |
+| You need the event taken off | Use **Cancel** on My events, or email `events@adct.org.za` and say which event, in the first line. |
+
+## Using My events
+
+My events is a page on the archdiocese website for parish offices that have
+an account. Your account uses your parish office email address.
+
+1. Open the My events page and enter your office email address.
+2. Open the sign-in email and press **Sign in**, then the button on the page
+   that opens. Opening the link alone does not sign you in.
+3. You stay signed in on that device for a year, unless you sign out.
+
+The page lists your parish's events from the last month onwards and the
+events still waiting for approval.
+
+| You want to | Do this | What happens |
+|---|---|---|
+| Add an event | **Submit a new event**, fill in the form, **Send for approval** | A dean or the archdiocese approves it, then it is published. |
+| Change an event | **Edit** beside it, change the details, **Send change for approval** | The event stays as it is until the change is approved. |
+| Cancel an event | **Cancel** beside it, add a reason if you like, **Ask to cancel** | Once approved, the event shows as cancelled on the events page and in calendars. |
+| Add a similar event | **Duplicate** beside it | The form opens filled in from that event. Change the date and send it. |
+
+Things to know:
+
+- There is no preview email. Sending the form is your confirmation.
+- Dates are day first: `12/10/2026` is 12 October.
+- An event can have only one change waiting at a time. **Edit** and
+  **Cancel** come back once the waiting change has been decided.
+- You can send up to 10 events or changes an hour.
+- You only see the parishes where your address is the parish's verified
+  contact. If one is missing, ask the archdiocese.
 
 ## About photographs of posters
 

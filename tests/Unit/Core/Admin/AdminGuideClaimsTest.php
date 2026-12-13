@@ -236,6 +236,20 @@ final class AdminGuideClaimsTest extends TestCase
     'last **365 days**',
     '365',
     ],
+    [
+    'deanery approver signed-in duration',
+    OpsModule::DEFAULT_APPROVER_COOKIE_LIFETIME_DAYS,
+    self::OPERATOR_GUIDE,
+    'sessions last **30 days**',
+    '30',
+    ],
+    [
+    'My events hourly submission cap',
+    ActionTokenRateLimiter::PORTAL_SUBMISSION_LIMIT,
+    self::OPERATOR_GUIDE,
+    'each account can send 10 submissions an hour',
+    '10',
+    ],
     ];
 
     /**

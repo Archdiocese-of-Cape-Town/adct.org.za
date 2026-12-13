@@ -13,7 +13,8 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use DomainException;
 
 /**
- * The LOGIN purpose: an ADR 0007 magic link signs a deanery approver in to the front-end queue.
+ * The LOGIN purpose: an ADR 0007 magic link signs a deanery approver in to the front-end queue, or a parish
+ * contact in to the My events portal (ADR 0028).
  * The account is re-read on the GET and again on the POST, so a link stops working the moment
  * the account is deactivated, demoted or given staff access.
  */
@@ -34,16 +35,17 @@ final class LoginHandler implements ActionTokenActionHandlerInterface
 
     public function preview(ActionTokenBinding $binding): ?ActionTokenPreview
     {
-        if (self::portalUser($binding->email, $binding->subjectId) === null) {
+        $user = self::portalUser($binding->email, $binding->subjectId);
+        if ($user === null) {
             return null;
         }
+        $approver = self::isApprover($user);
         return new ActionTokenPreview(
-            title: __('Log in to the approval queue', 'adct-parish-intake'),
-            summary: __(
-                'Press the button below to sign in to the parish intake approval queue. '
-                . 'This link can be used once and expires after 30 minutes.',
-                'adct-parish-intake'
-            ),
+            title: $approver ? __('Log in to the approval queue', 'adct-parish-intake') : __('Log in to My events', 'adct-parish-intake'),
+            summary: ($approver
+                ? __('Press the button below to sign in to the parish intake approval queue. ', 'adct-parish-intake')
+                : __('Press the button below to sign in to My events, where you can manage your parish events. ', 'adct-parish-intake'))
+                . __('This link can be used once and expires after 30 minutes.', 'adct-parish-intake'),
             submitLabel: __('Log in', 'adct-parish-intake')
         );
     }
@@ -55,15 +57,22 @@ final class LoginHandler implements ActionTokenActionHandlerInterface
             throw new DomainException('This login link is no longer valid. The account may have been deactivated.');
         }
         wp_set_auth_cookie($user->ID, true);
-        return new ActionTokenOutcome(
-            __('You are now signed in. Use the approval queue link in the navigation to review events.', 'adct-parish-intake')
-        );
+        return new ActionTokenOutcome(self::isApprover($user)
+            ? __('You are now signed in. Use the approval queue link in the navigation to review events.', 'adct-parish-intake')
+            : __('You are now signed in. Open the My events page to see and change your parish events.', 'adct-parish-intake'));
+    }
+
+    /** A deanery approver; otherwise the account is a parish contact. */
+    public static function isApprover(\WP_User $user): bool
+    {
+        return user_can($user, Capabilities::APPROVE_DEANERY);
     }
 
     /**
      * The live account a link may be sent to or used by: active, still at this address (and this ID,
-     * when the token names one), a deanery approver, holding only portal roles, no capability granted
-     * directly to the account and no staff capability.
+     * when the token names one), a deanery approver or a parish contact, holding only portal roles, no
+     * capability granted directly to the account and no staff capability. Which parishes a contact may
+     * act for is checked by the portal on every request, not here.
      */
     public static function portalUser(string $email, ?int $userId = null): ?\WP_User
     {
@@ -71,7 +80,7 @@ final class LoginHandler implements ActionTokenActionHandlerInterface
         if (! $user instanceof \WP_User || (int) $user->ID < 1 || ($userId !== null && (int) $user->ID !== $userId)
             || (int) $user->user_status !== 0
             || strtolower(trim((string) $user->user_email)) !== strtolower(trim($email))
-            || ! user_can($user, Capabilities::APPROVE_DEANERY)
+            || ! (self::isApprover($user) || in_array('parish_contact', (array) $user->roles, true))
             || (array) $user->roles === [] || array_diff((array) $user->roles, self::PORTAL_ROLES) !== []
             // Any capability granted to the account itself, rather than through a portal role, is refused too.
             || array_diff(array_keys(array_filter((array) $user->caps)), self::PORTAL_ROLES) !== []) {

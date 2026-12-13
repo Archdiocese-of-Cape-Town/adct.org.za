@@ -29,6 +29,7 @@ final class EventCandidateRepository extends AbstractRepository
         'ai_model' => '%s',
         'match_event_id' => '%d',
         'match_kind' => '%s',
+        'source' => '%s',
         'status' => '%s',
         'confirmed_by' => '%s',
         'confirmed_at' => '%s',

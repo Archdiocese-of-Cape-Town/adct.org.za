@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Unit\Architecture;
 
 use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
+use ADCT\ParishIntake\Review\Portal\ParishPortal;
 use ADCT\ParishIntake\Review\ReviewQueuePage;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -79,7 +80,7 @@ final class HookRegistrationTest extends TestCase
     /** WordPress runs a form posted to admin-post.php only through `admin_post_<action>`; a bare action name never fires. */
     public function testEveryReviewScreenPostHandlerIsHookedUnderAdminPost(): void
     {
-        foreach ([ReviewQueuePage::class => 'reviewQueuePage', FrontEndApprovalQueue::class => 'frontEndApprovalQueue'] as $class => $getter) {
+        foreach ([ReviewQueuePage::class => 'reviewQueuePage', FrontEndApprovalQueue::class => 'frontEndApprovalQueue', ParishPortal::class => 'parishPortal'] as $class => $getter) {
             foreach ((new ReflectionClass($class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
                 if (str_starts_with($method->getName(), 'handle')) {
                     $target = ' ' . $getter . '()->' . $method->getName();

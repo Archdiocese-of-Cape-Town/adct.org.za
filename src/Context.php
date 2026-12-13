@@ -315,11 +315,13 @@ final class Context
                 $this->auditLog()
             ),
             $this->eventValidator(),
-            // Issue #200 is open: a verified contact's change still waits for review.
-            new Publish\ReviewRequiredPublicationAuthority(),
+            $this->publicationAuthority(),
             $this->contacts()
         );
     }
+
+    /** ADR 0023: issue #200 is open, so a verified contact's change still waits for review. One policy for the publisher and the portal. */
+    public function publicationAuthority(): Publish\PublicationAuthorityInterface { return $this->services[__FUNCTION__] ??= new Publish\ReviewRequiredPublicationAuthority(); }
 
     // Public: listing, single event page and the ICS feed.
     public function publicIcsFeed(): Public\IcsFeed { return $this->services[__FUNCTION__] ??= new Public\IcsFeed($this->clock(), $this->listingGeneration(), new Core\Events\IcsCalendar()); }
@@ -388,6 +390,25 @@ final class Context
     public function frontEndApprovalQueue(): Review\FrontEndApprovalQueue
     {
         return $this->services[__FUNCTION__] ??= new Review\FrontEndApprovalQueue($this->reviewQueue(), $this->candidatePublisher(), $this->reviewQueuePolicy(), $this->candidateEditValidator());
+    }
+
+    /** E9 / ADR 0028: My events for signed-in parish contacts. */
+    public function portalRepository(): Review\Portal\PortalRepository
+    {
+        return $this->services[__FUNCTION__] ??= new Review\Portal\PortalRepository($this->database(), new Intake\EventCandidateStore($this->candidates()), $this->auditLog(), $this->clock());
+    }
+
+    public function parishPortal(): Review\Portal\ParishPortal
+    {
+        return $this->services[__FUNCTION__] ??= new Review\Portal\ParishPortal(
+            $this->portalRepository(),
+            $this->candidateEditValidator(),
+            $this->actionTokenRateLimiter(),
+            $this->candidatePublisher(),
+            $this->publicationAuthority(),
+            $this->contacts(),
+            $this->magicLinkLoginRequestPage()
+        );
     }
 
     // Mail.

@@ -56,6 +56,7 @@ final class CandidateEditForm
      * @param list<array<string, mixed>> $parishes the parishes this person may choose
      * @param array<string, string|int> $hidden hidden fields, `action` included
      * @param string|null $unparsedDateSentence #167: asked as an acknowledgement on an approvable row
+     * @param string|null $submitOnly ADR 0028 portal: one submit button with this label; no featured, status or decision controls
      */
     public function render(
         array $inputs,
@@ -67,8 +68,10 @@ final class CandidateEditForm
         bool $editable,
         bool $canApprove,
         ?string $unparsedDateSentence = null,
-        string $rejectLabel = 'Reject'
+        string $rejectLabel = 'Reject',
+        ?string $submitOnly = null
     ): void {
+        $portal = $submitOnly !== null;
         $readonly = $editable ? '' : 'readonly';
         $disabled = $editable ? '' : 'disabled';
         $contact = is_array($inputs['contact'] ?? null) ? $inputs['contact'] : [];
@@ -98,15 +101,15 @@ final class CandidateEditForm
                         <?php $this->closeRow('all_day', []); ?>
                     <?php endif; ?>
                 <?php endforeach; ?>
-                <?php $this->openRow('parish_id', 'Parish'); ?>
+                <?php $this->openRow('parish_id', 'Parish', $errors); ?>
                     <select name="parish_id" id="adct-pi-field-parish_id" <?php echo $disabled; ?>>
                         <?php $this->parishOptions($parishes, self::str($inputs, 'parish_id')); ?>
                     </select>
-                <?php $this->closeRow('parish_id', []); ?>
-                <?php $this->openRow('venue_id', 'Venue'); ?>
+                <?php $this->closeRow('parish_id', $errors); ?>
+                <?php $this->openRow('venue_id', 'Venue', $errors); ?>
                     <input type="number" name="venue_id" id="adct-pi-field-venue_id" min="1" class="small-text"
                         value="<?php echo esc_attr(self::str($inputs, 'venue_id')); ?>" <?php echo $disabled; ?> />
-                <?php $this->closeRow('venue_id', [], 'A venue belonging to the parish above. Leave it blank to use the venue named in the description.'); ?>
+                <?php $this->closeRow('venue_id', $errors, 'A venue belonging to the parish above. Leave it blank to use the venue named in the description.'); ?>
                 <?php $this->openRow('event_type', 'Event type', $errors); ?>
                     <input type="text" name="event_type" id="adct-pi-field-event_type" value="<?php echo esc_attr(self::str($inputs, 'event_type')); ?>"
                         maxlength="50" <?php echo $readonly . ' ' . self::invalid('event_type', $errors); ?> />
@@ -118,21 +121,27 @@ final class CandidateEditForm
                             value="<?php echo esc_attr(CandidateFieldSet::stringValue($contact[substr($name, 8)] ?? '')); ?>" <?php echo $attributes . ' ' . $readonly; ?> />
                     <?php $this->closeRow($name, $errors); ?>
                 <?php endforeach; ?>
-                <?php $this->openRow('featured', 'Featured'); ?>
-                    <label><input type="checkbox" name="featured" id="adct-pi-field-featured" value="1" <?php echo $disabled . ' ' . self::checked($inputs, 'featured'); ?> /> Show this event prominently</label>
-                <?php $this->closeRow('featured', []); ?>
-                <?php $this->select('status_flag', 'Status', self::STATUS_FLAGS, self::str($inputs, 'status_flag', 'scheduled'), $disabled); ?>
+                <?php if (! $portal) : ?>
+                    <?php $this->openRow('featured', 'Featured'); ?>
+                        <label><input type="checkbox" name="featured" id="adct-pi-field-featured" value="1" <?php echo $disabled . ' ' . self::checked($inputs, 'featured'); ?> /> Show this event prominently</label>
+                    <?php $this->closeRow('featured', []); ?>
+                    <?php $this->select('status_flag', 'Status', self::STATUS_FLAGS, self::str($inputs, 'status_flag', 'scheduled'), $disabled); ?>
+                <?php endif; ?>
                 <?php $this->recurrenceRows($inputs, $errors, $readonly, $disabled); ?>
                 <?php $this->textarea('exdates', 'Excluded dates', implode("\n", CandidateFieldSet::stringList($inputs['exdates'] ?? [])), 3, 30, $errors, $readonly, 'One day-first date per line, for example 12/10/2026.'); ?>
                 <?php $this->textarea('rdates', 'Extra dates', implode("\n", CandidateFieldSet::stringList($inputs['rdates'] ?? [])), 3, 30, $errors, $readonly, 'One day-first date per line, for a series that adds to its pattern.'); ?>
-                <?php $this->openRow('reason', 'Reason (rejection only)'); ?>
-                    <input type="text" name="reason" id="adct-pi-field-reason" maxlength="500" />
-                <?php $this->closeRow('reason', [], 'Recorded on the candidate and in the audit log when you reject.'); ?>
+                <?php if (! $portal) : ?>
+                    <?php $this->openRow('reason', 'Reason (rejection only)'); ?>
+                        <input type="text" name="reason" id="adct-pi-field-reason" maxlength="500" />
+                    <?php $this->closeRow('reason', [], 'Recorded on the candidate and in the audit log when you reject.'); ?>
+                <?php endif; ?>
             </tbody></table>
             <?php if ($editable && $canApprove) : // #167: inside the form, or the box submits nothing ?>
                 <?php $this->renderUnparsedDateAcknowledgement($unparsedDateSentence); ?>
             <?php endif; ?>
-            <?php if ($editable) : ?>
+            <?php if ($editable && $portal) : ?>
+                <p class="submit"><button type="submit" class="button button-primary"><?php echo esc_html($submitOnly); ?></button></p>
+            <?php elseif ($editable) : ?>
                 <p class="submit">
                     <button type="submit" class="button button-primary" name="save_mode" value="save">Save changes</button>
                     <?php if ($canApprove) : ?>

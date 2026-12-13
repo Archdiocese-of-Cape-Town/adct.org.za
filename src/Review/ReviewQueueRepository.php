@@ -111,7 +111,7 @@ final class ReviewQueueRepository
         [$where, $args] = $this->where($userId, $email, $reviewer, $search);
         $category = $this->category();
         [$retryEligibility, $retryArgs] = $this->retryEligibility($userId, $email);
-        $select = "SELECT c.*, m.sender_email, p.name AS parish_name, "
+        $select = "SELECT c.*, COALESCE(m.sender_email, c.confirmed_by) AS sender_email, p.name AS parish_name, "
             . "{$category} AS category, {$retryEligibility} FROM {$this->candidates} c "
             . "LEFT JOIN {$this->messages} m ON m.id = c.message_id "
             . "LEFT JOIN {$this->parishes} p ON p.id = c.parish_id {$where}";
@@ -135,7 +135,7 @@ final class ReviewQueueRepository
         [$where, $args] = $this->where($userId, $email, $reviewer, '');
         $args[] = $id;
         return $this->row($this->prepared(
-            "SELECT c.*, m.sender_email, p.name AS parish_name FROM {$this->candidates} c "
+            "SELECT c.*, COALESCE(m.sender_email, c.confirmed_by) AS sender_email, p.name AS parish_name FROM {$this->candidates} c "
             . "LEFT JOIN {$this->messages} m ON m.id = c.message_id "
             . "LEFT JOIN {$this->parishes} p ON p.id = c.parish_id {$where} AND c.id = %d",
             $args
@@ -739,6 +739,8 @@ final class ReviewQueueRepository
             . "WHEN c.status IN ('failed','expired','approved') THEN 'failed' "
             . "WHEN c.status = 'draft' AND m.confirmation_status IN ('failed','suppressed') THEN 'failed' "
             . "WHEN c.status IN ('draft','awaiting_submitter') THEN 'awaiting_submitter' "
+            // ADR 0028: a portal submission comes from a contact verified when it was sent, with no message.
+            . "WHEN c.status = 'awaiting_approval' AND c.source = 'portal' THEN 'approval' "
             . "WHEN c.status = 'awaiting_approval' AND {$unknown} THEN 'unknown_senders' "
             . "WHEN c.status = 'awaiting_approval' AND c.confidence < {$threshold} THEN 'low_confidence' "
             . "WHEN c.status = 'awaiting_approval' THEN 'approval' ELSE 'failed' END";

@@ -498,6 +498,10 @@ final class ReviewQueuePage extends AdminScreen
             // Not a parser problem: a person is typing this event in.
             array_unshift($warnings, 'A person entered this event by hand from the email.');
         }
+        $kind = CandidateReview::kindSentence($row);
+        if ($kind !== null) {
+            array_unshift($warnings, $kind);
+        }
         if (in_array($row['status'] ?? null, ['awaiting_approval', 'duplicate'], true) && ! $canApprove && $decidable) {
             $warnings[] = 'Manual resolution required before approval';
         }

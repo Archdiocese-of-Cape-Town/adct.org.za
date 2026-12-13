@@ -201,6 +201,7 @@ final class FrontEndApprovalQueue
                 )) . '" />'
                 : '') . '</td>'
                 . '<td><strong>#' . esc_html((string) $id) . ' ' . esc_html($this->review->title($row)) . '</strong>'
+                . (($kind = CandidateReview::kindSentence($row)) !== null ? '<br /><span class="description">' . esc_html($kind) . '</span>' : '')
                 . ($editable ? '<br /><a href="' . esc_url(add_query_arg(['adct_pi_edit' => $id], $this->currentUrl())) . '">'
                     . esc_html__('Edit before deciding', 'adct-parish-intake') . '</a>' : '') . '</td>'
                 . '<td>' . esc_html((string) ($row['parish_name'] ?: __('Unassigned parish', 'adct-parish-intake')))

@@ -119,4 +119,26 @@ If you have a WordPress login, you can work without email at all.
 
 The WordPress queue is always open. The email link is the short way in.
 
+## Changes and cancellations sent from My events
+
+A parish office can also send events from its **My events** page. These
+arrive in your queue under **Awaiting approval** like any other event. They
+have already been confirmed by the person who sent them, so they never wait
+for an emailed preview. A line under the title says what is asked:
+
+- *A change to published event #N.* The event is already live. Approving
+  publishes the change; until then the old details stay on the events page.
+- *A cancellation of published event #N; approving it marks the event
+  cancelled.* Approving marks the event **Cancelled** on the events page and
+  in calendars. Rejecting leaves it as it is.
+- *Sent from My events by* the address of the person who sent it.
+
+Only new events get an email notice. Changes and cancellations from My events
+are in the queue and in the reminder email, so check the queue for them.
+Approve, reject and **Edit before deciding** work as for any other event. An
+event can have only one change waiting at a time.
+
+You sign in to the approval queue page by link (no password). Your session
+lasts 30 days; after that, ask for a new link from the same page.
+
 See [Operator guide](operator-guide.md) for the full operating instructions.

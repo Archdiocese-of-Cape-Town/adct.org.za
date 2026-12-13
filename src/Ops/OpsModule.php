@@ -11,8 +11,10 @@ use ADCT\ParishIntake\Review\ReviewQueuePage;
 /** The Parish Intake menu, settings, health, roles and the portal-role limits on wp-admin. */
 final class OpsModule extends Module
 {
-    /** ADR 0007: a magic-link sign-in gets a long session for the two portal roles. Overridable with `ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS`. */
+    /** ADR 0007/0028: a parish contact's session. Overridable with `ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS`. */
     public const DEFAULT_AUTH_COOKIE_LIFETIME_DAYS = 365;
+    /** ADR 0028: a deanery approver can publish, so a shorter session. Overridable with `ADCT_PI_APPROVER_COOKIE_LIFETIME_DAYS`. */
+    public const DEFAULT_APPROVER_COOKIE_LIFETIME_DAYS = 30;
 
     private Context $context;
 
@@ -118,24 +120,34 @@ final class OpsModule extends Module
         }
     }
 
-    /** ADR 0007: only the two portal roles get the long cookie, so staff keep WordPress's own expiry. An absurd constant falls back to the default. */
+    /**
+     * ADR 0007/0028: only the two portal roles get a long cookie, so staff keep WordPress's own expiry. A deanery
+     * approver (also one who is a parish contact) gets the shorter approver lifetime. An absurd constant falls back.
+     */
     public function authCookieExpiration(int $expiration, int $userId, bool $remember = false): int
     {
-        $days = defined('ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS')
-            ? constant('ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS')
-            : self::DEFAULT_AUTH_COOKIE_LIFETIME_DAYS;
+        $user = get_userdata($userId);
+        if (! $user instanceof \WP_User || ! self::hasPortalRole($user)) {
+            return $expiration;
+        }
+        $approver = in_array('deanery_approver', $user->roles, true);
 
+        return self::lifetimeDays(
+            $approver ? 'ADCT_PI_APPROVER_COOKIE_LIFETIME_DAYS' : 'ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS',
+            $approver ? self::DEFAULT_APPROVER_COOKIE_LIFETIME_DAYS : self::DEFAULT_AUTH_COOKIE_LIFETIME_DAYS
+        ) * DAY_IN_SECONDS;
+    }
+
+    private static function lifetimeDays(string $constant, int $default): int
+    {
+        $days = defined($constant) ? constant($constant) : $default;
         if (! is_numeric($days) || (int) $days < 1) {
-            error_log(
-                '[ADCT Parish Intake] Ignoring ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS; using the default of '
-                . self::DEFAULT_AUTH_COOKIE_LIFETIME_DAYS . ' days.'
-            );
-            $days = self::DEFAULT_AUTH_COOKIE_LIFETIME_DAYS;
+            error_log('[ADCT Parish Intake] Ignoring ' . $constant . '; using the default of ' . $default . ' days.');
+
+            return $default;
         }
 
-        $user = get_userdata($userId);
-
-        return $user instanceof \WP_User && self::hasPortalRole($user) ? (int) $days * DAY_IN_SECONDS : $expiration;
+        return (int) $days;
     }
 
     /** A portal role (parish contact or dean) without staff editing rights. */

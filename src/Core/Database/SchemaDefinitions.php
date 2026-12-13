@@ -9,8 +9,9 @@ final class SchemaDefinitions
     /**
      * Versions 1-11 were the retired pre-release migration chain; 12 is the folded baseline (ADR 0026).
      * 13 adds inbound_messages.attempts and started_at (processing retry limit).
+     * 14 adds event_candidates.source ('email' or 'portal', ADR 0028).
      */
-    public const VERSION = 13;
+    public const VERSION = 14;
 
     /**
      * @return array<string, string> Map of table suffixes to dbDelta SQL templates.
@@ -215,6 +216,7 @@ CREATE TABLE {table_prefix}adct_pi_event_candidates (
     ai_model varchar(191) NULL,
     match_event_id bigint(20) unsigned NULL,
     match_kind varchar(20) NOT NULL DEFAULT 'new',
+    source varchar(20) NOT NULL DEFAULT 'email',
     status varchar(32) NOT NULL DEFAULT 'draft',
     confirmed_by varchar(191) NULL,
     confirmed_at datetime NULL,

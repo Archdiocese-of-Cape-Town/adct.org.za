@@ -5397,6 +5397,8 @@ ApprovalDecisionCheck::run($fail);
 require_once __DIR__ . '/ReviewQueueCheck.php';
 ReviewQueueCheck::run($fail);
 FrontEndApprovalQueueCheck::run($fail);
+require_once __DIR__ . '/ParishPortalCheck.php';
+ParishPortalCheck::run($fail);
 require_once __DIR__ . '/CandidateDetailCheck.php';
 CandidateDetailCheck::run($fail);
 require_once __DIR__ . '/AuditLogCheck.php';

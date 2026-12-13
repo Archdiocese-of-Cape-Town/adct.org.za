@@ -16,7 +16,7 @@ use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
 use Throwable;
 
 /**
- * The shortcode and block where a dean asks for a sign-in link (#72, ADR 0007). The form posts to
+ * The shortcode and block where a dean or a parish contact asks for a sign-in link (#72, ADR 0007, ADR 0028). The form posts to
  * admin-post.php, which runs `admin_post_nopriv_` for signed-out visitors. The answer is the same
  * whether or not the address has an account; only a rate limit is told apart, and the limiter runs
  * before the lookup. A portal account's request also issues a token and queues a mail, so it takes a
@@ -73,7 +73,7 @@ final class MagicLinkLoginRequestPage
         }
         wp_die(
             esc_html__(
-                'If that address belongs to a deanery approver, a sign-in link is on its way. '
+                'If that address belongs to a deanery approver or a parish contact, a sign-in link is on its way. '
                 . 'It works once and expires in 30 minutes. Archdiocese staff sign in with their password.',
                 'adct-parish-intake'
             ),
@@ -94,20 +94,20 @@ final class MagicLinkLoginRequestPage
                 new ActionTokenBinding(ActionTokenPurpose::LOGIN, 'user', (int) $user->ID, (string) $user->user_email)
             )->token();
             $url = ActionTokenEndpoint::urlForToken($token);
+            $place = LoginHandler::isApprover($user) ? __('the parish event approval queue', 'adct-parish-intake') : __('My events', 'adct-parish-intake');
+            $intro = sprintf(
+                /* translators: %s: the approval queue or My events. */
+                __('Somebody asked to sign in to %s with this address. If that was you, use the link below. The link works once and expires in 30 minutes.', 'adct-parish-intake'),
+                $place
+            );
             $result = $this->mailer->enqueue(new OutboundEmail(
                 (string) $user->user_email,
-                __('Your sign-in link for the parish approval queue', 'adct-parish-intake'),
-                '<p>' . esc_html__(
-                    'Somebody asked to sign in to the parish event approval queue with this address. '
-                    . 'If that was you, use the button below. The link works once and expires in 30 minutes.',
-                    'adct-parish-intake'
-                ) . '</p><p><a href="' . esc_url($url) . '">'
-                    . esc_html__('Sign in to the approval queue', 'adct-parish-intake') . '</a></p>',
-                __(
-                    'Somebody asked to sign in to the parish event approval queue with this address. '
-                    . 'If that was you, open the link below. The link works once and expires in 30 minutes.',
-                    'adct-parish-intake'
-                ) . "\n\n" . $url,
+                LoginHandler::isApprover($user)
+                    ? __('Your sign-in link for the parish approval queue', 'adct-parish-intake')
+                    : __('Your sign-in link for My events', 'adct-parish-intake'),
+                '<p>' . esc_html($intro) . '</p><p><a href="' . esc_url($url) . '">'
+                    . esc_html__('Sign in', 'adct-parish-intake') . '</a></p>',
+                $intro . "\n\n" . $url,
                 MailPriority::LOGIN_OR_CONFIRMATION,
                 'magic-link-login:' . hash('sha256', $token)
             ));
@@ -130,8 +130,7 @@ final class MagicLinkLoginRequestPage
         return '<div class="adct-approval-queue-login">'
             . ($notice === null ? '' : '<p class="adct-notice adct-notice-error">' . esc_html($notice) . '</p>')
             . '<p>' . esc_html__(
-                'Enter the email address you use for parish notices and we will send you a sign-in link '
-                . 'for the approval queue.',
+                'Enter the email address you use for parish notices and we will send you a sign-in link.',
                 'adct-parish-intake'
             ) . '</p>'
             . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">'

@@ -85,14 +85,14 @@ Parish Intake adds these WordPress roles and capabilities:
 | Intake manager (`adct_pi_intake_manager`) | Settings, directory, review, reports and event management. |
 | Intake reviewer (`adct_pi_intake_reviewer`) | Review, reports and event management. |
 | Editor | Review, reports and event management. The Parish Intake review access is **provisional** and the project owner may change it. |
-| Parish contact (`parish_contact`) | Read only; cannot use `wp-admin` or the admin bar. |
+| Parish contact (`parish_contact`) | Their own parishes' events on the **My events** page; cannot use `wp-admin` or the admin bar. |
 | Deanery approver (`deanery_approver`) | Deanery approval only; can open their scoped Review queue in `wp-admin`, but not other admin screens or the admin bar. |
 
 Assign a role from **Users → All Users → Edit** (or while adding a user). Role changes are additive: upgrades add missing Parish Intake capabilities and do not replace other capabilities already assigned to a role.
 
 A deanery approver must also have an active assignment to one or more deaneries. Manage these assignments from **Parish Intake → Deaneries**; a role without an active assignment cannot approve deanery items, so do not attempt direct database edits. An archdiocese reviewer with the `adct_pi_review` capability can approve items from any deanery, including parishes with no deanery.
 
-The parish portal, magic-link sign-in and its long-session policy are separate later work. Parish contacts still cannot use `wp-admin`; assigned deanery approvers can open only their Review queue.
+Parish contacts and deanery approvers sign in by emailed link (see below). Parish contacts still cannot use `wp-admin`; assigned deanery approvers can open only their Review queue.
 
 ## Review, approve and correct
 
@@ -264,7 +264,7 @@ After a submitter confirms, run **Parish Intake → Scheduled jobs → Queue app
 
 A deanery approver can work from a public page instead of `wp-admin`. Create one page, insert the **Approval queue** block, or put `[adct_approval_queue]` in the page content. Put `[adct_approval_queue_login]` on the same or a separate page: it shows the sign-in form for anyone not yet signed in. Neither needs a page template, a menu item or a capability; whoever holds the page can reach the page.
 
-A signed-out visitor sees only the sign-in form. There is no password and no account to create. The visitor enters their own email address and the plugin sends a sign-in link. The link works once, expires after **30 minutes**, and a GET only shows a confirmation page &mdash; signing in happens when the visitor presses the button on that page, so a link scanner that follows mail links cannot sign anyone in. Only a Deanery approver whose account holds nothing but the Deanery approver and Parish contact roles, with no capability granted to the account itself (as role-editor plugins can), can sign in by link. Archdiocese staff &mdash; anyone who can edit posts, manage options, review intake, manage settings or manage the directory &mdash; must sign in with their password (and two-factor authentication), and a link is neither sent to them nor honoured if one exists. Every request gets the same neutral "if that address belongs to a deanery approver" answer whether or not the account exists, so the form cannot be used to test for accounts. One device (IP address) can request 20 links an hour, and one address one link per clock minute; a request refused for the device does not count against the address.
+A signed-out visitor sees only the sign-in form. There is no password and no account to create. The visitor enters their own email address and the plugin sends a sign-in link. The link works once, expires after **30 minutes**, and a GET only shows a confirmation page &mdash; signing in happens when the visitor presses the button on that page, so a link scanner that follows mail links cannot sign anyone in. Only an account whose roles are Deanery approver and/or Parish contact, and nothing else, with no capability granted to the account itself (as role-editor plugins can), can sign in by link. Archdiocese staff &mdash; anyone who can edit posts, manage options, review intake, manage settings or manage the directory &mdash; must sign in with their password (and two-factor authentication), and a link is neither sent to them nor honoured if one exists. Every request gets the same neutral "if that address belongs to a deanery approver or a parish contact" answer whether or not the account exists, so the form cannot be used to test for accounts. One device (IP address) can request 20 links an hour, and one address one link per clock minute; a request refused for the device does not count against the address.
 
 The device limit reads `REMOTE_ADDR`. If the site sits behind a reverse proxy or CDN, every visitor then looks like the proxy and shares one limit. Name the proxy's addresses in `wp-config.php` so the plugin reads the visitor's address from `X-Forwarded-For` instead, and only when the request came from one of them:
 
@@ -278,13 +278,29 @@ Once signed in, a dean sees only the candidates, decisions and changes belonging
 
 The queue offers the same actions as the admin Review queue: approve, reject, and correct title, date, time and description before publishing. Selecting up to 25 items approves or rejects them together. **Recent changes** lists changes to the dean's own events, and each row has an **Ask to revert** button rather than a revert link: pressing it never changes an event, and the page says it has asked for a confirmation email before reverting. Every action is re-checked on submit, and every request carries a nonce that is refused if it does not match.
 
-Sign-in sessions for these two roles last **365 days** so a dean is not asked for a link every week. This applies to Deanery approvers and Parish contacts only; Administrators and Editors keep the WordPress default. A technical operator can change it in `wp-config.php` with `ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS`, a whole number of days of 1 or more; if it is absent the default stands, and a value that is not a number, or fewer than 1 day, is written to the PHP error log and ignored in favour of the default. There is no upper limit in the code, so set a sensible figure yourself — a very large one leaves a signed-in dean signed in indefinitely:
+Parish contacts' sign-in sessions last **365 days**, so a parish office is not asked for a link every week. Deanery approvers' sessions last **30 days**, because a dean decides for other parishes too; an account with both roles gets the shorter one (ADR 0028). Administrators and Editors keep the WordPress default. A technical operator can change them in `wp-config.php`: `ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS` for parish contacts and `ADCT_PI_APPROVER_COOKIE_LIFETIME_DAYS` for deanery approvers, each a whole number of days of 1 or more. If one is absent its default stands, and a value that is not a number, or fewer than 1 day, is written to the PHP error log and ignored in favour of the default. There is no upper limit in the code, so set a sensible figure yourself — a very large one leaves a signed-in person signed in indefinitely:
 
 ```php
 define('ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS', 365);
+define('ADCT_PI_APPROVER_COOKIE_LIFETIME_DAYS', 30);
 ```
 
 Every sign-in link mail passes through the same capped outbound queue as all other plugin mail, and no details of the queue are shown on the public pages.
+
+## Parish contacts manage their events (My events)
+
+Create one page and insert the **My parish events** block, or put `[adct_my_events]` in the page content. A signed-out visitor sees the same sign-in form as the approval queue; the sign-in mail for a parish contact is titled "Your sign-in link for My events".
+
+To give a parish office access, create a WordPress user with the **Parish contact** role (and no other role) and the same email address as a **verified** contact of the parish (the **Contacts** section of the parish's edit screen in **Parish Intake → Parishes**, or the Senders screen). The account sees every active parish where that address is a verified contact. There is no invite screen yet, and nothing to link by hand: a contact row with the account's address counts until another account is linked to it.
+
+On the page the contact sees their parishes' published events from the last 30 days onwards, and their submissions still waiting for approval or confirmation. They can:
+
+- **Submit a new event** with the same form a reviewer uses to correct an event (no Featured or Status fields).
+- **Edit** a published event. The change waits in the approval queue; the event stays as it is until a dean or reviewer approves it.
+- **Cancel** a published event. This asks for a cancellation; once approved, the event shows as cancelled on the events page and in calendars.
+- **Duplicate** an event, which opens the submit form filled in from it.
+
+Every submission is recorded as the contact's own confirmation (in the audit log and on the candidate), so it skips the emailed preview and goes straight to the approval queue. Nothing from My events is published without approval. An event can have only one change waiting at a time, and each account can send 10 submissions an hour. Every request re-checks that the account is a parish contact of that event's parish.
 
 ## Add or change a parish
 

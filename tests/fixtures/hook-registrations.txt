@@ -62,6 +62,8 @@ action admin_post_adct_pi_front_queue_revert 10 1 frontEndApprovalQueue()->handl
 action admin_post_adct_pi_front_queue_save 10 1 frontEndApprovalQueue()->handleSave
 action admin_post_adct_pi_health_check_now 10 1 healthPage()->handleCheckNow
 action admin_post_adct_pi_parish_contact 10 1 parishesPage()->handleContactAction
+action admin_post_adct_pi_portal_cancel 10 1 parishPortal()->handleCancel
+action admin_post_adct_pi_portal_submit 10 1 parishPortal()->handleSubmit
 action admin_post_adct_pi_promote_event_source_material 10 1 eventEditor()->handlePromoteSourceMaterial
 action admin_post_adct_pi_remove_event_source_material 10 1 eventEditor()->handleRemoveSourceMaterial
 action admin_post_adct_pi_reprocess_inbound_messages 10 1 inboundMessagesPage()->handleReprocess
@@ -92,6 +94,7 @@ action init 10 1 publicEventListing()->register
 action init 10 1 JobScheduler::scheduleMissingEvents
 action init 11 1 frontEndApprovalQueue()->register
 action init 11 1 magicLinkLoginRequestPage()->register
+action init 11 1 parishPortal()->register
 action init 12 1 publicEventPage()->register
 action init 20 1 OpsModule::checkHealthAlerts
 action manage_adct_event_posts_columns 10 1 eventEditor()->filterColumns

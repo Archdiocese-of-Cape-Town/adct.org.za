@@ -35,36 +35,45 @@ final class OpsModuleTest extends TestCase
             PHP);
     }
 
-    public function testPortalUsersGetTheLongCookieAndOthersKeepTheWordPressDefault(): void
+    public function testParishContactsGetAYearApproversAMonthAndOthersKeepTheWordPressDefault(): void
     {
         $GLOBALS['ops_users'] = [
             1 => new \WP_User(1, ['parish_contact']),
             2 => new \WP_User(2, ['deanery_approver']),
             3 => new \WP_User(3, ['editor']),
+            4 => new \WP_User(4, ['parish_contact', 'deanery_approver']),
         ];
         $module = new OpsModule();
 
         self::assertSame(365 * 86400, $module->authCookieExpiration(172800, 1));
-        self::assertSame(365 * 86400, $module->authCookieExpiration(172800, 2, true));
+        self::assertSame(30 * 86400, $module->authCookieExpiration(172800, 2, true));
         self::assertSame(172800, $module->authCookieExpiration(172800, 3));
         self::assertSame(172800, $module->authCookieExpiration(172800, 99));
+        // Approval power decides: a dean who is also a parish contact gets the shorter session.
+        self::assertSame(30 * 86400, $module->authCookieExpiration(172800, 4));
     }
 
     public function testAnInvalidLifetimeConstantFallsBackToTheDefaultAndIsLogged(): void
     {
         define('ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS', 'zero');
-        $GLOBALS['ops_users'] = [1 => new \WP_User(1, ['parish_contact'])];
+        define('ADCT_PI_APPROVER_COOKIE_LIFETIME_DAYS', -3);
+        $GLOBALS['ops_users'] = [1 => new \WP_User(1, ['parish_contact']), 2 => new \WP_User(2, ['deanery_approver'])];
 
         self::assertSame(365 * 86400, (new OpsModule())->authCookieExpiration(60, 1));
-        self::assertStringContainsString('Ignoring ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS', implode("\n", $GLOBALS['adct_ops_log'] ?? []));
+        self::assertSame(30 * 86400, (new OpsModule())->authCookieExpiration(60, 2));
+        $log = implode("\n", $GLOBALS['adct_ops_log'] ?? []);
+        self::assertStringContainsString('Ignoring ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS', $log);
+        self::assertStringContainsString('Ignoring ADCT_PI_APPROVER_COOKIE_LIFETIME_DAYS', $log);
     }
 
-    public function testAValidLifetimeConstantIsHonoured(): void
+    public function testEachLifetimeConstantIsHonouredForItsOwnRoleOnly(): void
     {
-        define('ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS', 30);
-        $GLOBALS['ops_users'] = [1 => new \WP_User(1, ['deanery_approver'])];
+        define('ADCT_PI_AUTH_COOKIE_LIFETIME_DAYS', 90);
+        define('ADCT_PI_APPROVER_COOKIE_LIFETIME_DAYS', 7);
+        $GLOBALS['ops_users'] = [1 => new \WP_User(1, ['parish_contact']), 2 => new \WP_User(2, ['deanery_approver'])];
 
-        self::assertSame(30 * 86400, (new OpsModule())->authCookieExpiration(60, 1));
+        self::assertSame(90 * 86400, (new OpsModule())->authCookieExpiration(60, 1));
+        self::assertSame(7 * 86400, (new OpsModule())->authCookieExpiration(60, 2));
     }
 
     public function testTheAdminBarIsHiddenOnlyForPortalUsersWithoutEditingRights(): void

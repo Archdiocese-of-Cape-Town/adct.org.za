@@ -6,6 +6,7 @@ use ADCT\ParishIntake\Context;
 use ADCT\ParishIntake\Module;
 use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\Review\Login\MagicLinkLoginRequestPage;
+use ADCT\ParishIntake\Review\Portal\ParishPortal;
 
 final class ReviewModule extends Module
 {
@@ -14,6 +15,7 @@ final class ReviewModule extends Module
         $page = $c->reviewQueuePage(...);
         $queue = $c->frontEndApprovalQueue(...);
         $login = $c->magicLinkLoginRequestPage(...);
+        $portal = $c->parishPortal(...);
 
         $c->reviewerNotificationPreference()->registerHooks();
         self::hook('admin_enqueue_scripts', $page, 'enqueueDetailAssets');
@@ -40,6 +42,10 @@ final class ReviewModule extends Module
         self::hook('admin_post_' . MagicLinkLoginRequestPage::ACTION, $login, 'handleRequest');
         // Signed-out deans are the point: admin-post.php runs only the nopriv hook for them.
         self::hook('admin_post_nopriv_' . MagicLinkLoginRequestPage::ACTION, $login, 'handleRequest');
+        // E9 / ADR 0028: My events for signed-in parish contacts; signed-out posts get no handler.
+        self::hook('init', $portal, 'register', 11);
+        self::hook('admin_post_' . ParishPortal::SUBMIT_ACTION, $portal, 'handleSubmit');
+        self::hook('admin_post_' . ParishPortal::CANCEL_ACTION, $portal, 'handleCancel');
         self::hook('admin_post_' . AttachmentImageEndpoint::ACTION, $c->attachmentImageEndpoint(...), 'handleRequest');
     }
 }

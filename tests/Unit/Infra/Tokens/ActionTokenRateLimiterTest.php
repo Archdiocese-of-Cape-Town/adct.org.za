@@ -54,6 +54,24 @@ final class ActionTokenRateLimiterTest extends TestCase
         self::assertFalse($limiter->allowRequest('last@example.test', '203.0.113.5'));
     }
 
+    /** ADR 0028: My events allows a small hourly number of submissions per user, each user separately. */
+    public function testPortalSubmissionsAreCappedPerUserPerHour(): void
+    {
+        $store = new InMemoryActionTokenRateLimitStore();
+        $clock = new RateLimitTestClock();
+        $limiter = new ActionTokenRateLimiter($store, $clock, self::SECRET);
+
+        for ($index = 0; $index < ActionTokenRateLimiter::PORTAL_SUBMISSION_LIMIT; ++$index) {
+            self::assertTrue($limiter->allowPortalSubmission(7));
+        }
+        self::assertFalse($limiter->allowPortalSubmission(7));
+        self::assertTrue($limiter->allowPortalSubmission(8), 'Another contact has their own allowance.');
+        self::assertFalse($limiter->allowPortalSubmission(0), 'No user, no submission.');
+
+        $clock->advance('+1 hour');
+        self::assertTrue($limiter->allowPortalSubmission(7));
+    }
+
     public function testRateLimitKeysAreHashedAndBucketsResetAfterOneHour(): void
     {
         $store = new InMemoryActionTokenRateLimitStore();
