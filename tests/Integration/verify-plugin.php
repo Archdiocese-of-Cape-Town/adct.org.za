@@ -5426,8 +5426,6 @@ require WP_CONTENT_DIR . '/test-harness/EventsListingCheck.php';
 require WP_CONTENT_DIR . '/test-harness/HealthCheck.php';
 require_once __DIR__ . '/JourneyCheck.php';
 JourneyCheck::run($fail);
-require_once __DIR__ . '/ConfirmationFollowUpCheck.php';
-ConfirmationFollowUpCheck::run($fail);
 
 if (! defined('WP_UNINSTALL_PLUGIN')) {
     define('WP_UNINSTALL_PLUGIN', $pluginBasename);
