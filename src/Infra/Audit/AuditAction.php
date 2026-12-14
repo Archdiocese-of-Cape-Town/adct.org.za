@@ -43,6 +43,18 @@ enum AuditAction: string
     case SOURCE_MATERIAL_PROMOTED = 'source_material_promoted';
     /** Source material taken back out of public view; the file stays and can be promoted again. */
     case SOURCE_MATERIAL_REMOVED = 'source_material_removed';
+    /** The submitter replied to a confirmation email; details list the fields the reply changed (ADR 0029). */
+    case SUBMITTER_REPLIED = 'submitter_replied';
+    /** Nobody confirmed in time: the draft became `expired` and its links were revoked (ADR 0029). */
+    case CONFIRMATION_EXPIRED = 'confirmation_expired';
+    /** A directory manager gave a contact a My events account and sent them a sign-in link (ADR 0029). */
+    case CONTACT_INVITED = 'contact_invited';
+    /** A directory manager ended every session and unused sign-in link of a contact's account (ADR 0029). */
+    case CONTACT_SIGNED_OUT = 'contact_signed_out';
+    /** The parish reminder job queued an "any events?" email to an overdue parish (ADR 0030). */
+    case PARISH_REMINDED = 'parish_reminded';
+    /** A directory manager logged a phone call, visit or email to a parish, with its outcome (ADR 0030). */
+    case FOLLOW_UP_RECORDED = 'follow_up_recorded';
 
     /**
      * Filter dropdown labels, keyed by action value.
@@ -93,6 +105,12 @@ enum AuditAction: string
             self::CANDIDATE_CONFIRMATION_RESENT => 'Confirmation preview resent',
             self::SOURCE_MATERIAL_PROMOTED => 'Source material published with event',
             self::SOURCE_MATERIAL_REMOVED => 'Source material taken off the event',
+            self::SUBMITTER_REPLIED => 'Submitter replied with changes',
+            self::CONFIRMATION_EXPIRED => 'Confirmation expired',
+            self::CONTACT_INVITED => 'Contact invited to My events',
+            self::CONTACT_SIGNED_OUT => 'Contact signed out everywhere',
+            self::PARISH_REMINDED => 'Overdue parish reminded',
+            self::FOLLOW_UP_RECORDED => 'Parish follow-up recorded',
         };
     }
 }

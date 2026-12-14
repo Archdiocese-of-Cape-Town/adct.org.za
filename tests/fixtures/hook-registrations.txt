@@ -2,9 +2,11 @@ activation adct-parish-intake.php 0 0 ADCT\ParishIntake\Plugin::activate
 deactivation adct-parish-intake.php 0 0 ADCT\ParishIntake\Plugin::deactivate
 action adct_event_type_add_form_fields 10 1 eventTypeKeywords()->renderAddField
 action adct_event_type_edit_form_fields 10 1 eventTypeKeywords()->renderEditField
+action adct_pi_job_confirmation_follow_ups 10 1 job:confirmation_follow_ups
 action adct_pi_job_expand_occurrences 10 1 job:expand_occurrences
 action adct_pi_job_framework_heartbeat 10 1 job:framework_heartbeat
 action adct_pi_job_monitoring 10 1 job:monitoring
+action adct_pi_job_parish_reminders 10 1 job:parish_reminders
 action adct_pi_job_poll_mailboxes 10 1 job:poll_mailboxes
 action adct_pi_job_process_inbound_messages 10 1 job:process_inbound_messages
 action adct_pi_job_queue_approval_notices 10 1 job:queue_approval_notices
@@ -27,6 +29,7 @@ action admin_init 10 1 outboundMailPage()->maybeHandleSettings
 action admin_menu 10 1 parserPage()->registerMenu
 action admin_menu 10 1 deaneriesPage()->registerMenu
 action admin_menu 10 1 parishesPage()->registerMenu
+action admin_menu 10 1 overdueParishesPage()->registerMenu
 action admin_menu 10 1 sendersPage()->registerMenu
 action admin_menu 10 1 sourcesPage()->registerMenu
 action admin_menu 10 1 mailboxesPage()->registerMenu
@@ -61,7 +64,9 @@ action admin_post_adct_pi_front_approve_queue 10 1 frontEndApprovalQueue()->hand
 action admin_post_adct_pi_front_queue_revert 10 1 frontEndApprovalQueue()->handleRevertRequest
 action admin_post_adct_pi_front_queue_save 10 1 frontEndApprovalQueue()->handleSave
 action admin_post_adct_pi_health_check_now 10 1 healthPage()->handleCheckNow
+action admin_post_adct_pi_overdue_export 10 1 overdueParishesPage()->handleExport
 action admin_post_adct_pi_parish_contact 10 1 parishesPage()->handleContactAction
+action admin_post_adct_pi_parish_follow_up 10 1 overdueParishesPage()->handleRecordFollowUp
 action admin_post_adct_pi_portal_cancel 10 1 parishPortal()->handleCancel
 action admin_post_adct_pi_portal_submit 10 1 parishPortal()->handleSubmit
 action admin_post_adct_pi_promote_event_source_material 10 1 eventEditor()->handlePromoteSourceMaterial

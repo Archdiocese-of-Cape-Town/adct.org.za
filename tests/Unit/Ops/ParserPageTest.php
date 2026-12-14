@@ -94,6 +94,41 @@ namespace ADCT\ParishIntake\Tests\Unit\Ops {
             self::assertArrayHasKey('adct_parish_intake_openrouter_model', $options);
         }
 
+        public function testConfirmationReminderAndExpiryPeriodsAreSavedOrRefusedWhole(): void
+        {
+            $_POST = $this->settingsPost() + ['confirmation_reminder_days' => '4', 'confirmation_expiry_days' => '14'];
+            $this->page()->maybeHandleSettings();
+            self::assertSame(['4', '14'], [$GLOBALS['wpdb']->rows['adct_pi_confirmation_reminder_days'], $GLOBALS['wpdb']->rows['adct_pi_confirmation_expiry_days']]);
+
+            $_POST = ['ai_provider' => 'openrouter', 'confirmation_expiry_days' => '4'] + $this->settingsPost();
+            $page = $this->page();
+            $page->maybeHandleSettings();
+            self::assertSame('14', $GLOBALS['wpdb']->rows['adct_pi_confirmation_expiry_days']);
+            self::assertSame('none', $GLOBALS['wpdb']->rows['adct_parish_intake_ai_provider']);
+            self::assertSame('Confirmations must expire later than the reminder is sent. Nothing was saved.', $this->privateProperty($page, 'settingsSaveError'));
+        }
+
+        public function testParishReminderSettingsAreOffUntilTickedAndRefusedWholeWhenUnusable(): void
+        {
+            $_POST = $this->settingsPost() + ['parish_reminders_enabled' => '1', 'parish_default_cadence_days' => '45', 'parish_reminder_gap_days' => '21'];
+            $this->page()->maybeHandleSettings();
+            self::assertSame(['1', '45', '21'], [
+                $GLOBALS['wpdb']->rows['adct_pi_parish_reminders_enabled'],
+                $GLOBALS['wpdb']->rows['adct_pi_parish_default_cadence_days'],
+                $GLOBALS['wpdb']->rows['adct_pi_parish_reminder_gap_days'],
+            ]);
+
+            $_POST = $this->settingsPost() + ['parish_default_cadence_days' => '45', 'parish_reminder_gap_days' => '21'];
+            $this->page()->maybeHandleSettings();
+            self::assertSame('0', $GLOBALS['wpdb']->rows['adct_pi_parish_reminders_enabled'], 'An unticked box switches reminders off.');
+
+            $_POST = ['parish_reminders_enabled' => '1', 'parish_default_cadence_days' => '0', 'parish_reminder_gap_days' => '21'] + $this->settingsPost();
+            $page = $this->page();
+            $page->maybeHandleSettings();
+            self::assertSame('0', $GLOBALS['wpdb']->rows['adct_pi_parish_reminders_enabled']);
+            self::assertSame('The default parish cadence must be 1 to 365 days. Nothing was saved.', $this->privateProperty($page, 'settingsSaveError'));
+        }
+
         public function testASettingsSaveThatChangesNothingWritesNoAuditRow(): void
         {
             $_POST = $this->settingsPost();

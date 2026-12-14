@@ -132,6 +132,26 @@ final class ActionTokenStoreTest extends TestCase
         self::assertFalse($store->consume($hash, $binding, $now));
     }
 
+    public function testRevokeExpiresOnlyUnusedLiveTokensForTheSubjects(): void
+    {
+        $database = new ActionTokenStoreTestDatabase();
+        $database->queryResult = 3;
+        $store = new ActionTokenStore($database);
+        $now = new DateTimeImmutable('2026-09-25 02:03:04', new DateTimeZone('Africa/Johannesburg'));
+
+        self::assertSame(3, $store->revoke([ActionTokenPurpose::CONFIRM, ActionTokenPurpose::DENY], 'event_candidate', [4, 5, 4, 0], $now));
+        self::assertStringContainsString('SET expires_at = %s, updated_at = %s WHERE purpose IN (%s, %s) AND subject_type = %s AND subject_id IN (%d, %d)', $database->preparedQueries[0]['query']);
+        self::assertStringContainsString('AND used_at IS NULL AND expires_at > %s', $database->preparedQueries[0]['query']);
+        self::assertSame(
+            ['2026-09-25 00:03:04', '2026-09-25 00:03:04', 'confirm', 'deny', 'event_candidate', 4, 5, '2026-09-25 00:03:04'],
+            $database->preparedQueries[0]['arguments']
+        );
+        self::assertSame(0, $store->revoke([], 'event_candidate', [4], $now));
+        self::assertSame(0, $store->revoke([ActionTokenPurpose::LOGIN], 'user', [], $now));
+        self::assertSame(0, $store->revoke([ActionTokenPurpose::LOGIN], "user' OR 1=1", [4], $now));
+        self::assertCount(1, $database->preparedQueries);
+    }
+
     public function testDatabaseFailureDoesNotExposeTokenOrEmail(): void
     {
         $database = new ActionTokenStoreTestDatabase();

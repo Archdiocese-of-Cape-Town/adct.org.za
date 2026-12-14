@@ -19,7 +19,8 @@ final class ConfirmationRenderer
     private const NOT_IDENTIFIED = 'Not identified';
     private const INTRO = 'Highlighted details may be uncertain or missing. Where a detail is marked "not stated in the notice", the parser could not find it in your text and filled in a guess — please correct it. Confirm and Deny links now open a review page; the Edit link is not active yet.';
     private const APPROVAL = 'Every new event still needs approval by a dean or an Archdiocese reviewer.';
-    private const CONTACT = 'If any detail is wrong, contact events@adct.org.za. Replies to this message are not yet processed automatically.';
+    private const REPLY = 'To change the date, time or place, reply to this email with the corrected details, always including the date, for example "Date: 14/03/2027", "Time: 18:00" and "Venue: Parish hall". We will send you an updated preview to confirm.';
+    private const CONTACT = 'For anything else, contact events@adct.org.za.';
     private const WHY = 'You received this because an event notice was sent to events@adct.org.za with this address as the sender or a trusted Reply-To.';
     private const TABLE = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"';
 
@@ -37,9 +38,10 @@ final class ConfirmationRenderer
 
     /**
      * @param array<int, array{approve: string, deny: string, edit: string}> $links per candidate ID
+     * @param string $notice plain text shown first (a reminder, or what a reply changed); never markup
      * @return array{subject: string, html: string, text: string}
      */
-    public function render(ConfirmationBatch $batch, array $links, string $confirmAll): array
+    public function render(ConfirmationBatch $batch, array $links, string $confirmAll, string $notice = '', string $subject = self::SUBJECT): array
     {
         if ($batch->candidates === []) {
             throw new InvalidArgumentException('A confirmation preview email needs at least one candidate.');
@@ -56,12 +58,14 @@ final class ConfirmationRenderer
             self::TABLE . ' style="width:100%;max-width:640px;border-collapse:collapse;background-color:#ffffff;">',
             '<tr><td style="padding:28px 24px 12px;">',
             '<h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;color:#17324d;">Please review your event preview</h1>',
+            ...($notice === '' ? [] : ['<p style="margin:0 0 16px;padding:12px 14px;border-left:4px solid #385b78;background-color:#edf3f8;font-size:15px;line-height:1.5;">'
+                . $this->escape($notice) . '</p>']),
             '<p style="margin:0 0 16px;font-size:16px;line-height:1.5;">' . $found . '</p>',
             '<p style="margin:0 0 20px;padding:12px 14px;border-left:4px solid #d99a00;background-color:#fff4d6;font-size:14px;line-height:1.5;">'
                 . $this->escape(self::INTRO) . ' ' . self::APPROVAL . '</p>',
             '</td></tr>',
         ];
-        $text = ['Please review your event preview', '', $found, self::INTRO, self::APPROVAL, ''];
+        $text = ['Please review your event preview', '', ...($notice === '' ? [] : [$notice, '']), $found, self::INTRO, self::APPROVAL, ''];
 
         foreach ($batch->candidates as $index => $candidate) {
             $link = $links[$candidate->id] ?? throw new InvalidArgumentException('A confirmation preview candidate has no action links.');
@@ -121,17 +125,17 @@ final class ConfirmationRenderer
             . '<a href="' . $this->escape($confirmAll) . '" '
             . 'style="display:inline-block;padding:12px 18px;background-color:#285d3c;color:#ffffff;text-decoration:none;font-weight:bold;">'
             . 'Confirm all</a></p>'
-            . '<p style="margin:0;font-size:14px;line-height:1.5;">If any detail is wrong, contact ' . $mailto . '. '
-            . 'Replies to this message are not yet processed automatically.</p>'
+            . '<p style="margin:0 0 12px;font-size:14px;line-height:1.5;">' . $this->escape(self::REPLY) . '</p>'
+            . '<p style="margin:0;font-size:14px;line-height:1.5;">For anything else, contact ' . $mailto . '.</p>'
             . '</td></tr>'
             . '<tr><td style="padding:18px 24px;background-color:#edf3f8;font-size:12px;line-height:1.5;color:#46525c;">'
             . '<p style="margin:0 0 8px;">' . self::WHY . '</p>'
             . '<p style="margin:0;">Archdiocese of Cape Town · ' . $mailto . '</p>'
             . '</td></tr>'
             . '</table></td></tr></table></body></html>';
-        array_push($text, 'Confirm all: ' . $confirmAll, '', self::CONTACT, '', self::WHY, 'Archdiocese of Cape Town · events@adct.org.za');
+        array_push($text, 'Confirm all: ' . $confirmAll, '', self::REPLY, self::CONTACT, '', self::WHY, 'Archdiocese of Cape Town · events@adct.org.za');
 
-        return ['subject' => self::SUBJECT, 'html' => implode("\n", $html), 'text' => implode("\n", $text)];
+        return ['subject' => $subject, 'html' => implode("\n", $html), 'text' => implode("\n", $text)];
     }
 
     /**

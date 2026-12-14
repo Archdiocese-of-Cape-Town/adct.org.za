@@ -33,7 +33,7 @@ final class SchemaDefinitionsTest extends TestCase
 
     public function testSchemaVersionIsTheFoldedBaseline(): void
     {
-        self::assertSame(14, SchemaDefinitions::VERSION);
+        self::assertSame(16, SchemaDefinitions::VERSION);
     }
 
     public function testDataModelAnnouncesTheCurrentSchemaVersion(): void
@@ -123,5 +123,20 @@ final class SchemaDefinitionsTest extends TestCase
             'parish_id bigint(20) unsigned NULL,',
             SchemaDefinitions::statements()['adct_pi_follow_ups']
         );
+    }
+
+    public function testConfirmationThreadingAndFollowUpColumns(): void
+    {
+        $statements = SchemaDefinitions::statements();
+
+        self::assertStringContainsString('message_id varchar(191) NULL,', $statements['adct_pi_mail_queue']);
+        self::assertStringContainsString('KEY message_id (message_id)', $statements['adct_pi_mail_queue']);
+        self::assertStringContainsString('confirmation_sent_at datetime NULL,', $statements['adct_pi_inbound_messages']);
+        self::assertStringContainsString('confirmation_reminded_at datetime NULL,', $statements['adct_pi_inbound_messages']);
+    }
+
+    public function testParishesRecordWhenTheyWereLastHeardFrom(): void
+    {
+        self::assertStringContainsString('last_received_at datetime NULL,', SchemaDefinitions::statements()['adct_pi_parishes']);
     }
 }

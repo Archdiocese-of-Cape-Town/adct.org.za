@@ -24,7 +24,7 @@ use RuntimeException;
 final class ConfirmationComposer
 {
     /** Bumped only when the rendered email changes shape, so an older queue row can be told apart. */
-    public const TEMPLATE_FINGERPRINT_VERSION = 'e4.2-confirmation-preview-v1';
+    public const TEMPLATE_FINGERPRINT_VERSION = 'e4.2-confirmation-preview-v2';
 
     /** @var Closure(string): string */
     private Closure $linkFor;
@@ -93,9 +93,17 @@ final class ConfirmationComposer
         return hash('sha256', $payload);
     }
 
-    /** The queued email for this batch, threaded to the original when it had a usable Message-ID. */
-    public function compose(ConfirmationBatch $batch, string $recipient, string $groupKey): OutboundEmail
-    {
+    /**
+     * The queued email for this batch, threaded to the original when it had a usable Message-ID. A reminder
+     * or a reply's fresh preview passes a plain-text $notice and its own $subject.
+     */
+    public function compose(
+        ConfirmationBatch $batch,
+        string $recipient,
+        string $groupKey,
+        string $notice = '',
+        string $subject = ConfirmationRenderer::SUBJECT
+    ): OutboundEmail {
         $fingerprint = $this->fingerprint($batch, $recipient);
         $links = [];
         foreach ($batch->candidates as $candidate) {
@@ -106,7 +114,7 @@ final class ConfirmationComposer
             ];
         }
         $all = $this->link(ActionTokenPurpose::CONFIRM, 'inbound_message', $batch->messageId, $recipient);
-        $content = $this->renderer->render($batch, $links, $all);
+        $content = $this->renderer->render($batch, $links, $all, $notice, $subject);
 
         return new OutboundEmail(
             $recipient,

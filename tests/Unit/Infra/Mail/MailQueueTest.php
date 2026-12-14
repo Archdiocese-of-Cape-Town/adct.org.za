@@ -375,8 +375,30 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Mail {
                 'headers' => ['Content-Type: text/html; charset=UTF-8'],
                 'attachments' => [],
                 'alt_body' => 'This is an invented example.',
+                'message_id' => '',
             ], WordPress::$sent[0]);
             self::assertSame([], WordPress::$hooks['phpmailer_init']);
+        }
+
+        public function testDeliveryUsesTheStoredMessageId(): void
+        {
+            $queue = $this->queue();
+            $queued = $queue->enqueue($this->email('parish@example.test', MailPriority::APPROVER_OR_CHANGE));
+            $record = $this->repository->records[$queued->id];
+            $this->repository->records[$queued->id] = new MailQueueRecord(
+                $record->id,
+                $record->email,
+                $record->status,
+                $record->attempts,
+                $record->createdAt,
+                $record->updatedAt,
+                messageId: '<adct-pi.abc123@example.test>'
+            );
+
+            self::assertSame(MailQueueDispatchStatus::SENT, $queue->dispatchOne());
+            self::assertSame('<adct-pi.abc123@example.test>', WordPress::$sent[0]['message_id']);
+            self::assertSame([], WordPress::$hooks['phpmailer_init']);
+            self::assertSame('', WordPress::$mailer?->MessageID, 'The shared mailer must not hand our Message-ID to the next email.');
         }
 
         public function testTextOnlyEmailUsesPlainTextContentType(): void

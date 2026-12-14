@@ -20,6 +20,7 @@ use ADCT\ParishIntake\Directory\DeaneryRepository;
 use ADCT\ParishIntake\Directory\DirectoryImport;
 use ADCT\ParishIntake\Directory\ParishContactRepository;
 use ADCT\ParishIntake\Directory\ParishesPage;
+use ADCT\ParishIntake\Directory\PortalAccounts;
 use ADCT\ParishIntake\Directory\ParishRepository;
 use ADCT\ParishIntake\Directory\VenueRepository;
 use ADCT\ParishIntake\Directory\Venues;
@@ -29,6 +30,12 @@ use ADCT\ParishIntake\Infra\Audit\AuditEntry;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\Infra\Audit\AuditQuery;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
+use ADCT\ParishIntake\Review\Login\MagicLinkLoginRequestPage;
 use ADCT\ParishIntake\Intake\Admin\SourcesPage;
 use ADCT\ParishIntake\Ops\SubjectAuditPanel;
 use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
@@ -69,6 +76,31 @@ final class ParishesPageTest extends TestCase
         self::assertStringContainsString('tab=activity', $markup);
         self::assertStringContainsString('<strong>Reviewers only.</strong>', $markup);
         self::assertStringContainsString('<h2>Contacts</h2>', $markup);
+    }
+
+    /** ADR 0030: the parish screen offers its follow-up log and explains what a blank or 0 cadence means. */
+    public function testTheParishScreenOffersFollowUpsAndExplainsTheCadence(): void
+    {
+        $markup = $this->render('details');
+
+        self::assertStringContainsString('tab=follow_ups', $markup);
+        self::assertStringContainsString('>Follow-ups</a>', $markup);
+        self::assertStringContainsString('min="0" max="65535"', $markup);
+        self::assertStringContainsString('0 means it is not monitored', $markup);
+    }
+
+    public function testEachContactShowsWhenItWasLastHeardFrom(): void
+    {
+        $contacts = new PageContactStore();
+        $contacts->saveLink(3, 'office@parish.example.test', '', '', true, SenderTrust::VERIFIED, null, '2026-10-12 07:30:00');
+        $contacts->saveLink(3, 'priest@parish.example.test', '', '', true, SenderTrust::UNKNOWN, null, '2026-10-12 07:30:00');
+        $contacts->lastSeen[1] = '2026-10-11 22:30:00';
+
+        $markup = $this->render('details', null, $contacts);
+
+        self::assertStringContainsString('<th scope="col">Last heard from</th>', $markup);
+        self::assertStringContainsString('<td>2026-10-12</td>', $markup, 'Shown as the Johannesburg date.');
+        self::assertStringContainsString('<td>Never</td>', $markup);
     }
 
     /** The tab reads every contact of this parish, so the panel shows this parish's activity and nobody else's. */
@@ -116,6 +148,40 @@ final class ParishesPageTest extends TestCase
         self::assertStringContainsString('contact_saved=1', (string) $GLOBALS['adct_test_redirect']);
     }
 
+    /** ADR 0029: the invite re-reads the link and refuses an address nobody has verified, before any account is touched. */
+    public function testOnlyAVerifiedContactLinkCanBeInvited(): void
+    {
+        $contacts = new PageContactStore();
+        $contacts->saveLink(3, 'office@parish.example.test', '', '', false, SenderTrust::PENDING, null, '2026-10-12 07:30:00');
+        $writer = new PageAuditWriter();
+        $_POST = ['parish_id' => '3', 'contact_id' => '1', 'contact_action' => 'invite'];
+
+        try {
+            $this->page(null, $contacts, $writer, true)->handleContactAction();
+            self::fail('An unverified contact was invited.');
+        } catch (\AdctTestWpDie $refused) {
+            self::assertSame(400, $refused->status);
+            self::assertStringContainsString('Only a verified contact can be invited', $refused->getMessage());
+        }
+        self::assertSame('adct_pi_parish_contact_invite_3_1', $GLOBALS['adct_test_nonce_checks'][0]['action']);
+        self::assertSame([], $writer->writes);
+    }
+
+    /** A posted contact ID is only looked up inside the posted parish; another parish's contact is not found. */
+    public function testLogOutEverywhereNeedsTheContactLinkOfThatParish(): void
+    {
+        $contacts = new PageContactStore();
+        $contacts->saveLink(4, 'office@parish.example.test', '', '', false, SenderTrust::VERIFIED, null, '2026-10-12 07:30:00');
+        $_POST = ['parish_id' => '3', 'contact_id' => '1', 'contact_action' => 'signout'];
+
+        try {
+            $this->page(null, $contacts, new PageAuditWriter(), true)->handleContactAction();
+            self::fail('Another parish\'s contact was signed out.');
+        } catch (\AdctTestWpDie $refused) {
+            self::assertSame(404, $refused->status);
+        }
+    }
+
     /** Every exported cell passes the spreadsheet formula guard; a phone number keeps its leading plus. */
     public function testExportRowsFollowTheTemplateHeadersAndAreFormulaGuarded(): void
     {
@@ -142,12 +208,12 @@ final class ParishesPageTest extends TestCase
         self::assertSame(['url' => 'https://www.google.com/maps/', 'label' => 'Find on Google Maps'], ParishesPage::mapLink([]));
     }
 
-    private function render(string $tab, ?AuditLogRepository $reader = null): string
+    private function render(string $tab, ?AuditLogRepository $reader = null, ?ParishContactRepository $contacts = null): string
     {
         $_GET = ['action' => 'edit', 'id' => '3', 'tab' => $tab];
         ob_start();
         try {
-            $this->page($reader)->renderPage();
+            $this->page($reader, $contacts)->renderPage();
         } finally {
             $markup = (string) ob_get_clean();
         }
@@ -155,7 +221,7 @@ final class ParishesPageTest extends TestCase
         return $markup;
     }
 
-    private function page(?AuditLogRepository $reader = null, ?ParishContactRepository $contacts = null, ?AuditLogRepository $writer = null): ParishesPage
+    private function page(?AuditLogRepository $reader = null, ?ParishContactRepository $contacts = null, ?AuditLogRepository $writer = null, bool $accounts = false): ParishesPage
     {
         $database = new PageDirectoryDatabase();
         $clock = new PageClock();
@@ -177,7 +243,22 @@ final class ParishesPageTest extends TestCase
             new Venues($venues, $clock),
             $clock,
             new SourcesPage($sources, $parishes),
-            $reader === null ? null : new SubjectAuditPanel($reader, $clock, new DateTimeZone('Africa/Johannesburg'))
+            $reader === null ? null : new SubjectAuditPanel($reader, $clock, new DateTimeZone('Africa/Johannesburg')),
+            $accounts ? $this->accounts($contacts, $clock) : null
+        );
+    }
+
+    /** Never reached by these tests: the handler refuses before it calls the account service (PortalAccountsTest covers it). */
+    private function accounts(ParishContactRepository $contacts, ClockInterface $clock): PortalAccounts
+    {
+        $tokens = new ActionTokenService(new ActionTokenStore(new PageDirectoryDatabase()), $clock);
+        $mailer = $this->createStub(MailerInterface::class);
+
+        return new PortalAccounts(
+            $contacts,
+            new MagicLinkLoginRequestPage($tokens, new ActionTokenRateLimiter(new ActionTokenRateLimitStore(new PageDirectoryDatabase()), $clock), $mailer, $clock),
+            $tokens,
+            $clock
         );
     }
 }
@@ -247,6 +328,9 @@ final class PageContactStore extends ParishContactRepository
     /** @var array<int, array<string, mixed>> */
     private array $rows = [];
 
+    /** @var array<int, string> contact ID => last_seen_at */
+    public array $lastSeen = [];
+
     public function __construct()
     {
     }
@@ -258,7 +342,16 @@ final class PageContactStore extends ParishContactRepository
 
     public function findForParish(int $parishId): array
     {
-        return array_values(array_filter($this->rows, static fn (array $row): bool => $row['parish_id'] === $parishId));
+        $rows = array_filter($this->rows, static fn (array $row): bool => $row['parish_id'] === $parishId);
+
+        return array_values(array_map(fn (array $row): array => $row + ['last_seen_at' => $this->lastSeen[$row['id']] ?? null], $rows));
+    }
+
+    public function findLink(int $contactId, int $parishId): ?array
+    {
+        $row = $this->rows[$contactId] ?? null;
+
+        return $row !== null && $row['parish_id'] === $parishId ? $row : null;
     }
 
     public function saveLink(int $parishId, string $email, string $displayName, string $roleLabel, bool $receivesReminders, string $trust, ?string $verifiedAt, string $timestamp): void

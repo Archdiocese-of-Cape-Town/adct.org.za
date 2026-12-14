@@ -68,6 +68,22 @@ class ParishRepository extends DirectoryRepository
         return $this->fetchRows('SELECT id, name, slug, status FROM ' . $this->tableName() . ' ORDER BY name ASC, slug ASC, id ASC');
     }
 
+    /**
+     * ADR 0030: active parishes with what the overdue report needs, and when a contact was last heard from.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function findForMonitoring(): array
+    {
+        $prefix = $this->database->prefix();
+
+        return $this->fetchRows('SELECT p.id, p.name, p.expected_cadence_days, p.reminders_enabled, p.last_received_at, p.created_at,'
+            . " d.name AS deanery_name, (SELECT COUNT(*) FROM {$prefix}adct_pi_parish_contacts c WHERE c.parish_id = p.id"
+            . " AND c.receives_reminders = 1 AND c.trust IN ('unknown', 'verified')) AS reminder_contacts"
+            . ' FROM ' . $this->tableName() . " p LEFT JOIN {$prefix}adct_pi_deaneries d ON d.id = p.deanery_id"
+            . " WHERE p.status = 'active' ORDER BY p.name ASC, p.id ASC");
+    }
+
     /** @param list<int> $parishIds */
     public function updateDeaneryForParishes(array $parishIds, ?int $deaneryId, string $updatedAt): int
     {

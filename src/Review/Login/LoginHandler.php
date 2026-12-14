@@ -45,7 +45,7 @@ final class LoginHandler implements ActionTokenActionHandlerInterface
             summary: ($approver
                 ? __('Press the button below to sign in to the parish intake approval queue. ', 'adct-parish-intake')
                 : __('Press the button below to sign in to My events, where you can manage your parish events. ', 'adct-parish-intake'))
-                . __('This link can be used once and expires after 30 minutes.', 'adct-parish-intake'),
+                . __('This link can be used once.', 'adct-parish-intake'),
             submitLabel: __('Log in', 'adct-parish-intake')
         );
     }

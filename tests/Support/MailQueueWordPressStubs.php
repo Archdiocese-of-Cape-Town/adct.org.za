@@ -23,9 +23,12 @@ namespace ADCT\ParishIntake\Infra\Mail {
 
         function wp_mail($to, $subject, $message, $headers = [], $attachments = []): bool
         {
-            $mailer = new class () {
+            // One mailer for every call, like WordPress's global $phpmailer.
+            $mailer = MailQueueWordPressFixture::$mailer ??= new class () {
                 public string $AltBody = '';
+                public string $MessageID = '';
             };
+            $mailer->AltBody = ''; // wp_mail() clears the body but not MessageID.
 
             foreach (MailQueueWordPressFixture::$hooks['phpmailer_init'] ?? [] as $callback) {
                 $callback($mailer);
@@ -38,6 +41,7 @@ namespace ADCT\ParishIntake\Infra\Mail {
                 'headers' => $headers,
                 'attachments' => $attachments,
                 'alt_body' => $mailer->AltBody,
+                'message_id' => $mailer->MessageID,
             ];
 
             if (MailQueueWordPressFixture::$exception !== null) {
@@ -66,6 +70,7 @@ namespace ADCT\ParishIntake\Infra\Mail {
 
         public static bool $result = true;
         public static ?\Throwable $exception = null;
+        public static ?object $mailer = null;
 
         public static function reset(): void
         {
@@ -74,6 +79,7 @@ namespace ADCT\ParishIntake\Infra\Mail {
             self::$options = [];
             self::$result = true;
             self::$exception = null;
+            self::$mailer = null;
         }
 
         /** @return list<string> */

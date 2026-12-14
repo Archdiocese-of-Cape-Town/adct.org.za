@@ -64,8 +64,26 @@ A few things that help a great deal:
 | It is published | The event appears on the events page and in the calendar. |
 
 The preview email is the important one. It is a **question**, not a
-confirmation: nothing is done until you answer it. If you ignore it, the
-event stays a draft and is not published.
+confirmation: nothing is done until you answer it.
+
+**If a detail is wrong, you can reply.** Reply to the preview with the
+corrected date, time or place, always including the date, for example:
+
+```text
+Date: 14/03/2027
+Time: 18:00
+Venue: Parish hall
+```
+
+You get an **updated preview** back, saying what changed. Replying does not
+confirm the event: press **Yes, publish this** in the updated preview. Only a
+date, time or place can be changed by reply; for anything else, press
+**No, something is wrong** and send the notice again. If the preview listed
+several events, repeat the name of the event you are correcting.
+
+**If you do not answer**, you get one reminder after 3 days. After 10 days the
+event expires: its links stop working and it is not published. Send the
+notice again if you still want it on the events page.
 
 Check the spam folder if you have not heard back. The preview is sent to the
 address the notice came from, so it arrives in the same inbox.
@@ -77,7 +95,8 @@ address the notice came from, so it arrives in the same inbox.
 | Nothing arrived at all | Check the sending address is the parish's official office email. Personal addresses are not linked to a parish yet. |
 | No preview email after about 30 minutes | Check the spam folder. Then ask the website administrator to look at **Parish Intake → Inbox**. |
 | The preview has no event in it | The notice was probably all poster, or all Mass times and intentions. Write the event as text in the email body and send it again. |
-| The preview has the wrong date | Press **No, something is wrong** and send a corrected email, or reply telling the archdiocese what the real date is. |
+| The preview has the wrong date | Reply to the preview with the right date, for example `Date: 14/03/2027`, then confirm the updated preview. |
+| The preview links say they have expired | Nobody answered within 10 days, or you replied and a newer preview was sent. Use the newest preview, or send the notice again. |
 | A day or month is swapped | Rewrite the date with the month spelled out and send it again. `12/10/2026` is read as 12 October. |
 | An event is missing from the preview | Add it as its own paragraph with its own heading, so the parser cannot treat it as part of another section. |
 | The event is a photo of a poster only | The text has to be typed. Open the poster, read the date, time and place, and put them in the email body as text. |
@@ -89,7 +108,10 @@ address the notice came from, so it arrives in the same inbox.
 ## Using My events
 
 My events is a page on the archdiocese website for parish offices that have
-an account. Your account uses your parish office email address.
+an account. Your account uses your parish office email address. The
+archdiocese sets it up and sends you an email titled "You are invited to
+My events"; its **Sign in** link works once, within 72 hours. After that,
+or on another device:
 
 1. Open the My events page and enter your office email address.
 2. Open the sign-in email and press **Sign in**, then the button on the page
@@ -115,6 +137,28 @@ Things to know:
 - You can send up to 10 events or changes an hour.
 - You only see the parishes where your address is the parish's verified
   contact. If one is missing, ask the archdiocese.
+- If you lose a phone or laptop that is signed in, ask the archdiocese to
+  **log you out everywhere**. Every device is signed out and you sign in
+  again with a new link.
+
+## If we have not heard from you for a while
+
+The archdiocese expects to hear from each parish every so often, usually
+about once a month. If nothing has come in for longer than that, you may get
+a short email titled "Any events coming up at …?". It goes only to the
+parish addresses that the archdiocese has agreed to send reminders to, and
+never more often than about every two weeks. It has no links in it.
+
+- If you have events coming up, send your notice to `events@adct.org.za` as
+  usual, or use My events. That counts as hearing from you.
+- If you have nothing planned, you need not reply. A short reply saying so
+  is welcome.
+- To stop the reminders, or to change how often the archdiocese expects to
+  hear from your parish, ask the archdiocese.
+
+Emails from your parish office address count. An email from an address that
+is not linked to your parish does not, so if you change address, tell the
+archdiocese.
 
 ## About photographs of posters
 

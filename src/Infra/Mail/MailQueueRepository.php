@@ -22,8 +22,43 @@ class MailQueueRepository
     private const INTERRUPTED_ERROR_CODE = 'delivery_outcome_unknown_after_interruption';
     private const GROUP_KEY_PATTERN = '/\A[a-z0-9][a-z0-9._:-]{0,190}\z/D';
 
-    public function __construct(private readonly DatabaseConnection $database)
+    /** Our Message-ID shape: random, so it also works as an unguessable reference in a reply (ADR 0029). */
+    public const MESSAGE_ID_PATTERN = '/\\A<adct-pi\\.[a-f0-9]{32}@[A-Za-z0-9.-]{1,128}>\\z/D';
+
+    /** @param ?string $messageIdDomain the right-hand side of our Message-IDs; defaults to the site's host */
+    public function __construct(
+        private readonly DatabaseConnection $database,
+        private ?string $messageIdDomain = null
+    ) {
+    }
+
+    /**
+     * The emails sent with any of these Message-IDs (as found in a reply's In-Reply-To or References).
+     *
+     * @param list<string> $messageIds
+     * @return list<MailQueueRecord>
+     */
+    public function findByMessageIds(array $messageIds): array
     {
+        $ids = array_values(array_unique(array_filter(
+            $messageIds,
+            static fn (mixed $id): bool => is_string($id) && preg_match(self::MESSAGE_ID_PATTERN, $id) === 1
+        )));
+        if ($ids === []) {
+            return [];
+        }
+        $ids = array_slice($ids, 0, 20);
+        $this->database->clearLastError();
+        $rows = $this->database->getResults($this->database->prepare(
+            'SELECT * FROM ' . $this->tableName() . ' WHERE message_id IN ('
+            . implode(', ', array_fill(0, count($ids), '%s')) . ') ORDER BY id DESC LIMIT 20',
+            ...$ids
+        ));
+        if ($this->database->lastError() !== '') {
+            throw new RuntimeException('A mail queue Message-ID lookup failed.');
+        }
+
+        return array_map(fn (array $row): MailQueueRecord => $this->mapRecord($row), $rows);
     }
 
     public function findByRecipientAndGroupKey(string $recipient, string $groupKey): ?MailQueueRecord
@@ -421,10 +456,10 @@ class MailQueueRepository
         $errorSql = $status === MailQueueStatus::SUPPRESSED ? '%s' : 'NULL';
         $query = 'INSERT INTO ' . $this->tableName()
             . ' (recipient, subject, body_html, body_text, priority, group_key, thread_headers,'
-            . ' payload_fingerprint, status, attempts,'
+            . ' payload_fingerprint, message_id, status, attempts,'
             . ' next_attempt_at, sent_at, error, created_at, updated_at)'
             . ' VALUES (%s, %s, %s, %s, %d, ' . $groupKeySql . ', '
-            . $threadHeadersSql . ', ' . $payloadFingerprintSql . ', %s, 0, NULL, NULL, '
+            . $threadHeadersSql . ', ' . $payloadFingerprintSql . ', %s, %s, 0, NULL, NULL, '
             . $errorSql . ', %s, %s)'
             . ' ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)';
         $arguments = [
@@ -447,6 +482,7 @@ class MailQueueRepository
             $arguments[] = $email->payloadFingerprint;
         }
 
+        $arguments[] = $this->newMessageId();
         $arguments[] = $status->value;
 
         if ($status === MailQueueStatus::SUPPRESSED) {
@@ -519,6 +555,7 @@ class MailQueueRepository
         $threadHeadersJson = $row['thread_headers'] ?? null;
         $payloadFingerprint = $row['payload_fingerprint'] ?? null;
         $errorCode = $row['error'] ?? null;
+        $messageId = $row['message_id'] ?? null;
 
         if (
             $id < 1
@@ -528,6 +565,7 @@ class MailQueueRepository
             || ($threadHeadersJson !== null && ! is_string($threadHeadersJson))
             || ($payloadFingerprint !== null && ! is_string($payloadFingerprint))
             || ($errorCode !== null && ! is_string($errorCode))
+            || ($messageId !== null && (! is_string($messageId) || preg_match(self::MESSAGE_ID_PATTERN, $messageId) !== 1))
         ) {
             throw new RuntimeException('A stored mail queue row has invalid fields.');
         }
@@ -557,8 +595,21 @@ class MailQueueRepository
             $this->parseTimestamp($row['updated_at'] ?? null),
             $this->nullableTimestamp($row['next_attempt_at'] ?? null),
             $this->nullableTimestamp($row['sent_at'] ?? null),
-            $errorCode
+            $errorCode,
+            $messageId
         );
+    }
+
+    private function newMessageId(): string
+    {
+        if ($this->messageIdDomain === null) {
+            $host = function_exists('home_url') && function_exists('wp_parse_url') ? wp_parse_url(home_url(), PHP_URL_HOST) : null;
+            $this->messageIdDomain = is_string($host) && preg_match('/\\A[A-Za-z0-9.-]{1,128}\\z/D', $host) === 1
+                ? strtolower($host)
+                : 'adct-parish-intake.invalid';
+        }
+
+        return '<adct-pi.' . bin2hex(random_bytes(16)) . '@' . $this->messageIdDomain . '>';
     }
 
     private function tableName(): string

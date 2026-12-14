@@ -233,8 +233,10 @@ final class ContactService
     /**
      * Audits a contact change against the link it touched: the given row, else this address's link to the parish,
      * else its first row (0 when the address has none). A failed write is logged; the change itself has happened.
+     *
+     * @param array<string, scalar|null> $details extra facts for the audit row
      */
-    public function record(AuditAction $action, string $email, ?int $parishId = null, ?int $contactId = null): void
+    public function record(AuditAction $action, string $email, ?int $parishId = null, ?int $contactId = null, array $details = []): void
     {
         if ($this->audit === null || $this->actor === null) {
             return;
@@ -247,7 +249,7 @@ final class ContactService
                 'email' => $email,
                 'parish_id' => $parishId,
                 'trust' => SenderLookup::fromRows($email, $rows)->trust,
-            ]);
+            ] + $details);
         } catch (RuntimeException $failure) {
             error_log('[ADCT Parish Intake] The contact audit row could not be written (' . $failure->getMessage() . ').');
         }

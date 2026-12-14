@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Intake;
 
+use ADCT\ParishIntake\Confirm\ReplyWithChanges;
+use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Directory\ContactService;
+use ADCT\ParishIntake\Directory\ParishActivity;
 use ADCT\ParishIntake\Core\Directory\DirectorySnapshot;
 use ADCT\ParishIntake\Directory\SenderLearningService;
 use ADCT\ParishIntake\Core\Directory\SenderParishSuggester;
@@ -411,6 +414,105 @@ final class InboundMessageProcessingJobTest extends TestCase
         $job->beginRun();
 
         self::assertTrue($budget->allowsRequest(0.0));
+    }
+
+    public function testAReplyToAConfirmationEmailChangesThatDraftInsteadOfAddingNewOnes(): void
+    {
+        foreach (['Reply applied to event #7.' => 0, null => 1] as $note => $expectedCandidates) {
+            $note = $note === '' ? null : (string) $note;
+            $clock = new ProcessingClock();
+            $directory = new ProcessingDirectorySnapshotProvider(new DirectorySnapshot([], [], []));
+            $messages = new ProcessingMessageStore();
+            $storage = new ProcessingFileStorage();
+            $candidates = new ProcessingCandidateStore();
+            $replies = new class ($note) extends ReplyWithChanges {
+                /** @var list<int> */
+                public array $handled = [];
+
+                public function __construct(private readonly ?string $note)
+                {
+                }
+
+                public function handle(int $replyMessageId, Message $reply, ParseOutcome $outcome): ?string
+                {
+                    $this->handled[] = $replyMessageId;
+
+                    return $this->note;
+                }
+            };
+            $job = new InboundMessageProcessingJob(
+                $messages,
+                $storage,
+                new MimeMessageParser(),
+                static fn (): Pipeline => (new PipelineFactory($clock, $directory))->create(),
+                $candidates,
+                $directory,
+                $clock,
+                replies: $replies
+            );
+            $messages->add($this->message());
+            $storage->files['private-message.eml'] = $this->validEmail();
+
+            $job->processNext(null);
+
+            self::assertSame([self::MESSAGE_ID], $replies->handled);
+            self::assertSame('parsed', $messages->statuses[self::MESSAGE_ID]);
+            self::assertSame($note, $messages->errors[self::MESSAGE_ID]);
+            self::assertCount($expectedCandidates, $candidates->candidates[self::MESSAGE_ID] ?? []);
+        }
+    }
+
+    public function testAMessageRecordsWhenItsParishWasHeardFromButAnAutoReplyOrAFailureDoesNot(): void
+    {
+        foreach ([[false, null, 1], [true, null, 0], [false, new RuntimeException('down'), 1]] as [$autoReply, $failure, $calls]) {
+            $clock = new ProcessingClock();
+            $directory = new ProcessingDirectorySnapshotProvider(new DirectorySnapshot([], [], []));
+            $messages = new ProcessingMessageStore();
+            $storage = new ProcessingFileStorage();
+            $logger = new ProcessingFailureLogger();
+            $activity = new class ($failure) extends ParishActivity {
+                /** @var list<array{string, string}> */
+                public array $heard = [];
+
+                public function __construct(private readonly ?Throwable $failure)
+                {
+                }
+
+                public function heardFrom(string $email, DateTimeImmutable $at): void
+                {
+                    $this->heard[] = [$email, $at->format(DATE_ATOM)];
+                    if ($this->failure !== null) {
+                        throw $this->failure;
+                    }
+                }
+            };
+            $job = new InboundMessageProcessingJob(
+                $messages,
+                $storage,
+                new MimeMessageParser(),
+                static fn (): Pipeline => (new PipelineFactory($clock, $directory))->create(),
+                new ProcessingCandidateStore(),
+                $directory,
+                $clock,
+                failureLogger: $logger->logFailure(...),
+                activity: $activity
+            );
+            $messages->add($this->message(isAutoReply: $autoReply));
+            $storage->files['private-message.eml'] = $this->validEmail();
+
+            $job->processNext(null);
+
+            self::assertCount($calls, $activity->heard);
+            if ($calls === 1) {
+                self::assertSame(['notices@example.test', '2026-09-25T04:00:00+00:00'], $activity->heard[0]);
+            }
+            // Monitoring never stops the message being processed.
+            self::assertContains($messages->statuses[self::MESSAGE_ID], ['parsed', 'ignored']);
+            self::assertSame(
+                $failure === null ? [] : [InboundMessageProcessingFailure::CONTEXT_PARISH_ACTIVITY],
+                array_column($logger->failures, 'context')
+            );
+        }
     }
 
     public function testStoredAndDecodedFromMismatchFailsBeforeCandidateOrContactWrites(): void

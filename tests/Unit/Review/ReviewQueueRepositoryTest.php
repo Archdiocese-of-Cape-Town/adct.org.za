@@ -78,6 +78,7 @@ final class ReviewQueueRepositoryTest extends TestCase
         'low_confidence',
         'failed',
         'awaiting_submitter',
+        'expired',
         'recently_published',
         'recently_decided',
     ];
@@ -416,7 +417,7 @@ final class ReviewQueueRepositoryTest extends TestCase
         self::assertSame(4, $counts['awaiting_approval'], 'Every awaiting candidate is counted once, in the overlap.');
         self::assertSame(0, $counts['recently_published']);
         self::assertSame(
-            ['awaiting_approval', 'unknown_senders', 'low_confidence', 'failed', 'awaiting_submitter',
+            ['awaiting_approval', 'unknown_senders', 'low_confidence', 'failed', 'awaiting_submitter', 'expired',
                 'recently_published', 'recently_decided', 'recent_changes', 'primary_approval'],
             array_keys($counts),
             'Every tab must report a count, including the tabs that are not categories.'
@@ -2045,7 +2046,8 @@ final class ReviewQueueRepositoryTest extends TestCase
             $row['status'] === 'published' => 'recently_published',
             $row['status'] === 'rejected' => 'recently_decided',
             $awaiting && ($row['approved_by'] !== null || $row['decided_at'] !== null) => self::FALLBACK_LABEL,
-            in_array($row['status'], ['failed', 'expired', 'approved'], true) => self::FALLBACK_LABEL,
+            $row['status'] === 'expired' => 'expired',
+            in_array($row['status'], ['failed', 'approved'], true) => self::FALLBACK_LABEL,
             $row['status'] === 'draft' && in_array($row['confirmation'], ['failed', 'suppressed'], true) => self::FALLBACK_LABEL,
             in_array($row['status'], ['draft', 'awaiting_submitter'], true) => 'awaiting_submitter',
             $awaiting && ($row['source'] ?? 'email') === 'portal' => self::PRIMARY_APPROVAL_LABEL,

@@ -121,10 +121,12 @@ If somebody decides by email instead, they do not need the queue. See
 narrow results; counts then reflect that search. **Awaiting approval** is a
 scoped all-items view, while **Unknown senders** and **Low confidence** are
 disjoint priority categories (unknown sender takes precedence). **Failed**
-includes expired items, failed previews, unusual states and approvals still
-awaiting publication; **Awaiting submitter** includes unsent drafts and is
-read-only. **Recently published** and **Recent decisions** show only the past
-30 days. **Recent changes** is empty for now: the admin tab is a reserved
+includes failed previews, unusual states and approvals still awaiting
+publication; **Awaiting submitter** includes unsent drafts and is read-only.
+**Expired** lists events the parish never confirmed (see
+[Reminders and expiry](#reminders-and-expiry-for-unanswered-previews)); it is
+read-only and, like **Recently published** and **Recent decisions**, shows
+only the past 30 days. **Recent changes** is empty for now: the admin tab is a reserved
 placeholder, and the change trail lives on each event&rsquo;s own edit screen
 instead (see [Change history on an event](#change-history-on-an-event)).
 
@@ -291,7 +293,17 @@ Every sign-in link mail passes through the same capped outbound queue as all oth
 
 Create one page and insert the **My parish events** block, or put `[adct_my_events]` in the page content. A signed-out visitor sees the same sign-in form as the approval queue; the sign-in mail for a parish contact is titled "Your sign-in link for My events".
 
-To give a parish office access, create a WordPress user with the **Parish contact** role (and no other role) and the same email address as a **verified** contact of the parish (the **Contacts** section of the parish's edit screen in **Parish Intake → Parishes**, or the Senders screen). The account sees every active parish where that address is a verified contact. There is no invite screen yet, and nothing to link by hand: a contact row with the account's address counts until another account is linked to it.
+To give a parish office access, open the parish in **Parish Intake → Parishes**, find the contact in the **Contacts** section, and press **Invite to My events** in its **My events** column. The address must be **verified** first. The invitation:
+
+- creates a WordPress account with only the **Parish contact** role (or adds that role to an existing deanery approver's account), with no WordPress welcome email;
+- links every parish where that address is a contact to the account;
+- emails a sign-in link titled "You are invited to My events". It works once and lasts **72 hours**; after that the contact asks for a new link on the My events page.
+
+An address that already belongs to a staff account (an editor, a reviewer, an administrator) cannot be invited; use another address for My events. **Send a new invitation** sends a fresh link to an existing account.
+
+**Log out everywhere** (same column) ends every session of the contact's account on every device and cancels their unused sign-in links. Use it when a phone or laptop is lost or a person leaves the parish office; block or remove the address as well if they should not sign in again. It only ever acts on a My events account, never on a staff account. Both buttons are recorded in the parish's Activity tab.
+
+You can still create the user by hand: a WordPress user with the **Parish contact** role (and no other role) and the same email address as a verified contact. The account sees every active parish where that address is a verified contact.
 
 On the page the contact sees their parishes' published events from the last 30 days onwards, and their submissions still waiting for approval or confirmation. They can:
 
@@ -304,7 +316,7 @@ Every submission is recorded as the contact's own confirmation (in the audit log
 
 ## Add or change a parish
 
-An Administrator or Intake manager with the `adct_pi_manage_directory` capability can open **Parish Intake → Parishes**. The list searches name, slug, area and suburb, and can be filtered by kind, deanery and status. Use **Add parish** or select a parish name to edit it. The form includes its deanery and parent parish, address, coordinates, website, phone, expected cadence, reminders, status and notes.
+An Administrator or Intake manager with the `adct_pi_manage_directory` capability can open **Parish Intake → Parishes**. The list searches name, slug, area and suburb, and can be filtered by kind, deanery and status. Use **Add parish** or select a parish name to edit it. The form includes its deanery and parent parish, address, coordinates, website, phone, expected cadence, reminders, status and notes. Expected cadence and reminders are explained under [Follow up quiet parishes](#follow-up-quiet-parishes).
 
 The map helper opens OpenStreetMap at saved coordinates, or searches the saved address in Google Maps when coordinates are blank. Copy the latitude and longitude from the map into the form; geocoding is not automatic.
 
@@ -339,7 +351,8 @@ For a parish with no official source, the import also registers that office emai
 2. Open **Parish Intake → Senders** to search by email address or contact name, filter by trust, see all linked parishes, and link an address to another parish. Trust is shared by the address across all of its parish links.
 3. Use **Verify address** only after checking the contact with the parish. Verification fills in the sender's linked parish information and permits immediate changes to already-published events; every new event still needs approval by a dean or archdiocese reviewer.
 4. **Block address** stops intake for that email address across every linked parish. An administrator can use **Unblock address** to return it to `unknown`; verify it again before treating it as trusted. A blocked address cannot lose its final parish link until an administrator explicitly unblocks it, so removing one of several links does not change trust for the remaining links.
-5. Learned senders listed under **Pending senders** start with reminders switched **off**, and **Confirm sender** leaves them off. That is deliberate: a learned address has not agreed to receive reminders, so the plugin never opts it in on its own. Turn reminders on deliberately by editing the contact on **Parish Intake → Parishes** and ticking **Receives reminders**; that checkbox is the only opt-in.
+5. **Invite to My events** and **Log out everywhere**, in the **My events** column, give a verified contact a My events account or end its sessions. See [Parish contacts manage their events](#parish-contacts-manage-their-events-my-events).
+6. Learned senders listed under **Pending senders** start with reminders switched **off**, and **Confirm sender** leaves them off. That is deliberate: a learned address has not agreed to receive reminders, so the plugin never opts it in on its own. Turn reminders on deliberately by editing the contact on **Parish Intake → Parishes** and ticking **Receives reminders**; that checkbox is the only opt-in.
 
 ### Manage sources
 
@@ -348,6 +361,25 @@ An Administrator or Intake manager with `adct_pi_manage_directory` can open **Pa
 On a parish's Sources tab, add or edit a source and select its type, identifier, role, status and polling interval. Email identifiers are normalized to lowercase; ICS, PDF, Facebook Page, RSS and web-page identifiers must be HTTP(S) URLs; forwarded-WhatsApp and manual sources use a short label. A parish can have no official source, but it can have at most one: selecting another as **Official** demotes the previous one to **Monitored** in the same transaction. Archdiocese-wide sources can have multiple Official entries without a uniqueness limit (provisional).
 
 Pollable sources default to 1,440 minutes (24 hours) and cannot be set below 10 minutes; both values are provisional. Manual sources are not polled and have no poll interval. Health fields are read-only. The mailbox job is scheduled every 10 minutes but opens IMAP only when an active source's `last_checked_at` is absent or its configured interval has elapsed; the interval is measured from `last_checked_at`. An incomplete UID scan resumes promptly on the next run instead of waiting for the full interval. After a failed poll, a provisional retry backoff starts at 10 minutes, doubles with each consecutive failure and is capped at 6 hours; it is also measured from `last_checked_at` and takes precedence over the source interval. The mailbox poller marks an active email source **Unreliable** after five consecutive failures (provisional); **Paused** and **Disabled** sources are not changed by failures. Only active email sources with active mailbox settings and a configured password are polled. An Unreliable source is not polled again until an operator investigates the connection and changes its status back to **Active**. A successful poll clears the failure count and last error. Last errors are technical diagnostics only; do not put message contents or personal information in them.
+
+## Follow up quiet parishes
+
+Every parish is expected to send news every so often: its **Expected cadence** on the parish's edit screen. Leave it blank to use the site default (30 days, under **Parish Intake → Settings → Parish reminders**), or enter `0` for a parish you do not want monitored. Inactive parishes are never monitored.
+
+A parish is **heard from** when an email from one of its linked contacts is processed (an auto-reply does not count), or when a contact submits, changes or cancels an event on My events. The Contacts table shows **Last heard from** for each address. An email from an address that is not linked to the parish, or from a learned (pending) or blocked sender, does not count: link the address first. A parish that has never been heard from counts from the day it was added.
+
+**Parish Intake → Overdue parishes** (`adct_pi_manage_directory`) lists the parishes we have not heard from within their cadence, most overdue first. Select a column heading to sort by it. Each row shows the deanery, cadence, last heard from, days overdue, whether reminders can go out, the last reminder, and the latest follow-up with its outcome. **Export CSV** downloads the same rows in the same order; cells that a spreadsheet could run as a formula are prefixed with a quote. Select a parish name to open its **Follow-ups** tab.
+
+The **Follow-ups** tab on a parish's edit screen shows where the parish stands and every reminder and follow-up logged for it, newest first. After phoning, visiting or emailing a parish yourself, use **Record a follow-up**: choose how (email, phone call, visit, other), the outcome (spoke to the parish, left a message, no answer, events promised, no events planned, contact details changed, other) and an optional note. The note is for staff and is never shown to the parish. Entries cannot be edited or deleted, and each is recorded in the audit log as **Parish follow-up recorded**.
+
+### Reminder emails to overdue parishes
+
+Reminder emails are **off** until you tick **Send parish reminders** under **Parish Intake → Settings → Parish reminders**. When on, the daily **Remind overdue parishes** job emails "Any events coming up at …?" to the contacts of each overdue parish who have **Receives reminders** ticked (at most five addresses). A parish is skipped when its own **Email this parish's opted-in contacts** box is unticked. The email asks the parish to send its notices as usual, or to use My events; it has no links.
+
+- A parish gets **at most one reminder per cadence period**, and never two closer together than **Minimum gap between reminders** (default 14 days). A weekly parish is therefore reminded at most every 14 days.
+- Reminders are low priority in the outbound queue, so sign-in links and confirmations go first under the hourly cap.
+- Each reminder appears on the parish's Follow-ups tab as **Reminder email** with outcome **Queued**, or **Nobody to email** when no contact has reminders ticked (the gap still applies, and the report says **Nobody opted in**). It is also in the audit log as **Overdue parish reminded**.
+- A reply to a reminder is processed like any other email from the parish.
 
 ## Check intake health
 
@@ -395,7 +427,27 @@ The Mailboxes screen's **Recent message screening and confirmation** summary sho
 - A missing, corrupt or oversized stored message header is marked **delivery failed: stored message headers are unavailable**; that message is not sent and the scheduled job continues with later messages. Temporary storage or database errors remain retryable.
 - If the recipient is no longer safe or has changed, the payload has changed, or multiple rows use the same inbound key, it is marked **delivery failed: confirmation queue conflict** rather than sent a second time.
 
-Do not expect the Approve, Deny, Edit or Approve all links in these preview emails to work yet. They are explicitly marked **not active**; their token preview reports that the action is unavailable and does not consume the token or change an event. Replies are not processed automatically. Until an operator requeue action is available, do not edit the database or assume a suppressed message will be resent; contact the site owner if a confirmation needs recovery.
+The **Edit** link in these preview emails is not active yet. Do not edit the database or assume a suppressed message will be resent; contact the site owner if a confirmation needs recovery.
+
+#### Replies with changes
+
+Every email the plugin sends carries its own random Message-ID. When a parish replies to a preview (or to a reminder or an updated preview), the reply is not read as a new notice. Instead:
+
+- Only the date, time, end and place are taken from the reply, and only what the reply itself states (quoted text below it is ignored). The preview asks the parish to always include the date, for example `Date: 14/03/2027`, `Time: 18:00`, `Venue: Parish hall`.
+- The change goes through the same checks as a reviewer's correction. If the preview listed several events, the reply must repeat the event's title.
+- The old links in the earlier preview stop working, and an **updated preview** goes back to whoever replied, saying what changed. The parish must still press Confirm; a reply never confirms or publishes anything.
+- Only the address the preview went to, or a verified contact of the event's parish, can change it this way. A reply from anyone else, an auto-reply, a reply that fails DMARC, or a reply to an event that was already confirmed or denied is processed as an ordinary new email.
+- The reply shows in the Inbox as parsed with a note such as "Reply to the confirmation email for message #12: changed event_time on event #34", and the candidate's history has a **Submitter replied with changes** entry.
+
+#### Reminders and expiry for unanswered previews
+
+The hourly **Remind and expire unanswered confirmations** job sends **one** reminder ("Reminder: please confirm your event") when nobody has answered a preview after **3 days**, and **expires** the events after **10 days**. Both periods count from the latest preview, so a reply with changes restarts them; a reviewer's **Resend confirmation** does not. An expired event:
+
+- can no longer be confirmed: every link in its emails stops working;
+- appears in the review queue's read-only **Expired** tab for 30 days, with a **Confirmation expired** history entry;
+- is never published. The parish sends the notice again if it still wants it.
+
+Change the periods under **Parish Intake → Settings → Unanswered confirmations**: the reminder after 1 to 21 days, expiry after 2 to 28 days and later than the reminder. A pair that breaks these rules is refused and nothing on the page is saved. Expiry stops at 28 days because sent emails are pruned after 30 days and a Confirm link needs its email.
 
 ### Approver emails and daily digests
 
@@ -595,7 +647,7 @@ Replace `<site>` with the site's hostname. This uses one of the account's ten cr
 
 For more timely triggers, optionally create a free cron-job.org job that sends a GET request to the same URL every **5–10 minutes**. No secret or WordPress login is needed for this public `wp-cron.php` backstop. Check the service's execution history for successful HTTP responses.
 
-To start a registered job manually, an Administrator or Intake manager can open **Parish Intake → Scheduled jobs** and select **Run now** beside it. The action requires the settings-management capability, is protected by a nonce, and uses the same time limit, item limit, lock, and checkpoint as cron. A run that reaches a budget saves its checkpoint so the next run can continue. **Queue event confirmation previews** processes parsed messages with draft candidates; **Occurrence expansion** is due daily and refreshes only Published events. **Framework heartbeat** only checks the framework; it does not read parish email or send messages.
+To start a registered job manually, an Administrator or Intake manager can open **Parish Intake → Scheduled jobs** and select **Run now** beside it. The action requires the settings-management capability, is protected by a nonce, and uses the same time limit, item limit, lock, and checkpoint as cron. A run that reaches a budget saves its checkpoint so the next run can continue. **Queue event confirmation previews** processes parsed messages with draft candidates; **Remind and expire unanswered confirmations** sends one reminder and then expires unanswered previews (at most 10 expiries and 5 reminders per step); **Occurrence expansion** is due daily and refreshes only Published events. **Framework heartbeat** only checks the framework; it does not read parish email or send messages.
 
 ## Uninstall and data retention
 

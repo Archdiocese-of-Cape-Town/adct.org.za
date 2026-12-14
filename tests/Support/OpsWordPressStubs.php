@@ -38,6 +38,7 @@ if (! function_exists(__NAMESPACE__ . '\\ops_stub')) {
             'wp_json_encode' => static fn (mixed $data, int $flags = 0): string|false => json_encode($data, $flags),
             'checked' => static fn (mixed $checked, mixed $current = true, bool $echo = true): string => ops_checked($checked, $current, $echo),
             'selected' => static fn (mixed $selected, mixed $current = true, bool $echo = true): string => ops_checked($selected, $current, $echo, 'selected'),
+            'wp_nonce_url' => static fn (string $url, string $action = '-1'): string => $url . '&_wpnonce=' . rawurlencode($action),
             'submit_button' => static function (string $text = 'Save Changes'): void {
                 echo '<button type="submit" class="button button-primary">' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</button>';
             },
@@ -71,6 +72,7 @@ if (! function_exists(__NAMESPACE__ . '\\esc_html')) {
     function add_action(mixed ...$a): mixed { return ops_stub('add_action', $a); }
     function add_menu_page(mixed ...$a): mixed { return ops_stub('add_menu_page', $a); }
     function add_submenu_page(mixed ...$a): mixed { return ops_stub('add_submenu_page', $a); }
+    function add_query_arg(mixed ...$a): mixed { return ops_stub('add_query_arg', $a); }
     function admin_url(mixed ...$a): mixed { return ops_stub('admin_url', $a); }
     function check_admin_referer(mixed ...$a): mixed { return ops_stub('check_admin_referer', $a); }
     function checked(mixed ...$a): mixed { return ops_stub('checked', $a); }
@@ -94,6 +96,8 @@ if (! function_exists(__NAMESPACE__ . '\\esc_html')) {
     function wp_die(mixed ...$a): mixed { return ops_stub('wp_die', $a); }
     function wp_json_encode(mixed ...$a): mixed { return ops_stub('wp_json_encode', $a); }
     function wp_nonce_field(mixed ...$a): mixed { return ops_stub('wp_nonce_field', $a); }
+    function wp_nonce_url(mixed ...$a): mixed { return ops_stub('wp_nonce_url', $a); }
+    function wp_safe_redirect(mixed ...$a): mixed { return ops_stub('wp_safe_redirect', $a); }
     function wp_unslash(mixed ...$a): mixed { return ops_stub('wp_unslash', $a); }
 
     function error_log(string $message): bool

@@ -233,7 +233,9 @@ final class Context
                 },
                 $this->storage()
             ),
-            aiTimeBudget: $this->aiTimeBudget()
+            aiTimeBudget: $this->aiTimeBudget(),
+            replies: $this->replyWithChanges(),
+            activity: $this->parishActivity()
         );
     }
 
@@ -269,7 +271,25 @@ final class Context
             $this->venueAdministration(),
             $this->clock(),
             $this->sourcesPage(),
-            $this->subjectAuditPanel()
+            $this->subjectAuditPanel(),
+            new Directory\PortalAccounts($this->contacts(), $this->magicLinkLoginRequestPage(), $this->actionTokenService(), $this->clock()),
+            $this->overdueParishesPage()
+        );
+    }
+
+    // E10 / ADR 0030: when parishes were last heard from, follow-ups and the overdue report.
+    public function parishActivity(): Directory\ParishActivity { return $this->services[__FUNCTION__] ??= new Directory\ParishActivity($this->database()); }
+    public function followUps(): Directory\FollowUpRepository { return $this->services[__FUNCTION__] ??= new Directory\FollowUpRepository($this->database(), $this->clock()); }
+
+    public function overdueParishesPage(): Ops\OverdueParishesPage
+    {
+        return $this->services[__FUNCTION__] ??= new Ops\OverdueParishesPage(
+            $this->parishes(),
+            $this->followUps(),
+            $this->auditLog(),
+            $this->actorResolver(),
+            $this->clock(),
+            Directory\ParishReminderSettings::fromOptions(...)
         );
     }
 
@@ -395,7 +415,7 @@ final class Context
     /** E9 / ADR 0028: My events for signed-in parish contacts. */
     public function portalRepository(): Review\Portal\PortalRepository
     {
-        return $this->services[__FUNCTION__] ??= new Review\Portal\PortalRepository($this->database(), new Intake\EventCandidateStore($this->candidates()), $this->auditLog(), $this->clock());
+        return $this->services[__FUNCTION__] ??= new Review\Portal\PortalRepository($this->database(), new Intake\EventCandidateStore($this->candidates()), $this->auditLog(), $this->clock(), $this->parishActivity());
     }
 
     public function parishPortal(): Review\Portal\ParishPortal
@@ -463,6 +483,22 @@ final class Context
         );
     }
 
+    /** ADR 0029: a reply to a confirmation email changes that draft and gets a fresh preview. */
+    public function replyWithChanges(): Confirm\ReplyWithChanges
+    {
+        return $this->services[__FUNCTION__] ??= new Confirm\ReplyWithChanges(
+            $this->database(),
+            $this->mailQueueRepository(),
+            $this->confirmations(),
+            $this->confirmationComposer(),
+            $this->mailer(),
+            $this->actionTokenService(),
+            $this->auditLog(),
+            $this->clock(),
+            $this->candidateEditValidator()
+        );
+    }
+
     public function confirmationResendService(): Confirm\ConfirmationResendService
     {
         return $this->services[__FUNCTION__] ??= new Confirm\ConfirmationResendService(
@@ -480,7 +516,7 @@ final class Context
 
     public function magicLinkLoginRequestPage(): Review\Login\MagicLinkLoginRequestPage
     {
-        return $this->services[__FUNCTION__] ??= new Review\Login\MagicLinkLoginRequestPage($this->actionTokenService(), $this->actionTokenRateLimiter(), $this->mailer());
+        return $this->services[__FUNCTION__] ??= new Review\Login\MagicLinkLoginRequestPage($this->actionTokenService(), $this->actionTokenRateLimiter(), $this->mailer(), $this->clock());
     }
 
     /** Every purpose a token can be minted for; ActionTokenPurposeTest reads this block. */
@@ -549,6 +585,17 @@ final class Context
                 new Infra\Jobs\FrameworkHeartbeatJob(),
                 $this->mailboxPollingJob(),
                 $this->confirmationPreviewJob(),
+                new Confirm\ConfirmationFollowUpJob(
+                    $this->database(),
+                    $this->confirmations(),
+                    $this->confirmationComposer(),
+                    $this->mailer(),
+                    $this->mailQueueRepository(),
+                    $this->actionTokenService(),
+                    $this->auditLog(),
+                    $this->clock(),
+                    Confirm\ConfirmationFollowUpSettings::fromOptions(...)
+                ),
                 new Review\Approval\ApprovalNoticeJob(
                     $this->database(),
                     $this->approvalRecipients(),
@@ -566,9 +613,18 @@ final class Context
                     $this->actionTokenService(),
                     $this->mailer(),
                     $this->mailQueueRepository(),
-                    new Directory\FollowUpRepository($this->database(), $this->clock()),
+                    $this->followUps(),
                     $this->clock(),
                     static fn (): Review\Approval\ApprovalReminderSettings => Review\Approval\ApprovalReminderSettings::fromOptions()
+                ),
+                new Directory\ParishReminderJob(
+                    $this->database(),
+                    $this->mailer(),
+                    $this->mailQueueRepository(),
+                    $this->followUps(),
+                    $this->auditLog(),
+                    $this->clock(),
+                    Directory\ParishReminderSettings::fromOptions(...)
                 ),
                 // Same digest hour as the approval notice, so "daily" starts once.
                 new Publish\ChangeNoticeJob(

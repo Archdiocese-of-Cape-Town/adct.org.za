@@ -31,6 +31,7 @@ final class ReviewQueueRepository
         'low_confidence' => 'Low confidence',
         'failed' => 'Failed',
         'awaiting_submitter' => 'Awaiting submitter',
+        'expired' => 'Expired',
         'recently_published' => 'Recently published',
         'recently_decided' => 'Recent decisions',
         'recent_changes' => 'Recent changes',
@@ -711,7 +712,7 @@ final class ReviewQueueRepository
             . "JSON_EXTRACT(c.fields, '$.matched_candidate_id') > 0 "
             . "OR JSON_UNQUOTE(JSON_EXTRACT(c.fields, '$.match_review_required')) = 'true' "
             . "ELSE 0 END) "
-            . "AND (c.status NOT IN ('published','rejected') OR c.updated_at >= %s)";
+            . "AND (c.status NOT IN ('published','rejected','expired') OR c.updated_at >= %s)";
         $args[] = $this->clock->now()->setTimezone(new DateTimeZone('UTC'))
             ->modify('-30 days')->format('Y-m-d H:i:s');
         if ($search !== '') {
@@ -736,7 +737,9 @@ final class ReviewQueueRepository
         return "CASE WHEN c.status = 'published' THEN 'recently_published' "
             . "WHEN c.status = 'rejected' THEN 'recently_decided' "
             . "WHEN c.status = 'awaiting_approval' AND (c.approved_by IS NOT NULL OR c.decided_at IS NOT NULL) THEN 'failed' "
-            . "WHEN c.status IN ('failed','expired','approved') THEN 'failed' "
+            // ADR 0029: the submitter never answered; read-only, kept 30 days like a decision.
+            . "WHEN c.status = 'expired' THEN 'expired' "
+            . "WHEN c.status IN ('failed','approved') THEN 'failed' "
             . "WHEN c.status = 'draft' AND m.confirmation_status IN ('failed','suppressed') THEN 'failed' "
             . "WHEN c.status IN ('draft','awaiting_submitter') THEN 'awaiting_submitter' "
             // ADR 0028: a portal submission comes from a contact verified when it was sent, with no message.

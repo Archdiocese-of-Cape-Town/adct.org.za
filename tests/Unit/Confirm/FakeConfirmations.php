@@ -61,6 +61,20 @@ final class FakeConfirmations extends ConfirmationRepository
         return $this->resendBatch ?? ConfirmDoubles::batch(senderEmail: 'parish@example.test');
     }
 
+    /** @var list<array{int, ?int, ?string}> message, candidate, thread target */
+    public array $draftCalls = [];
+
+    /** @var array<int, ConfirmationBatch> by message ID */
+    public array $drafts = [];
+
+    public function draftBatch(int $messageId, ?int $candidateId = null, ?string $threadTo = null): ?ConfirmationBatch
+    {
+        $this->draftCalls[] = [$messageId, $candidateId, $threadTo];
+        $batch = $this->drafts[$messageId] ?? null;
+
+        return $batch === null ? null : ConfirmDoubles::batch($batch->candidates, $messageId, $batch->senderEmail, originalMessageId: $threadTo ?? $batch->originalMessageId);
+    }
+
     public function lastResentAt(int $candidateId): ?DateTimeImmutable
     {
         return $this->history;

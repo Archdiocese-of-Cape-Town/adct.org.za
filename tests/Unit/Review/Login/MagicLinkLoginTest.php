@@ -141,6 +141,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
         private array $consumed = [];
         /** @var array<int, bool> limit => allowed */
         private array $allowed = [];
+        /** @var list<ActionTokenRecord> */
+        private array $issued = [];
 
         protected function setUp(): void
         {
@@ -329,6 +331,31 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
             self::assertStringContainsString('href="' . htmlspecialchars($url[1], ENT_QUOTES) . '"', $mail->htmlBody);
         }
 
+        /** ADR 0029: an administrator's invitation is a single-use sign-in link that lasts 72 hours, not 30 minutes. */
+        public function testAnInvitationIsASignInLinkThatLastsThreeDays(): void
+        {
+            $this->account('office@parish.example.test', 51, ['parish_contact'], ['read']);
+
+            self::assertTrue($this->page()->invite('office@parish.example.test'));
+            $mail = $this->mail[0];
+            self::assertSame(['office@parish.example.test', 'You are invited to My events'], [$mail->recipient, $mail->subject]);
+            self::assertSame(MailPriority::LOGIN_OR_CONFIRMATION, $mail->priority);
+            self::assertStringContainsString('expires in 72 hours', $mail->textBody);
+            self::assertSame('2026-10-15 09:00:00', $this->issued[0]->expiresAt->format('Y-m-d H:i:s'));
+            self::assertTrue($this->issued[0]->binding->equals(new ActionTokenBinding(ActionTokenPurpose::LOGIN, 'user', 51, 'office@parish.example.test')));
+        }
+
+        public function testAnInvitationIsRefusedForStaffAndReportsAQueueFailure(): void
+        {
+            $this->account(self::DEAN, 42, ['editor'], ['edit_posts']);
+            self::assertFalse($this->page()->invite(self::DEAN));
+            self::assertSame([], $this->mail);
+
+            $this->account(self::DEAN, 42, ['parish_contact'], ['read']);
+            $this->mailStatus = MailQueueStatus::FAILED;
+            self::assertFalse($this->page()->invite(self::DEAN));
+        }
+
         public function testAMailQueueFailureIsLoggedButAnsweredTheSame(): void
         {
             $this->mailStatus = MailQueueStatus::SUPPRESSED;
@@ -455,13 +482,15 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
                     return $this->allowed[$limit] ?? true;
                 }
             };
-            $tokens = new class extends ActionTokenStore {
-                public function __construct()
+            $tokens = new class ($this->issued) extends ActionTokenStore {
+                /** @param list<ActionTokenRecord> $issued */
+                public function __construct(private array &$issued)
                 {
                 }
 
                 public function create(ActionTokenRecord $record): void
                 {
+                    $this->issued[] = $record;
                 }
 
                 public function findByHash(string $tokenHash): ?ActionTokenRecord
@@ -490,7 +519,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
             return new MagicLinkLoginRequestPage(
                 new ActionTokenService($tokens, $clock),
                 new ActionTokenRateLimiter($limits, $clock, str_repeat('k', 32)),
-                $mailer
+                $mailer,
+                $clock
             );
         }
     }

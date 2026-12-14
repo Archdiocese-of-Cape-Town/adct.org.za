@@ -32,6 +32,7 @@ final class OpsModule extends Module
             $parser,
             $c->deaneriesPage(...),
             $c->parishesPage(...),
+            $c->overdueParishesPage(...),
             $c->sendersPage(...),
             $c->sourcesPage(...),
             $c->mailboxesPage(...),
@@ -54,6 +55,8 @@ final class OpsModule extends Module
         add_action('admin_init', [$this, 'restrictWpAdminForPortalRoles'], 2);
         self::hook('admin_init', $outbound, 'maybeHandleSettings');
         self::hook('admin_post_adct_pi_run_job', $jobs, 'handleRunNow');
+        self::hook('admin_post_adct_pi_overdue_export', $c->overdueParishesPage(...), 'handleExport');
+        self::hook('admin_post_adct_pi_parish_follow_up', $c->overdueParishesPage(...), 'handleRecordFollowUp');
         add_action('admin_notices', [$this, 'renderMigrationNotice']);
         self::hook('admin_notices', $outbound, 'renderAdminNotice');
         self::hook('admin_notices', $jobs, 'renderResultNotice');

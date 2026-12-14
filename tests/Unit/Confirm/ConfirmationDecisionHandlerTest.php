@@ -59,7 +59,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
         private bool $verifiedContact = true;
 
         /** @var list<array<string, string>> */
-        private array $queued = [['status' => 'queued', 'recipient' => self::SENDER]];
+        private array $queued = [['status' => 'queued', 'recipient' => self::SENDER, 'group_key' => 'confirmation:901']];
 
         /** @var list<string> */
         private array $writes = [];
@@ -168,7 +168,16 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
         /** Only a preview actually queued to this recipient under `confirmation:<message>` can be acted on. */
         public function testWithoutADeliverablePreviewNothingChangesAndTheTokenStaysUsable(): void
         {
-            foreach ([[], [['status' => 'queued', 'recipient' => 'someone@example.test']], [['status' => 'failed', 'recipient' => self::SENDER]]] as $queued) {
+            $original = ['group_key' => 'confirmation:901'];
+            foreach ([
+                [],
+                [['status' => 'queued', 'recipient' => 'someone@example.test'] + $original],
+                [['status' => 'failed', 'recipient' => self::SENDER] + $original],
+                // A reply preview to this address does not stand in for a missing original.
+                [['status' => 'queued', 'recipient' => self::SENDER, 'group_key' => 'confirmation-reply:901:55']],
+                // Nor does a reply preview sent to someone else.
+                [['status' => 'queued', 'recipient' => 'office@example.test'] + $original, ['status' => 'queued', 'recipient' => 'other@example.test', 'group_key' => 'confirmation-reply:901:55']],
+            ] as $queued) {
                 $this->queued = $queued;
                 $this->writes = [];
                 try {
@@ -182,6 +191,21 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
             foreach ($this->tokens->records as $record) {
                 self::assertNull($record->usedAt);
             }
+        }
+
+        /** ADR 0029: a fresh preview after a reply from another verified contact may be confirmed by that contact. */
+        public function testAReplyPreviewToAnotherContactCanBeConfirmedByThem(): void
+        {
+            $this->queued = [
+                ['status' => 'sent', 'recipient' => 'office@example.test', 'group_key' => 'confirmation:901'],
+                ['status' => 'queued', 'recipient' => self::SENDER, 'group_key' => 'confirmation-reply:901:55'],
+            ];
+            $this->message['sender_email'] = 'office@example.test';
+
+            $this->confirm();
+
+            self::assertStringContainsString('awaiting_approval', $this->write('UPDATE'));
+            self::assertSame([], $this->published, 'Only the original sender can self-approve.');
         }
 
         private function confirm(bool $routed = true): \ADCT\ParishIntake\Infra\Tokens\ActionTokenOutcome

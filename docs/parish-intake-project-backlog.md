@@ -15,7 +15,7 @@ Parishes send their events the way they already communicate, starting with email
 | 0 – Foundations | Done in code. CI on PHP 8.2–8.4, release zip, Playground previews, one baseline schema, job framework, roles, secrets. |
 | 1 – MVP email loop | Built and covered by tests, including a whole-journey check in wp-env (`tests/Integration/JourneyCheck.php`). Still to do: the staging check and a pilot (see [Open before launch](#open-before-launch)). |
 | 1.5 – Posters and PDFs | Done. Column-aware PDF text ([ADR 0015](decisions/0015-pure-php-pdf-text-extraction.md)), manual entry beside the poster, browser OCR ([ADR 0018](decisions/0018-client-side-ocr-for-image-posters.md)), opt-in queue OCR ([ADR 0021](decisions/0021-opt-in-server-side-queue-ocr.md)), promoting a poster to the event page ([ADR 0025](decisions/0025-promotion-is-explicit-and-the-media-library-copy-is-the-source-material.md)). |
-| 2 – Self-service, monitoring, more inputs | Open. E9 part A (My events) is done. |
+| 2 – Self-service, monitoring, more inputs | Open. E9 parts A (My events) and B (replies, reminders and expiry, invitations) and E10 (monitoring and parish reminders) are done. |
 | 3 – Secondary channels | Open. |
 
 ### Done: epics E0–E8
@@ -94,20 +94,25 @@ Part A is done ([ADR 0028](decisions/0028-parish-portal-sessions-and-submissions
 - [x] My events: list, edit, cancel, duplicate (edits and cancellations go through approval)
 - [x] Submit a new event through a form (source `portal`, counts as the sender's confirmation, 10 an hour)
 
+Part B is done ([ADR 0029](decisions/0029-replies-follow-ups-and-portal-invitations.md); integration check `tests/Integration/ConfirmationFollowUpCheck.php`):
+- [x] Reply-with-changes: a reply to our confirmation (In-Reply-To/References → our own Message-ID) changes the draft's date, time or place and gets an updated preview to confirm
+- [x] One reminder and then expiry for unanswered confirmations (defaults 3 and 10 days, on Settings; **Expired** review-queue tab)
+- [x] Admin: invite a contact to My events, and log out everywhere, from the parish's Contacts table
+
 Still to build:
 - Approver notice emails for portal changes and cancellations (today only new events are emailed; changes reach the queue and reminders)
 - Match later email bulletins against events first entered on My events (repeat matching still joins inbound messages)
 - A venue picker in the shared edit form (venue is a numeric ID)
-- The submitter's **Edit** link from the confirmation email, and reply-with-changes handling (In-Reply-To → update candidate)
-- Expiry and reminders for unanswered confirmations
-- Admin: invite contacts, sign out everywhere
+- The submitter's **Edit** link from the confirmation email (still inactive)
+- A reviewer's **Resend confirmation** does not restart the reminder and expiry clock; decide whether it should
+- Reply-with-changes reads only date, time, end and place; a title or description change still needs a new email
 
 ### E10 – Monitoring and reminders ([E10](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/12))
-Approval reminders are done. Still to build:
-- Track the last communication received per parish and contact
-- Overdue report against each parish's expected cadence
-- Reminder emails to parishes, with global and per-parish switches and frequency limits
-- Follow-up log and outcomes
+Done ([ADR 0030](decisions/0030-parish-monitoring-and-reminders.md); integration check `tests/Integration/ParishReminderCheck.php`). Approval reminders were already done.
+- [x] Track the last communication received per parish and contact (`parishes.last_received_at`, `parish_contacts.last_seen_at`; processed email from a linked unknown or verified sender, and My events submissions)
+- [x] Overdue report against each parish's expected cadence (**Overdue parishes**, sortable, CSV export with the formula guard; cadence blank = site default 30 days, 0 = not monitored)
+- [x] Reminder emails to parishes, with global (off by default) and per-parish switches and frequency limits (one per cadence period and a minimum gap, default 14 days; low priority, daily `parish_reminders` job, 10 parishes a step)
+- [x] Follow-up log and outcomes (reminders and manual follow-ups on the parish's **Follow-ups** tab and in the report)
 
 ### E11 – Calendar and document inputs ([E11](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/15))
 Source types exist in the registry; no adapter or polling job yet.

@@ -106,7 +106,7 @@ final class MailQueue implements MailerInterface
             return $claimed;
         }
 
-        $sent = $this->deliver($claimed->email);
+        $sent = $this->deliver($claimed->email, $claimed->messageId);
 
         if ($sent === null) {
             // The transport may have accepted it: keep the SENDING row (and its cap slot) until the claim expires.
@@ -162,7 +162,7 @@ final class MailQueue implements MailerInterface
     /**
      * Hands one email to wp_mail(): true when sent, false when wp_mail() refused it, null when the outcome is unknown.
      */
-    private function deliver(OutboundEmail $email): ?bool
+    private function deliver(OutboundEmail $email, ?string $messageId = null): ?bool
     {
         $hasHtml = $email->htmlBody !== '';
         $headers = ['Content-Type: ' . ($hasHtml ? 'text/html' : 'text/plain') . '; charset=UTF-8'];
@@ -171,7 +171,14 @@ final class MailQueue implements MailerInterface
             array_push($headers, ...$email->threadHeaders->toHeaderLines());
         }
 
-        $setAlternativeBody = static function ($mailer) use ($email, $hasHtml): void {
+        $stamped = null;
+        $setAlternativeBody = static function ($mailer) use ($email, $hasHtml, $messageId, &$stamped): void {
+            // Our own stored Message-ID, so a reply's In-Reply-To finds this row (ADR 0029).
+            if ($messageId !== null && is_object($mailer) && property_exists($mailer, 'MessageID')) {
+                $mailer->MessageID = $messageId;
+                $stamped = $mailer;
+            }
+
             if (! $hasHtml) {
                 return;
             }
@@ -197,6 +204,10 @@ final class MailQueue implements MailerInterface
             return null;
         } finally {
             remove_action('phpmailer_init', $setAlternativeBody, 10);
+            // wp_mail() reuses one mailer and does not clear MessageID, so a later email must not inherit ours.
+            if ($stamped !== null) {
+                $stamped->MessageID = '';
+            }
         }
     }
 }

@@ -142,3 +142,14 @@ You sign in to the approval queue page by link (no password). Your session
 lasts 30 days; after that, ask for a new link from the same page.
 
 See [Operator guide](operator-guide.md) for the full operating instructions.
+## Events the parish corrected by replying
+
+A parish can reply to its preview email to correct the date, time or place
+before it confirms. The parish then confirms the updated preview, so what
+reaches you is what the parish last saw. The event's history on the candidate
+page shows a **Submitter replied with changes** entry listing the fields that
+changed. A reply never confirms or publishes anything on its own.
+
+Events a parish never confirms are not sent to you. After a reminder they
+expire (10 days by default) and are listed, read-only, under **Expired** in the
+review queue.

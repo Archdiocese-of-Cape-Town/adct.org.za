@@ -75,6 +75,17 @@ final class ActionTokenService
             : $afterAttempt;
     }
 
+    /**
+     * Kills outstanding links for these subjects (a changed or expired confirmation, a signed-out account).
+     *
+     * @param list<ActionTokenPurpose> $purposes
+     * @param list<int> $subjectIds
+     */
+    public function revoke(array $purposes, string $subjectType, array $subjectIds): int
+    {
+        return $this->store->revoke($purposes, $subjectType, $subjectIds, $this->clock->now());
+    }
+
     private static function encodeToken(string $bytes): string
     {
         return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');

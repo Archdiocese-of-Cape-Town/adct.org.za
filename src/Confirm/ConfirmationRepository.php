@@ -90,12 +90,16 @@ class ConfirmationRepository
         }
         $messages = $this->table('adct_pi_inbound_messages');
         [$status, $reason] = [$result->outcome->value, $result->reason?->value];
-        $arguments = [$status, ...($reason === null ? [] : [$reason])];
+        $utc = $recordedAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        // A queued or sent email starts the reminder and expiry clock (ADR 0029).
+        $sent = in_array($result->outcome, [ConfirmationOutcome::QUEUED, ConfirmationOutcome::SENT], true);
+        $arguments = [$status, ...($reason === null ? [] : [$reason]), ...($sent ? [$utc] : [])];
         $this->database->clearLastError();
         $updated = $this->database->query($this->database->prepare(
             "UPDATE {$messages} SET confirmation_status = %s, confirmation_reason = " . ($reason === null ? 'NULL' : '%s')
+            . ', confirmation_sent_at = ' . ($sent ? '%s' : 'NULL')
             . ', updated_at = %s WHERE id = %d AND status = %s AND confirmation_status IS NULL',
-            ...[...$arguments, $recordedAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'), $messageId, 'parsed']
+            ...[...$arguments, $utc, $messageId, 'parsed']
         ));
         if ($updated === false || $this->database->lastError() !== '') {
             throw new RuntimeException('The confirmation preview outcome could not be recorded.');
@@ -140,6 +144,43 @@ class ConfirmationRepository
         }
 
         return $this->batch($row, [$this->candidate(['id' => $row['candidate_id'] ?? null] + $row)]);
+    }
+
+    /**
+     * A batch of the message's undecided drafts (or just $candidateId among them), for a reminder or a
+     * reply's fresh preview; null when nothing is left to confirm. $threadTo replaces the threading target.
+     */
+    public function draftBatch(int $messageId, ?int $candidateId = null, ?string $threadTo = null): ?ConfirmationBatch
+    {
+        $message = $this->row($this->database->prepare(
+            'SELECT ' . self::MESSAGE_COLUMNS . ' FROM ' . $this->table('adct_pi_inbound_messages') . ' m WHERE m.id = %d LIMIT 1',
+            $messageId
+        ), 'The confirmation message could not be read.');
+        $rows = $message === null ? [] : $this->rows($this->database->prepare(
+            'SELECT id, ' . self::CANDIDATE_COLUMNS . ' FROM ' . $this->table('adct_pi_event_candidates')
+            . ' WHERE message_id = %d AND status = %s' . ($candidateId === null ? '' : ' AND id = %d')
+            . ' ORDER BY block_index ASC, id ASC',
+            ...[$messageId, 'draft', ...($candidateId === null ? [] : [$candidateId])]
+        ), 'The event candidates for a confirmation could not be read.');
+        if ($rows === []) {
+            return null;
+        }
+        $batch = $this->batch((array) $message, array_map($this->candidate(...), $rows));
+
+        return $threadTo === null ? $batch : new ConfirmationBatch(
+            $batch->messageId,
+            $batch->sourceId,
+            $batch->senderEmail,
+            $batch->senderName,
+            $batch->subject,
+            $batch->receivedAt,
+            $batch->replyToEmail,
+            $batch->senderTrust,
+            $batch->replyToTrust,
+            $batch->automatedOrList,
+            $threadTo,
+            $batch->candidates
+        );
     }
 
     public function lastResentAt(int $candidateId): ?DateTimeImmutable

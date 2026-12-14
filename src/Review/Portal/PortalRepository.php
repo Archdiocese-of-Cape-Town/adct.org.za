@@ -6,6 +6,7 @@ namespace ADCT\ParishIntake\Review\Portal;
 
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
+use ADCT\ParishIntake\Directory\ParishActivity;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
@@ -27,7 +28,8 @@ class PortalRepository
         private readonly DatabaseConnection $database,
         private readonly EventCandidateStore $store,
         private readonly AuditLogRepository $audit,
-        private readonly ClockInterface $clock
+        private readonly ClockInterface $clock,
+        private readonly ?ParishActivity $activity = null
     ) {
     }
 
@@ -190,8 +192,6 @@ class PortalRepository
                 'approved_via' => $contactChange ? 'contact_change' : null,
             ] + $details);
             $this->execute('COMMIT');
-
-            return $id;
         } catch (Throwable $failure) {
             try {
                 $this->execute('ROLLBACK');
@@ -200,6 +200,14 @@ class PortalRepository
             }
             throw $failure;
         }
+        // ADR 0030: the parish has been heard from; a failure here never undoes the submission.
+        try {
+            $this->activity?->heardFromPortal($parishId, $email, $this->clock->now());
+        } catch (Throwable $failure) {
+            error_log('[ADCT Parish Intake] Parish activity was not recorded for portal submission ' . $id . ' (' . get_class($failure) . ').');
+        }
+
+        return $id;
     }
 
     /** @param list<int> $values */

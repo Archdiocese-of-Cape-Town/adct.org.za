@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-09-24
+- Amended by: [0029](0029-replies-follow-ups-and-portal-invitations.md) (2026-12-13): every queued email gets its own random Message-ID, so a reply can be traced back to it.
 
 ## Context
 xneelo allows **500 recipients per hour per hosting account or domain** (confirmed 2026-09-24), with messages of up to 30 MB. The limit is shared with the rest of adct.org.za (forms, WordPress notices, newsletters). The plugin sends several kinds of email:

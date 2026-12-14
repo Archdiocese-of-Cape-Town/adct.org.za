@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Review\Login;
 
+use ADCT\ParishIntake\Core\Ports\ClockInterface;
+use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
 use ADCT\ParishIntake\Infra\Mail\MailPriority;
 use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
@@ -27,11 +29,13 @@ final class MagicLinkLoginRequestPage
     public const SHORTCODE = 'adct_approval_queue_login';
     public const BLOCK = 'adct/approval-queue-login';
     public const ACTION = 'adct_pi_request_magic_link';
+    public const INVITATION_HOURS = 72;
 
     public function __construct(
         private ActionTokenService $tokens,
         private ActionTokenRateLimiter $limiter,
-        private MailerInterface $mailer
+        private MailerInterface $mailer,
+        private ClockInterface $clock = new SystemClock()
     ) {
     }
 
@@ -89,22 +93,52 @@ final class MagicLinkLoginRequestPage
         if ($user === null) {
             return;
         }
-        try {
-            $token = $this->tokens->issue(
-                new ActionTokenBinding(ActionTokenPurpose::LOGIN, 'user', (int) $user->ID, (string) $user->user_email)
-            )->token();
-            $url = ActionTokenEndpoint::urlForToken($token);
-            $place = LoginHandler::isApprover($user) ? __('the parish event approval queue', 'adct-parish-intake') : __('My events', 'adct-parish-intake');
-            $intro = sprintf(
+        $place = LoginHandler::isApprover($user) ? __('the parish event approval queue', 'adct-parish-intake') : __('My events', 'adct-parish-intake');
+        $this->queue(
+            $user,
+            null,
+            LoginHandler::isApprover($user)
+                ? __('Your sign-in link for the parish approval queue', 'adct-parish-intake')
+                : __('Your sign-in link for My events', 'adct-parish-intake'),
+            sprintf(
                 /* translators: %s: the approval queue or My events. */
                 __('Somebody asked to sign in to %s with this address. If that was you, use the link below. The link works once and expires in 30 minutes.', 'adct-parish-intake'),
                 $place
-            );
+            )
+        );
+    }
+
+    /**
+     * ADR 0029: an administrator's invitation to My events, a single-use sign-in link that lasts 72 hours.
+     * Returns false when the account is not a portal account or the email could not be queued.
+     */
+    public function invite(string $email): bool
+    {
+        $user = LoginHandler::portalUser($email);
+
+        return $user !== null && $this->queue(
+            $user,
+            self::INVITATION_HOURS,
+            __('You are invited to My events', 'adct-parish-intake'),
+            sprintf(
+                /* translators: %d: hours the link lasts. */
+                __('The archdiocese events team has given you access to My events, where you can see, change and add your parish events. Use the link below to sign in. It works once and expires in %d hours; after that, ask for a new sign-in link on the events website.', 'adct-parish-intake'),
+                self::INVITATION_HOURS
+            )
+        );
+    }
+
+    private function queue(\WP_User $user, ?int $hours, string $subject, string $intro): bool
+    {
+        try {
+            $token = $this->tokens->issue(
+                new ActionTokenBinding(ActionTokenPurpose::LOGIN, 'user', (int) $user->ID, (string) $user->user_email),
+                $hours === null ? null : $this->clock->now()->modify('+' . $hours . ' hours')
+            )->token();
+            $url = ActionTokenEndpoint::urlForToken($token);
             $result = $this->mailer->enqueue(new OutboundEmail(
                 (string) $user->user_email,
-                LoginHandler::isApprover($user)
-                    ? __('Your sign-in link for the parish approval queue', 'adct-parish-intake')
-                    : __('Your sign-in link for My events', 'adct-parish-intake'),
+                $subject,
                 '<p>' . esc_html($intro) . '</p><p><a href="' . esc_url($url) . '">'
                     . esc_html__('Sign in', 'adct-parish-intake') . '</a></p>',
                 $intro . "\n\n" . $url,
@@ -113,9 +147,15 @@ final class MagicLinkLoginRequestPage
             ));
             if (! in_array($result->status, [MailQueueStatus::QUEUED, MailQueueStatus::SENDING, MailQueueStatus::SENT], true)) {
                 error_log('[ADCT Parish Intake] A sign-in link could not be queued (' . $result->status->value . ').');
+
+                return false;
             }
+
+            return true;
         } catch (Throwable $failure) {
             error_log('[ADCT Parish Intake] A sign-in link could not be sent: ' . $failure->getMessage());
+
+            return false;
         }
     }
 

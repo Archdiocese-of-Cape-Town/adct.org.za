@@ -275,4 +275,21 @@ final class ConfirmationRendererTest extends TestCase
         // Fields with no evidence and no value still read as "not identified", as before.
         self::assertStringContainsString('Description: Not identified', $content['text']);
     }
+
+    /** ADR 0029: a reminder or a reply's preview leads with a plain-text notice and its own subject. */
+    public function testANoticeIsEscapedAndShownFirstUnderItsOwnSubject(): void
+    {
+        $content = (new \ADCT\ParishIntake\Confirm\ConfirmationRenderer())->render(
+            ConfirmDoubles::batch(originalMessageId: null),
+            [101 => ['approve' => 'https://a.test/1', 'deny' => 'https://a.test/2', 'edit' => 'https://a.test/3']],
+            'https://a.test/all',
+            'Reminder: <b>please</b> confirm',
+            'Reminder: please review your event preview'
+        );
+
+        self::assertSame('Reminder: please review your event preview', $content['subject']);
+        self::assertStringContainsString('Reminder: &lt;b&gt;please&lt;/b&gt; confirm', $content['html']);
+        self::assertStringNotContainsString('<b>please</b>', $content['html']);
+        self::assertStringStartsWith("Please review your event preview\n\nReminder: <b>please</b> confirm\n", $content['text']);
+    }
 }

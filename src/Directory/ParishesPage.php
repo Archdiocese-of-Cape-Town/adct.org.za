@@ -20,6 +20,7 @@ use ADCT\ParishIntake\Infra\Admin\AdminScreen;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Intake\Admin\SourcesPage;
+use ADCT\ParishIntake\Ops\OverdueParishesPage;
 use ADCT\ParishIntake\Ops\SubjectAuditPanel;
 use DomainException;
 use InvalidArgumentException;
@@ -38,7 +39,7 @@ final class ParishesPage extends AdminScreen
     private const MAXIMUM_UPLOAD_BYTES = 1048576;
     private const IMPORT_PREVIEW_TTL = 900;
     private const PAGE_SIZE = 20;
-    private const TABS = ['details' => 'Parish details', 'venues' => 'Venues', 'sources' => 'Sources', 'activity' => 'Activity'];
+    private const TABS = ['details' => 'Parish details', 'venues' => 'Venues', 'sources' => 'Sources', 'follow_ups' => 'Follow-ups', 'activity' => 'Activity'];
     private const CONTACT_AUDIT = [
         'verify' => AuditAction::CONTACT_VERIFIED,
         'block' => AuditAction::CONTACT_BLOCKED,
@@ -57,7 +58,9 @@ final class ParishesPage extends AdminScreen
         private Venues $venueService,
         private ClockInterface $clock,
         private SourcesPage $sourcesPage,
-        private ?SubjectAuditPanel $auditPanel = null
+        private ?SubjectAuditPanel $auditPanel = null,
+        private ?PortalAccounts $accounts = null,
+        private ?OverdueParishesPage $followUps = null
     ) {
     }
 
@@ -82,7 +85,7 @@ final class ParishesPage extends AdminScreen
         }
         $parish = $this->parishes->findWithRelations(absint($this->getText('id'))) ?? self::notFound();
         $tab = sanitize_key($this->getText('tab'));
-        if (! in_array($tab, ['venues', 'sources', 'activity'], true)) {
+        if (! in_array($tab, ['venues', 'sources', 'follow_ups', 'activity'], true)) {
             $this->renderForm($parish);
 
             return;
@@ -97,6 +100,7 @@ final class ParishesPage extends AdminScreen
             match ($tab) {
                 'venues' => $this->renderVenues($id),
                 'sources' => $this->sourcesPage->renderParishTab($id),
+                'follow_ups' => $this->followUps?->renderParishTab($id),
                 'activity' => $this->renderActivity($id),
             };
             ?>
@@ -244,13 +248,28 @@ final class ParishesPage extends AdminScreen
         $parishId = absint($this->postText('parish_id'));
         $contactId = absint($this->postText('contact_id'));
         $action = sanitize_key($this->postText('contact_action'));
-        if (! in_array($action, ['save', 'remove', 'verify', 'block', 'unblock'], true)) {
+        if (! in_array($action, ['save', 'remove', 'verify', 'block', 'unblock', 'invite', 'signout'], true)) {
             self::fail('Choose a valid contact action.');
         }
         check_admin_referer(self::nonce('parish_contact', $action, $parishId, $contactId));
         $this->existingParish($parishId);
+        $auditDetails = [];
         try {
-            if ($action === 'save') {
+            if (in_array($action, ['invite', 'signout'], true)) {
+                // ADR 0029: the link is re-read here, never trusted from the form.
+                $link = $this->contacts->findLink($contactId, $parishId);
+                if ($link === null || $this->accounts === null) {
+                    wp_die(esc_html__('The parish contact link could not be found.', 'adct-parish-intake'), '', ['response' => 404]);
+                }
+                $email = EmailAddress::normalize((string) ($link['email'] ?? ''));
+                if ($action === 'invite' && ($link['trust'] ?? null) !== SenderTrust::VERIFIED) {
+                    throw new DomainException('Only a verified contact can be invited to My events. Verify the address first.');
+                }
+                $auditDetails = $action === 'invite'
+                    ? $this->accounts->invite($email, (string) ($link['display_name'] ?? ''))
+                    : $this->accounts->signOutEverywhere($email);
+                $audit = $action === 'invite' ? AuditAction::CONTACT_INVITED : AuditAction::CONTACT_SIGNED_OUT;
+            } elseif ($action === 'save') {
                 $email = $this->postText('email');
                 $details = [sanitize_text_field($this->postText('display_name')), sanitize_text_field($this->postText('role_label')), $this->postText('receives_reminders') === '1'];
                 $contactId > 0
@@ -274,8 +293,8 @@ final class ParishesPage extends AdminScreen
         } catch (DomainException | InvalidArgumentException $failure) {
             wp_die(esc_html($failure->getMessage()), esc_html__('Contact update failed', 'adct-parish-intake'), ['response' => 400]);
         }
-        $this->contactService->record($audit, $email, $parishId, $contactId > 0 ? $contactId : null);
-        $this->redirect(['action' => 'edit', 'id' => $parishId, 'contact_saved' => 1]);
+        $this->contactService->record($audit, $email, $parishId, $contactId > 0 ? $contactId : null, $auditDetails);
+        $this->redirect(['action' => 'edit', 'id' => $parishId, 'contact_saved' => $action === 'invite' ? 'invited' : ($action === 'signout' ? 'signed_out' : 1)]);
     }
 
     public function handleImportPreview(): void
@@ -552,8 +571,8 @@ final class ParishesPage extends AdminScreen
                     self::row('', 'Map helper', '<a href="' . esc_url($map['url']) . '" target="_blank" rel="noopener noreferrer">' . esc_html($map['label']) . '</a><p class="description">Copy the coordinates from the map and paste them into the fields above.</p>');
                     self::row('parish-website', 'Website', self::input('parish-website', 'website', $value('website'), 'class="regular-text" type="url"'));
                     self::row('parish-phone', 'Phone', self::input('parish-phone', 'phone', $value('phone'), 'class="regular-text" type="tel"'));
-                    self::row('parish-cadence', 'Expected cadence (days)', self::input('parish-cadence', 'expected_cadence_days', $value('expected_cadence_days'), 'type="number" min="1" max="65535" step="1"') . '<p class="description">Leave blank if no reminder cadence is expected.</p>');
-                    self::row('', 'Reminders', '<label><input name="reminders_enabled" type="checkbox" value="1" ' . checked((int) ($record['reminders_enabled'] ?? 1), 1, false) . ' /> Enable parish reminders</label>');
+                    self::row('parish-cadence', 'Expected cadence (days)', self::input('parish-cadence', 'expected_cadence_days', $value('expected_cadence_days'), 'type="number" min="0" max="65535" step="1"') . '<p class="description">How often we expect to hear from this parish. Leave blank for the site default (Settings &rarr; Parish reminders); 0 means it is not monitored.</p>');
+                    self::row('', 'Reminders', '<label><input name="reminders_enabled" type="checkbox" value="1" ' . checked((int) ($record['reminders_enabled'] ?? 1), 1, false) . ' /> Email this parish\'s opted-in contacts when it is overdue (only while parish reminders are switched on in Settings)</label>');
                     self::row('parish-status', 'Status', self::capture(fn () => self::select('parish-status', 'status', ['active' => 'Active', 'inactive' => 'Inactive'], $value('status', 'active'))));
                     self::row('parish-notes', 'Notes', '<textarea id="parish-notes" class="large-text" rows="4" name="notes">' . esc_textarea($value('notes')) . '</textarea>');
                     ?>
@@ -685,13 +704,16 @@ final class ParishesPage extends AdminScreen
         <h2>Contacts</h2>
         <p>Sender trust applies to the email address across every parish link. A verified sender still needs a dean or archdiocese reviewer to approve each new event.</p>
         <?php if (isset($_GET['contact_saved'])) : ?>
-            <div class="notice notice-success is-dismissible"><p>Parish contact updated.</p></div>
+            <div class="notice notice-success is-dismissible"><p><?php echo esc_html([
+                'invited' => 'Invitation queued: the contact will get a sign-in link for My events that lasts 72 hours.',
+                'signed_out' => 'The contact was signed out of My events everywhere, and their unused sign-in links were cancelled.',
+            ][$this->getText('contact_saved')] ?? 'Parish contact updated.'); ?></p></div>
         <?php endif; ?>
         <?php if ($contacts === []) : ?>
             <p>No contacts are linked to this parish yet.</p>
         <?php else : ?>
             <table class="widefat striped">
-                <thead><tr><th scope="col">Email and details</th><th scope="col">Trust</th><th scope="col">Actions</th></tr></thead>
+                <thead><tr><th scope="col">Email and details</th><th scope="col">Trust</th><th scope="col">Last heard from</th><th scope="col">My events</th><th scope="col">Actions</th></tr></thead>
                 <tbody>
                     <?php foreach ($contacts as $contact) : ?>
                         <?php
@@ -714,6 +736,8 @@ final class ParishesPage extends AdminScreen
                                 </form>
                             </td>
                             <td><?php echo esc_html(self::label($trust)); ?></td>
+                            <td><?php echo esc_html(self::heardFrom((string) ($contact['last_seen_at'] ?? ''))); ?></td>
+                            <td><?php $this->renderAccount((string) ($contact['email'] ?? ''), $trust, $parishId, $contactId); ?></td>
                             <td>
                                 <?php
                                 if ($trust === SenderTrust::BLOCKED) {
@@ -743,6 +767,31 @@ final class ParishesPage extends AdminScreen
             <?php submit_button('Add contact', 'secondary'); ?>
         </form>
         <?php
+    }
+
+    /** ADR 0030: a contact's last message or My events submission, as a Johannesburg date. */
+    private static function heardFrom(string $utc): string
+    {
+        $time = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $utc, new \DateTimeZone('UTC'));
+
+        return $time === false ? 'Never' : $time->setTimezone(new \DateTimeZone('Africa/Johannesburg'))->format('Y-m-d');
+    }
+
+    /** ADR 0029: the contact's My events account and the invite / log-out buttons that fit it. */
+    private function renderAccount(string $email, string $trust, int $parishId, int $contactId): void
+    {
+        $status = $this->accounts?->status(EmailAddress::normalize($email));
+        if ($status === PortalAccounts::PORTAL) {
+            echo '<p>Has an account.</p>';
+            $this->renderContactAction('invite', $parishId, $contactId, 'Send a new invitation');
+            $this->renderContactAction('signout', $parishId, $contactId, 'Log out everywhere');
+        } elseif ($status === PortalAccounts::OTHER) {
+            echo '<p>' . esc_html('This address has a staff WordPress account, so it cannot use My events.') . '</p>';
+        } elseif ($status === PortalAccounts::NONE && $trust === SenderTrust::VERIFIED) {
+            $this->renderContactAction('invite', $parishId, $contactId, 'Invite to My events');
+        } elseif ($status === PortalAccounts::NONE) {
+            echo '<p>' . esc_html('Verify the address before inviting it.') . '</p>';
+        }
     }
 
     private function renderContactAction(string $action, int $parishId, int $contactId, string $label, string $class = 'secondary'): void

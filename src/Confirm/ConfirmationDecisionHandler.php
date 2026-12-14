@@ -227,15 +227,23 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
             'SELECT confirmation_status, sender_email, auth_results FROM ' . $this->table('adct_pi_inbound_messages') . ' WHERE id = %d',
             $messageId
         ));
+        // The original preview, plus any reminder or fresh preview after a reply with changes (ADR 0029).
         $mails = $this->rows($this->database->prepare(
-            'SELECT status, recipient FROM ' . $this->table('adct_pi_mail_queue') . ' WHERE group_key = %s LIMIT 2',
-            'confirmation:' . $messageId
+            'SELECT status, recipient, group_key FROM ' . $this->table('adct_pi_mail_queue')
+            . ' WHERE group_key = %s OR group_key LIKE %s OR group_key LIKE %s ORDER BY id ASC LIMIT 20',
+            'confirmation:' . $messageId,
+            'confirmation-reply:' . $messageId . ':%',
+            'confirmation-reminder:' . $messageId . ':%'
         ));
+        $deliverable = static fn (array $mail): bool => in_array($mail['status'] ?? null, ['queued', 'sending', 'sent'], true);
+        $original = array_values(array_filter($mails, static fn (array $mail): bool => ($mail['group_key'] ?? null) === 'confirmation:' . $messageId));
+        $toRecipient = array_filter($mails, static fn (array $mail): bool => $deliverable($mail)
+            && strcasecmp((string) ($mail['recipient'] ?? ''), $binding->email) === 0);
         if (
             ! in_array($message['confirmation_status'] ?? null, ['queued', 'sent'], true)
-            || count($mails) !== 1
-            || strcasecmp((string) ($mails[0]['recipient'] ?? ''), $binding->email) !== 0
-            || ! in_array($mails[0]['status'] ?? null, ['queued', 'sending', 'sent'], true)
+            || count($original) !== 1
+            || ! $deliverable($original[0])
+            || $toRecipient === []
             || ! in_array($row['match_kind'] ?? null, ['new', 'update', 'cancellation', 'postponement'], true)
         ) {
             throw new DomainException('This event does not have a deliverable confirmation preview.');

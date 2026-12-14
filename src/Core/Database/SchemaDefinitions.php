@@ -10,8 +10,10 @@ final class SchemaDefinitions
      * Versions 1-11 were the retired pre-release migration chain; 12 is the folded baseline (ADR 0026).
      * 13 adds inbound_messages.attempts and started_at (processing retry limit).
      * 14 adds event_candidates.source ('email' or 'portal', ADR 0028).
+     * 15 adds mail_queue.message_id and inbound_messages.confirmation_sent_at / confirmation_reminded_at (ADR 0029).
+     * 16 adds parishes.last_received_at (ADR 0030).
      */
-    public const VERSION = 14;
+    public const VERSION = 16;
 
     /**
      * @return array<string, string> Map of table suffixes to dbDelta SQL templates.
@@ -72,6 +74,7 @@ CREATE TABLE {table_prefix}adct_pi_parishes (
     official_source_id bigint(20) unsigned NULL,
     expected_cadence_days smallint(5) unsigned NULL,
     reminders_enabled tinyint(1) NOT NULL DEFAULT 1,
+    last_received_at datetime NULL,
     status varchar(20) NOT NULL DEFAULT 'active',
     notes longtext NULL,
     created_at datetime NOT NULL,
@@ -171,13 +174,16 @@ CREATE TABLE {table_prefix}adct_pi_inbound_messages (
     retention_until datetime NULL,
     confirmation_status varchar(16) NULL,
     confirmation_reason varchar(64) NULL,
+    confirmation_sent_at datetime NULL,
+    confirmation_reminded_at datetime NULL,
     created_at datetime NOT NULL,
     updated_at datetime NOT NULL,
     PRIMARY KEY  (id),
     UNIQUE KEY source_external (source_id,external_id),
     UNIQUE KEY source_content (source_id,content_hash),
     KEY received_at (received_at),
-    KEY status (status)
+    KEY status (status),
+    KEY confirmation_sent_at (confirmation_sent_at)
 ) {charset_collate};
 SQL,
             'adct_pi_attachments' => <<<'SQL'
@@ -338,6 +344,7 @@ CREATE TABLE {table_prefix}adct_pi_mail_queue (
     group_key varchar(191) NULL,
     thread_headers longtext NULL,
     payload_fingerprint char(64) NULL,
+    message_id varchar(191) NULL,
     status varchar(20) NOT NULL DEFAULT 'queued',
     attempts smallint(5) unsigned NOT NULL DEFAULT 0,
     next_attempt_at datetime NULL,
@@ -349,6 +356,7 @@ CREATE TABLE {table_prefix}adct_pi_mail_queue (
     KEY queue_order (status,priority,next_attempt_at),
     KEY group_key (group_key),
     UNIQUE KEY recipient_group (recipient,group_key),
+    KEY message_id (message_id),
     KEY sent_at (sent_at)
 ) {charset_collate};
 SQL,

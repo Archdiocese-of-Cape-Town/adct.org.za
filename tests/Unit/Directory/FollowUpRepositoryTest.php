@@ -107,6 +107,59 @@ final class FollowUpRepositoryTest extends TestCase
         yield 'unknown channel' => [5, FollowUpRepository::KIND_APPROVAL_REMINDER, 'sms'];
     }
 
+    public function testAManualFollowUpNeedsAParishAndAListedOutcome(): void
+    {
+        $repository = new FollowUpRepository($this->database(), $this->clock());
+        $repository->record(5, FollowUpRepository::KIND_MANUAL, 'phone', 'Spoke to the secretary', null, 'events_promised');
+
+        self::assertSame([5, 'manual', 'phone', '2026-09-24 06:00:00', 'events_promised', 'Spoke to the secretary'], array_slice($this->prepared[0]['args'], 0, 6));
+        foreach ([[5, 'made_up'], [5, null], [null, 'reached']] as [$parishId, $outcome]) {
+            try {
+                $repository->record($parishId, FollowUpRepository::KIND_MANUAL, 'visit', null, null, $outcome);
+                self::fail('A manual follow-up without a parish or outcome was accepted.');
+            } catch (InvalidArgumentException) {
+                self::addToAssertionCount(1);
+            }
+        }
+        self::assertCount(1, $this->prepared);
+    }
+
+    public function testTheParishLogAndTheReportSummaryAreReadNewestFirst(): void
+    {
+        $database = $this->database();
+        $database->method('getResults')->willReturnCallback(static fn (string $sql): array => match (true) {
+            str_contains($sql, 'MAX(sent_at) AS last_reminder_at') => [['parish_id' => '5', 'last_reminder_at' => '2026-09-01 06:00:00']],
+            str_contains($sql, 'JOIN') => [
+                ['parish_id' => '5', 'kind' => 'manual', 'channel' => 'phone', 'sent_at' => '2026-09-10 06:00:00', 'outcome' => 'no_answer', 'note' => null],
+                ['parish_id' => '8', 'kind' => 'inactivity_reminder', 'channel' => 'email', 'sent_at' => '2026-09-11 06:00:00', 'outcome' => 'queued', 'note' => null],
+            ],
+            default => [['id' => '3', 'kind' => 'manual']],
+        });
+        $repository = new FollowUpRepository($database, $this->clock());
+
+        self::assertSame([['id' => '3', 'kind' => 'manual']], $repository->forParish(5));
+        self::assertStringContainsString('WHERE parish_id = %d ORDER BY sent_at DESC, id DESC LIMIT %d', $this->prepared[0]['sql']);
+        self::assertSame([5, 50], $this->prepared[0]['args']);
+        self::assertSame([], $repository->forParish(0));
+
+        $summary = $repository->summaryByParish();
+        self::assertSame('2026-09-01 06:00:00', $summary[5]['last_reminder_at']);
+        self::assertSame('no_answer', $summary[5]['latest']['outcome']);
+        self::assertNull($summary[8]['last_reminder_at']);
+        self::assertSame('queued', $summary[8]['latest']['outcome']);
+        self::assertSame(['inactivity_reminder'], $this->prepared[1]['args']);
+        self::assertSame(['inactivity_reminder', 'manual'], $this->prepared[2]['args']);
+    }
+
+    public function testLabelsTurnStoredValuesIntoWords(): void
+    {
+        self::assertSame('Reminder email', FollowUpRepository::label('inactivity_reminder'));
+        self::assertSame('Nobody to email', FollowUpRepository::label('no_recipient'));
+        self::assertSame('Events promised', FollowUpRepository::label('events_promised'));
+        self::assertSame('Phone call', FollowUpRepository::label('phone'));
+        self::assertSame('', FollowUpRepository::label(null));
+    }
+
     public function testAFailedWriteIsReportedRatherThanSwallowed(): void
     {
         $database = $this->createMock(DatabaseConnection::class);

@@ -95,6 +95,38 @@ class ActionTokenStore
         return $result === 1;
     }
 
+    /**
+     * Ends every unused, unexpired token for these subjects by moving its expiry to now, so the link reads as
+     * expired. Returns how many were revoked.
+     *
+     * @param list<ActionTokenPurpose> $purposes
+     * @param list<int> $subjectIds
+     */
+    public function revoke(array $purposes, string $subjectType, array $subjectIds, DateTimeImmutable $now): int
+    {
+        $subjectIds = array_values(array_unique(array_filter($subjectIds, static fn (mixed $id): bool => is_int($id) && $id > 0)));
+        if ($purposes === [] || $subjectIds === [] || preg_match('/\A[a-z_]{1,32}\z/D', $subjectType) !== 1) {
+            return 0;
+        }
+        $timestamp = self::formatUtc($now);
+        $query = $this->database->prepare(
+            "UPDATE {$this->tableName()} SET expires_at = %s, updated_at = %s WHERE purpose IN ("
+            . implode(', ', array_fill(0, count($purposes), '%s')) . ') AND subject_type = %s AND subject_id IN ('
+            . implode(', ', array_fill(0, count($subjectIds), '%d')) . ') AND used_at IS NULL AND expires_at > %s',
+            $timestamp,
+            $timestamp,
+            ...array_map(static fn (ActionTokenPurpose $purpose): string => $purpose->value, $purposes),
+            ...[$subjectType, ...$subjectIds, $timestamp]
+        );
+        $this->database->clearLastError();
+        $result = $this->database->query($query);
+        if ($result === false || $this->database->lastError() !== '') {
+            throw new RuntimeException('The action tokens could not be revoked.');
+        }
+
+        return $result;
+    }
+
     private function recordFromRow(array $row): ActionTokenRecord
     {
         $purpose = ActionTokenPurpose::tryFrom((string) ($row['purpose'] ?? ''));

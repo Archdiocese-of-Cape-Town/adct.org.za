@@ -27,6 +27,8 @@ use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Intake\Ocr\OcrSettings;
 use ADCT\ParishIntake\Intake\Ocr\OcrSpaceProvider;
 use ADCT\ParishIntake\Review\Approval\ApprovalReminderSettings;
+use ADCT\ParishIntake\Confirm\ConfirmationFollowUpSettings;
+use ADCT\ParishIntake\Directory\ParishReminderSettings;
 use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
 use ADCT\ParishIntake\Review\Attachments\OcrControl;
 use ADCT\ParishIntake\Review\Attachments\PreviewableImage;
@@ -171,6 +173,21 @@ final class ParserPage
         if (($error = $retention->configurationError() ?? $ocr->configurationError()) !== null) {
             return $error;
         }
+        // ADR 0029: an unusable reminder or expiry period stops the save rather than being guessed at.
+        try {
+            $followUps = ConfirmationFollowUpSettings::fromValues(
+                wp_unslash($_POST['confirmation_reminder_days'] ?? self::followUps()->reminderDays),
+                wp_unslash($_POST['confirmation_expiry_days'] ?? self::followUps()->expiryDays)
+            );
+            // ADR 0030: the same for the parish reminder periods.
+            $parishReminders = ParishReminderSettings::fromValues(
+                isset($_POST['parish_reminders_enabled']),
+                wp_unslash($_POST['parish_default_cadence_days'] ?? self::parishReminders()->defaultCadenceDays),
+                wp_unslash($_POST['parish_reminder_gap_days'] ?? self::parishReminders()->minimumGapDays)
+            );
+        } catch (InvalidArgumentException $invalid) {
+            return $invalid->getMessage() . ' Nothing was saved.';
+        }
 
         // A key is only read where it would be stored; a mangled one stops the save like any invalid field.
         try {
@@ -208,6 +225,17 @@ final class ParserPage
 
         if ($reminderDays !== null) {
             update_option(ApprovalReminderSettings::DAYS_OPTION, (string) $reminderDays);
+        }
+
+        if (isset($_POST['confirmation_reminder_days']) || isset($_POST['confirmation_expiry_days'])) {
+            $this->save($recorder, ConfirmationFollowUpSettings::REMINDER_DAYS_OPTION, (string) $followUps->reminderDays);
+            $this->save($recorder, ConfirmationFollowUpSettings::EXPIRY_DAYS_OPTION, (string) $followUps->expiryDays);
+        }
+
+        if (isset($_POST['parish_default_cadence_days'])) {
+            $this->save($recorder, ParishReminderSettings::ENABLED_OPTION, $parishReminders->enabled ? '1' : '0');
+            $this->save($recorder, ParishReminderSettings::CADENCE_OPTION, (string) $parishReminders->defaultCadenceDays);
+            $this->save($recorder, ParishReminderSettings::GAP_OPTION, (string) $parishReminders->minimumGapDays);
         }
 
         foreach (self::CONFIDENCE_SETTINGS as $field => [$option]) {
@@ -439,6 +467,33 @@ final class ParserPage
                         <input id="adct-pi-reminder-days" type="number" min="1" max="<?php echo esc_attr((string) ApprovalReminderSettings::MAX_DAYS); ?>" step="1" name="approval_reminders_days" value="<?php echo esc_attr((string) $settings['approval_reminders_days']); ?>" />
                         <span class="description">days waiting</span>
                         <p class="description">Defaults to <?php echo esc_html((string) ApprovalReminderSettings::DEFAULT_DAYS); ?> days. The check runs once a day, so a reminder goes out on the first run after the period elapses.</p>
+                    </td></tr>
+                </table>
+                <h2>Unanswered confirmations</h2>
+                <p>When a parish does not answer its confirmation email, it gets one reminder; later the events expire, their links stop working and they appear under Expired in the review queue. Both periods count from the latest preview, so a reply with changes restarts them. The check runs every hour.</p>
+                <table class="form-table" role="presentation">
+                    <tr><th scope="row"><label for="adct-pi-confirmation-reminder-days">Send one reminder after</label></th><td>
+                        <input id="adct-pi-confirmation-reminder-days" type="number" min="1" max="<?php echo esc_attr((string) ConfirmationFollowUpSettings::MAX_REMINDER_DAYS); ?>" step="1" name="confirmation_reminder_days" value="<?php echo esc_attr((string) $settings['confirmation_reminder_days']); ?>" />
+                        <span class="description">days (1 to <?php echo esc_html((string) ConfirmationFollowUpSettings::MAX_REMINDER_DAYS); ?>, default <?php echo esc_html((string) ConfirmationFollowUpSettings::DEFAULT_REMINDER_DAYS); ?>)</span>
+                    </td></tr>
+                    <tr><th scope="row"><label for="adct-pi-confirmation-expiry-days">Expire after</label></th><td>
+                        <input id="adct-pi-confirmation-expiry-days" type="number" min="<?php echo esc_attr((string) ConfirmationFollowUpSettings::MIN_EXPIRY_DAYS); ?>" max="<?php echo esc_attr((string) ConfirmationFollowUpSettings::MAX_EXPIRY_DAYS); ?>" step="1" name="confirmation_expiry_days" value="<?php echo esc_attr((string) $settings['confirmation_expiry_days']); ?>" />
+                        <span class="description">days (<?php echo esc_html(ConfirmationFollowUpSettings::MIN_EXPIRY_DAYS . ' to ' . ConfirmationFollowUpSettings::MAX_EXPIRY_DAYS); ?>, default <?php echo esc_html((string) ConfirmationFollowUpSettings::DEFAULT_EXPIRY_DAYS); ?>, and later than the reminder)</span>
+                    </td></tr>
+                </table>
+                <h2>Parish reminders</h2>
+                <p>Each parish is expected to send news every so often (its cadence, set on the parish screen). <strong>Parish Intake → Overdue parishes</strong> lists the parishes we have not heard from in time. With reminders on, the daily job emails the contacts of an overdue parish who have <em>Receives reminders</em> ticked, unless the parish's own reminder switch is off. A parish gets at most one reminder per cadence period, and never two closer together than the gap below.</p>
+                <table class="form-table" role="presentation">
+                    <tr><th scope="row">Send parish reminders</th><td>
+                        <label><input type="checkbox" name="parish_reminders_enabled" value="1" <?php checked($settings['parish_reminders']->enabled); ?> /> Email overdue parishes (off by default)</label>
+                    </td></tr>
+                    <tr><th scope="row"><label for="adct-pi-parish-cadence">Default cadence</label></th><td>
+                        <input id="adct-pi-parish-cadence" type="number" min="1" max="<?php echo esc_attr((string) ParishReminderSettings::MAX_DAYS); ?>" step="1" name="parish_default_cadence_days" value="<?php echo esc_attr((string) $settings['parish_reminders']->defaultCadenceDays); ?>" />
+                        <span class="description">days, for a parish with no cadence of its own (default <?php echo esc_html((string) ParishReminderSettings::DEFAULT_CADENCE_DAYS); ?>)</span>
+                    </td></tr>
+                    <tr><th scope="row"><label for="adct-pi-parish-gap">Minimum gap between reminders</label></th><td>
+                        <input id="adct-pi-parish-gap" type="number" min="1" max="<?php echo esc_attr((string) ParishReminderSettings::MAX_DAYS); ?>" step="1" name="parish_reminder_gap_days" value="<?php echo esc_attr((string) $settings['parish_reminders']->minimumGapDays); ?>" />
+                        <span class="description">days (default <?php echo esc_html((string) ParishReminderSettings::DEFAULT_MINIMUM_GAP_DAYS); ?>)</span>
                     </td></tr>
                 </table>
                 <h2>Skip non-event bulletin sections</h2>
@@ -759,8 +814,39 @@ final class ParserPage
             'approval_reminders_enabled' => $flag(ApprovalReminderSettings::ENABLED_OPTION, '1'),
             // A bad stored period renders the default rather than an empty field.
             'approval_reminders_days' => self::days(get_option(ApprovalReminderSettings::DAYS_OPTION), ApprovalReminderSettings::MAX_DAYS) ?? ApprovalReminderSettings::DEFAULT_DAYS,
+            'confirmation_reminder_days' => self::followUps()->reminderDays,
+            'confirmation_expiry_days' => self::followUps()->expiryDays,
+            'parish_reminders' => self::parishReminders(),
             'section_keywords' => is_array($keywords) ? SectionSkipper::sanitizeKeywordLists($keywords) : SectionSkipper::defaultKeywordLists(),
         ];
+    }
+
+    /** The stored reminder and expiry periods, or the defaults when they are unusable. */
+    private static function followUps(): ConfirmationFollowUpSettings
+    {
+        try {
+            return ConfirmationFollowUpSettings::fromValues(
+                get_option(ConfirmationFollowUpSettings::REMINDER_DAYS_OPTION, ConfirmationFollowUpSettings::DEFAULT_REMINDER_DAYS),
+                get_option(ConfirmationFollowUpSettings::EXPIRY_DAYS_OPTION, ConfirmationFollowUpSettings::DEFAULT_EXPIRY_DAYS)
+            );
+        } catch (InvalidArgumentException) {
+            return new ConfirmationFollowUpSettings();
+        }
+    }
+
+    /** The stored parish reminder settings (ADR 0030), with the defaults for unusable periods. */
+    private static function parishReminders(): ParishReminderSettings
+    {
+        $enabled = get_option(ParishReminderSettings::ENABLED_OPTION, '0') === '1';
+        try {
+            return ParishReminderSettings::fromValues(
+                $enabled,
+                get_option(ParishReminderSettings::CADENCE_OPTION, ParishReminderSettings::DEFAULT_CADENCE_DAYS),
+                get_option(ParishReminderSettings::GAP_OPTION, ParishReminderSettings::DEFAULT_MINIMUM_GAP_DAYS)
+            );
+        } catch (InvalidArgumentException) {
+            return new ParishReminderSettings($enabled);
+        }
     }
 
     /** A whole number of days from 1 to $max, or null when the value is unusable. */

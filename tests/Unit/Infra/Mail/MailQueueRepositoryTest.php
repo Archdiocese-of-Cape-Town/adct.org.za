@@ -273,6 +273,37 @@ final class MailQueueRepositoryTest extends TestCase
         $repository->markDeliveryFailure($claim, $failedAt, null, 'SMTP said: secret');
     }
 
+    public function testEveryQueuedEmailGetsItsOwnRandomMessageId(): void
+    {
+        $stored = ['message_id' => '<adct-pi.' . str_repeat('ab', 16) . '@example.test>'] + $this->row(MailQueueStatus::QUEUED, 0);
+        $database = new MailQueueRecordingDatabase([$stored]);
+        $database->nextInsertId = 17;
+        $email = new OutboundEmail('parish@example.test', 'Notice', '<p>Notice</p>', 'Notice', MailPriority::APPROVER_OR_CHANGE);
+
+        (new MailQueueRepository($database, 'example.test'))->enqueue($email, MailQueueStatus::QUEUED, new DateTimeImmutable('2026-10-01 12:00:00 UTC'));
+
+        self::assertMatchesRegularExpression('/, <adct-pi\.[a-f0-9]{32}@example\.test>, queued, 0,/', $database->writes[0]);
+        self::assertStringContainsString('payload_fingerprint, message_id, status', $database->writes[0]);
+    }
+
+    public function testMessageIdLookupBindsOnlyOurOwnIdsAndMapsThem(): void
+    {
+        $ours = '<adct-pi.' . str_repeat('cd', 16) . '@example.test>';
+        $database = new MailQueueRecordingDatabase([]);
+        $database->results = [['message_id' => $ours, 'group_key' => 'confirmation:9'] + $this->row(MailQueueStatus::SENT, 1)];
+        $repository = new MailQueueRepository($database);
+
+        self::assertSame([], $repository->findByMessageIds(['<someone@else.test>', "<adct-pi.x@y>\r\nBcc: z"]));
+        self::assertSame([], $database->statements);
+
+        $records = $repository->findByMessageIds(['<other@mail.test>', $ours, $ours]);
+
+        self::assertCount(1, $records);
+        self::assertSame($ours, $records[0]->messageId);
+        self::assertSame('confirmation:9', $records[0]->email->groupKey);
+        self::assertStringContainsString("WHERE message_id IN ({$ours}) ORDER BY id DESC LIMIT 20", $database->statements[0]);
+    }
+
     /**
      * @return array<string, string|null>
      */
@@ -346,9 +377,16 @@ final class MailQueueRecordingDatabase extends DatabaseConnection
         return array_shift($this->rows);
     }
 
+    /** @var list<array<string, mixed>> */
+    public array $results = [];
+
+    public int $nextInsertId = 0;
+
     public function getResults(string $query): array
     {
-        return [];
+        $this->statements[] = $query;
+
+        return $this->results;
     }
 
     public function escapeLike(string $text): string
@@ -358,7 +396,7 @@ final class MailQueueRecordingDatabase extends DatabaseConnection
 
     public function insertId(): int
     {
-        return 0;
+        return $this->nextInsertId;
     }
 
     public function charsetCollate(): string

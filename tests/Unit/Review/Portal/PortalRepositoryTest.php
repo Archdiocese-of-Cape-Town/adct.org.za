@@ -6,6 +6,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Portal;
 
 require_once __DIR__ . '/PortalTestDoubles.php';
 
+use ADCT\ParishIntake\Directory\ParishActivity;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\Intake\EventCandidateRepository;
 use ADCT\ParishIntake\Intake\EventCandidateStore;
@@ -113,6 +114,35 @@ final class PortalRepositoryTest extends TestCase
         $audit = $this->matching('adct_pi_audit_log');
         self::assertStringContainsString("'submitter_confirmed'", $audit);
         self::assertStringContainsString('"source":"portal"', $audit);
+    }
+
+    public function testASubmissionMarksTheParishHeardFromAfterCommittingAndAFailureThereKeepsIt(): void
+    {
+        foreach ([false, true] as $fails) {
+            $database = new PortalRecordingDatabase();
+            $clock = new PortalTestClock();
+            $activity = new class ($fails) extends ParishActivity {
+                /** @var list<array{int, string}> */
+                public array $heard = [];
+
+                public function __construct(private readonly bool $fails)
+                {
+                }
+
+                public function heardFromPortal(int $parishId, string $email, \DateTimeImmutable $at): void
+                {
+                    $this->heard[] = [$parishId, $email];
+                    if ($this->fails) {
+                        throw new \RuntimeException('down');
+                    }
+                }
+            };
+            $portal = new PortalRepository($database, new EventCandidateStore(new EventCandidateRepository($database)), new AuditLogRepository($database, $clock), $clock, $activity);
+
+            self::assertSame(42, $portal->submit(4, ['title' => 'Fixture retreat', 'event_date' => '2026-10-12'], [], 'new', null, 'office@example.test'));
+            self::assertSame([[4, 'office@example.test']], $activity->heard);
+            self::assertSame('COMMIT', end($database->queries));
+        }
     }
 
     public function testASecondChangeToTheSameEventIsRefusedAndRolledBack(): void

@@ -24,6 +24,8 @@ final class InboundMessageProcessingFailure extends RuntimeException
     public const CONTEXT_OCR_EXTRACTION = 'ocr_extraction';
     public const CONTEXT_PIPELINE_PARSE = 'pipeline_parse';
     public const CONTEXT_CANDIDATE_STORAGE = 'candidate_storage';
+    public const CONTEXT_REPLY_WITH_CHANGES = 'reply_with_changes';
+    public const CONTEXT_PARISH_ACTIVITY = 'parish_activity';
     public const CONTEXT_PROCESSING = 'processing';
     /** Earlier claims never finished (PHP died), so the message was marked failed. */
     public const CONTEXT_ABANDONED = 'abandoned';

@@ -16,7 +16,7 @@ class ParishContactRepository extends DirectoryRepository
 {
     protected const TABLE_SUFFIX = 'adct_pi_parish_contacts';
     private const COLUMNS = 'id, parish_id, email, display_name, role_label, trust, verified_at, suggested_parish_id, '
-        . 'suggestion_source, receives_reminders, created_at, updated_at';
+        . 'suggestion_source, receives_reminders, last_seen_at, created_at, updated_at';
     private const UPSERT = ' ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), role_label = VALUES(role_label), '
         . 'trust = VALUES(trust), verified_at = VALUES(verified_at), receives_reminders = VALUES(receives_reminders), '
         . 'updated_at = VALUES(updated_at)';
@@ -186,6 +186,18 @@ class ParishContactRepository extends DirectoryRepository
             $contactId,
             $parishId
         ), 'remove parish contact'));
+    }
+
+    /** ADR 0029: ties every parish link of an address to its My events account. */
+    public function linkAccount(string $email, int $userId, string $timestamp): int
+    {
+        // Not a directory change: the parsing snapshot never reads the account.
+        return $userId < 1 ? 0 : $this->write($this->database->prepare(
+            'UPDATE ' . $this->tableName() . ' SET wp_user_id = %d, updated_at = %s WHERE email = %s',
+            $userId,
+            $timestamp,
+            $email
+        ), 'link parish contact account');
     }
 
     public function setTrustForEmail(string $email, string $trust, ?string $verifiedAt, string $timestamp): int

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Intake;
 
+use ADCT\ParishIntake\Confirm\ReplyWithChanges;
 use ADCT\ParishIntake\Core\Directory\DirectoryLookup;
+use ADCT\ParishIntake\Directory\ParishActivity;
 use ADCT\ParishIntake\Core\Directory\EmailAddress;
 use ADCT\ParishIntake\Directory\SenderLearningService;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
@@ -68,7 +70,9 @@ final class InboundMessageProcessingJob extends Job
         private ?PdfTextEnrichmentService $pdfTextEnrichment = null,
         private ?OcrTextEnrichmentService $ocrTextEnrichment = null,
         ?callable $failureLogger = null,
-        private ?AiTimeBudget $aiTimeBudget = null
+        private ?AiTimeBudget $aiTimeBudget = null,
+        private ?ReplyWithChanges $replies = null,
+        private ?ParishActivity $activity = null
     ) {
         parent::__construct(
             'process_inbound_messages',
@@ -200,6 +204,15 @@ final class InboundMessageProcessingJob extends Job
             return JobStepResult::continueAt($checkpoint);
         }
 
+        // ADR 0030: the parish has been heard from, whatever the parser makes of it. Never stops processing.
+        if ($this->activity !== null && ! $message->isAutoReply && $message->receivedAt !== null && $message->senderEmail !== null) {
+            try {
+                $this->activity->heardFrom($message->senderEmail, $message->receivedAt);
+            } catch (Throwable $failure) {
+                $this->logFailure($message->id, InboundMessageProcessingFailure::CONTEXT_PARISH_ACTIVITY, $failure);
+            }
+        }
+
         try {
             $rawMessage = $this->readRawMessage($message);
 
@@ -245,6 +258,28 @@ final class InboundMessageProcessingJob extends Job
                     InboundMessageProcessingFailure::CONTEXT_PIPELINE_PARSE,
                     $failure
                 );
+            }
+
+            // ADR 0029: a reply to one of our confirmation emails changes that draft instead of adding new ones.
+            if ($this->replies !== null && ! $message->isAutoReply) {
+                try {
+                    $note = $this->replies->handle($message->id, $parsedMessage, $outcome);
+                } catch (Throwable $failure) {
+                    throw new InboundMessageProcessingFailure(
+                        'This reply to a confirmation email could not be applied. Reprocess the message, and contact support if this continues.',
+                        InboundMessageProcessingFailure::CONTEXT_REPLY_WITH_CHANGES,
+                        $failure
+                    );
+                }
+                if ($note !== null) {
+                    $this->candidates->discardDraftCandidatesForMessage($message->id, $this->timestamp());
+                    $this->requireTransition(
+                        $this->messages->markParsed($message->id, $parsedMessage->getBody(), $this->timestamp(), $note),
+                        InboundMessageRecord::STATUS_PARSED
+                    );
+
+                    return JobStepResult::continueAt($checkpoint);
+                }
             }
 
             if ($this->senderLearning !== null && ! $message->isAutoReply && $outcome->getCandidates() !== []) {
