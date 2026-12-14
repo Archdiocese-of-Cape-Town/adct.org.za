@@ -162,7 +162,13 @@ final class ConfirmationFollowUpCheck
                 "SELECT fields FROM {$base}event_candidates WHERE id = %d AND status = 'draft'", $candidate
             )), true);
             $check(($fields['event_time'] ?? null) === '19:45' && ($fields['event_date'] ?? null) === $eventDay->format('Y-m-d'),
-                'the reply did not change the draft to 19:45: ' . wp_json_encode($fields));
+                'the reply did not change the draft to 19:45: ' . wp_json_encode($fields) . ' reply message: ' . wp_json_encode($wpdb->get_row($wpdb->prepare(
+                    "SELECT id, status, error, sender_email, is_auto_reply, auth_results FROM {$base}inbound_messages WHERE id = %d", $replyId
+                ), ARRAY_A)) . ' original message: ' . wp_json_encode($wpdb->get_row($wpdb->prepare(
+                    "SELECT id, status, confirmation_status, sender_email FROM {$base}inbound_messages WHERE id = %d", $original
+                ), ARRAY_A)) . ' preview: ' . wp_json_encode([$ourId, $preview['message_id'] ?? null]) . ' reply audit: ' . wp_json_encode($wpdb->get_results($wpdb->prepare(
+                    "SELECT action, details FROM {$base}audit_log WHERE subject_type = 'event_candidate' AND subject_id = %d ORDER BY id DESC LIMIT 3", $candidate
+                ), ARRAY_A)));
             $check((int) $wpdb->get_var($wpdb->prepare(
                 "SELECT COUNT(*) FROM {$base}event_candidates WHERE message_id = %d", $replyId
             )) === 0, 'the reply was also read as a new event.');
