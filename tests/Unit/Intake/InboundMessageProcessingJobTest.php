@@ -418,8 +418,7 @@ final class InboundMessageProcessingJobTest extends TestCase
 
     public function testAReplyToAConfirmationEmailChangesThatDraftInsteadOfAddingNewOnes(): void
     {
-        foreach (['Reply applied to event #7.' => 0, null => 1] as $note => $expectedCandidates) {
-            $note = $note === '' ? null : (string) $note;
+        foreach ([['Reply applied to event #7.', 0], [null, 1]] as [$note, $expectedCandidates]) {
             $clock = new ProcessingClock();
             $directory = new ProcessingDirectorySnapshotProvider(new DirectorySnapshot([], [], []));
             $messages = new ProcessingMessageStore();
