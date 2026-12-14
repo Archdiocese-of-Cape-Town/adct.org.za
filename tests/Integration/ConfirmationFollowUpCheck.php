@@ -190,8 +190,13 @@ final class ConfirmationFollowUpCheck
                 'confirmation-reply:' . $original . ':' . $replyId
             ), ARRAY_A);
             $newToken = $tokenIn((string) ($fresh['body_text'] ?? ''), ActionTokenPurpose::CONFIRM);
-            $check(($fresh['recipient'] ?? null) === $submitter && str_contains((string) ($fresh['body_text'] ?? ''), '19:45')
-                && $newToken !== null, 'no fresh preview with the new time and a confirm link went to the sender.');
+            // The preview shows times as "7:45 pm" (ConfirmationRenderer).
+            $check(($fresh['recipient'] ?? null) === $submitter && str_contains((string) ($fresh['body_text'] ?? ''), '7:45 pm')
+                && $newToken !== null, 'no fresh preview with the new time and a confirm link went to the sender: '
+                . wp_json_encode(['recipient' => $fresh['recipient'] ?? null, 'subject' => $fresh['subject'] ?? null,
+                    'has_confirm_token' => $newToken !== null, 'body' => substr((string) ($fresh['body_text'] ?? ''), 0, 1500),
+                    'queued_for_message' => $wpdb->get_col($wpdb->prepare(
+                        "SELECT group_key FROM {$base}mail_queue WHERE group_key LIKE %s", 'confirmation-reply:' . $original . ':%'))]));
 
             // The fresh link confirms the changed draft (GET shows a page, POST acts).
             if ($newToken !== null) {
