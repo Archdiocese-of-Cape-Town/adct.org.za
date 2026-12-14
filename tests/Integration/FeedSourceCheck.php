@@ -91,8 +91,11 @@ final class FeedSourceCheck
             $check(count($rows) === 2 && ($evening['status'] ?? '') === 'awaiting_approval' && ($evening['source'] ?? '') === 'ics'
                 && (int) ($evening['parish_id'] ?? 0) === $parish && ($evening['match_kind'] ?? '') === 'new',
                 'the queued candidates are not awaiting approval for the source parish.');
-            $check(($fields['event_date'] ?? '') === $day->format('Y-m-d') && ($fields['event_time'] ?? '') === '18:30'
-                && ($fields['description'] ?? '') === 'Untrusted feed text.', 'the event was not read in Johannesburg time as plain text.');
+            // The feed says 18:30 Johannesburg time; events are kept in the site's time zone (UTC under wp-env).
+            $siteStart = (new DateTimeImmutable($day->format('Y-m-d') . ' 18:30', $zone))->setTimezone(wp_timezone());
+            $check(($fields['event_date'] ?? '') === $siteStart->format('Y-m-d') && ($fields['event_time'] ?? '') === $siteStart->format('H:i')
+                && ($fields['description'] ?? '') === 'Untrusted feed text.', 'the event was not read in the site time zone as plain text: '
+                . wp_json_encode(['expected' => $siteStart->format('Y-m-d H:i'), 'fields' => $fields]));
 
             // 2. Unchanged: the stored ETag is sent back and the 304 changes nothing.
             $check($context->feedPoller()->poll($source) === 0 && $sentValidator === '"v1"' && count($candidates($source->id)) === 2,
