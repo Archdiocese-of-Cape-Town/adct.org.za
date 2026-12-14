@@ -106,7 +106,11 @@ final class ConfirmationFollowUpCheck
                     static fn (MailboxSettings $settings, string $password): MailboxInterface => $mailbox);
                 $pollState = $context->jobStateStore()->load($poll->id());
                 try {
-                    $runJob($poll);
+                    $result = $runJob($poll);
+                    // Kept for the failure messages below: why a poll stored nothing is otherwise invisible in CI.
+                    $created['polls'][] = ['uid' => $uid, 'status' => $result->status->name, 'items' => $result->itemsProcessed,
+                        'error' => $result->errorMessage, 'job_error' => $context->jobStateStore()->load($poll->id())->lastErrorMessage,
+                        'checkpoint' => $wpdb->get_var($wpdb->prepare("SELECT checkpoint FROM {$base}sources WHERE id = %d", $source->id))];
                 } finally {
                     $context->jobStateStore()->save($poll->id(), $pollState);
                 }
@@ -166,7 +170,7 @@ final class ConfirmationFollowUpCheck
                     "SELECT id, status, error, sender_email, is_auto_reply, auth_results FROM {$base}inbound_messages WHERE id = %d", $replyId
                 ), ARRAY_A)) . ' original message: ' . wp_json_encode($wpdb->get_row($wpdb->prepare(
                     "SELECT id, status, confirmation_status, sender_email FROM {$base}inbound_messages WHERE id = %d", $original
-                ), ARRAY_A)) . ' preview: ' . wp_json_encode([$ourId, $preview['message_id'] ?? null]) . ' reply audit: ' . wp_json_encode($wpdb->get_results($wpdb->prepare(
+                ), ARRAY_A)) . ' preview: ' . wp_json_encode([$ourId, $preview['message_id'] ?? null]) . ' polls: ' . wp_json_encode($created['polls'] ?? []) . ' reply audit: ' . wp_json_encode($wpdb->get_results($wpdb->prepare(
                     "SELECT action, details FROM {$base}audit_log WHERE subject_type = 'event_candidate' AND subject_id = %d ORDER BY id DESC LIMIT 3", $candidate
                 ), ARRAY_A)));
             $check((int) $wpdb->get_var($wpdb->prepare(
