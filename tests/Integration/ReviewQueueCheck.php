@@ -156,11 +156,11 @@ final class ReviewQueueCheck
             $count = $queue->counts($reviewer->ID, $reviewer->user_email, true, $suffix);
             $check($count === [
                 'awaiting_approval' => 6, 'unknown_senders' => 2, 'low_confidence' => 1,
-                'failed' => 4, 'awaiting_submitter' => 2, 'recently_published' => 1,
+                'failed' => 3, 'awaiting_submitter' => 2, 'expired' => 1, 'recently_published' => 1,
                 'recently_decided' => 1, 'recent_changes' => 0, 'primary_approval' => 2,
             ], 'the scoped tab counts must account for each non-final state exactly once.');
             $primary = [];
-            foreach (['unknown_senders', 'low_confidence', 'failed', 'awaiting_submitter'] as $tab) {
+            foreach (['unknown_senders', 'low_confidence', 'failed', 'awaiting_submitter', 'expired'] as $tab) {
                 foreach ($queue->find($tab, $reviewer->ID, $reviewer->user_email, true, $suffix, 50, 0) as $row) {
                     $primary[] = (int) $row['id'];
                 }
