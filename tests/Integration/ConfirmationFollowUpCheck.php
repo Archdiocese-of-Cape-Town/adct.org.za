@@ -110,7 +110,8 @@ final class ConfirmationFollowUpCheck
                     // Kept for the failure messages below: why a poll stored nothing is otherwise invisible in CI.
                     $created['polls'][] = ['uid' => $uid, 'status' => $result->status->name, 'items' => $result->itemsProcessed,
                         'error' => $result->errorMessage, 'job_error' => $context->jobStateStore()->load($poll->id())->lastErrorMessage,
-                        'checkpoint' => $wpdb->get_var($wpdb->prepare("SELECT checkpoint FROM {$base}sources WHERE id = %d", $source->id))];
+                        'checkpoint' => $wpdb->get_var($wpdb->prepare("SELECT checkpoint FROM {$base}sources WHERE id = %d", $source->id)),
+                        'source' => $wpdb->get_row($wpdb->prepare("SELECT status, last_error, consecutive_failures FROM {$base}sources WHERE id = %d", $source->id), ARRAY_A)];
                 } finally {
                     $context->jobStateStore()->save($poll->id(), $pollState);
                 }
