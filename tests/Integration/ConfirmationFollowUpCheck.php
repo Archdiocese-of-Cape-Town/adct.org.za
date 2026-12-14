@@ -105,6 +105,8 @@ final class ConfirmationFollowUpCheck
                     static fn (MailboxSettings $settings): string => 'not-a-real-password',
                     static fn (MailboxSettings $settings, string $password): MailboxInterface => $mailbox);
                 $pollState = $context->jobStateStore()->load($poll->id());
+                // Each delivery is a fresh poll: without this the source is not due again for its poll interval.
+                $wpdb->update("{$base}sources", ['last_checked_at' => null], ['id' => $source->id]);
                 try {
                     $result = $runJob($poll);
                     // Kept for the failure messages below: why a poll stored nothing is otherwise invisible in CI.
