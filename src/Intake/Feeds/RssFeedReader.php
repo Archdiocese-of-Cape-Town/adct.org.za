@@ -18,8 +18,13 @@ final class RssFeedReader
     /** Items looked at per document; feeds list the newest first. */
     public const MAX_ITEMS = 50;
 
-    /** @return list<array{key: string, title: string, link: string, text: string, published: int|null}> */
-    public function read(string $body): array
+    /**
+     * $feedUrl is the address the body came from: the base a relative item link resolves against. It is never
+     * fetched; without it a relative link has no host and is dropped.
+     *
+     * @return list<array{key: string, title: string, link: string, text: string, published: int|null}>
+     */
+    public function read(string $body, string $feedUrl): array
     {
         $feed = self::simplePie();
         $feed->set_raw_data($body);
@@ -34,6 +39,10 @@ final class RssFeedReader
         }
         if (! $ok || $feed->error() !== null) {
             throw new RuntimeException('The address did not return an RSS or Atom feed.');
+        }
+        if (preg_match('~\Ahttps?://~i', $feedUrl) === 1) {
+            // Set only after init(), which would otherwise fetch it; links read later resolve against it.
+            $feed->feed_url = $feedUrl;
         }
         $items = [];
         foreach ($feed->get_items(0, self::MAX_ITEMS) as $item) {

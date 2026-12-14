@@ -12,9 +12,11 @@ use RuntimeException;
 /** ADR 0033: RSS and Atom read by SimplePie (WordPress's copy; the dev package here), as plain untrusted text. */
 final class RssFeedReaderTest extends TestCase
 {
+    private const FEED = 'https://fictional-parish.example.test/feed/';
+
     public function testAnRssFeedGivesEachItemAsPlainTextWithItsKeyLinkAndDate(): void
     {
-        $items = (new RssFeedReader())->read(self::fixture('parish-news.rss'));
+        $items = (new RssFeedReader())->read(self::fixture('parish-news.rss'), self::FEED);
 
         self::assertCount(4, $items);
         self::assertSame([
@@ -30,7 +32,7 @@ final class RssFeedReaderTest extends TestCase
 
     public function testAnAtomFeedDecodesEntitiesOnceAndKeepsNoMarkup(): void
     {
-        $items = (new RssFeedReader())->read(self::fixture('parish-news.atom'));
+        $items = (new RssFeedReader())->read(self::fixture('parish-news.atom'), self::FEED);
 
         self::assertSame('Advent & Christmas services', $items[0]['title']);
         self::assertSame('Christmas Eve Mass on Thursday 24 December 2026 at 20:00.', $items[0]['text']);
@@ -42,7 +44,15 @@ final class RssFeedReaderTest extends TestCase
         $body = '<?xml version="1.0"?><rss version="2.0"><channel><title>x</title><item><title>Talk</title>'
             . '<link>javascript:alert(1)</link><description>On 1 March 2027.</description></item></channel></rss>';
 
-        self::assertSame('', (new RssFeedReader())->read($body)[0]['link']);
+        self::assertSame('', (new RssFeedReader())->read($body, self::FEED)[0]['link']);
+    }
+
+    public function testARelativeLinkResolvesAgainstTheFeedAddress(): void
+    {
+        $body = '<?xml version="1.0"?><rss version="2.0"><channel><title>x</title><item><title>Talk</title>'
+            . '<link>/2027/03/talk</link><description>On 1 March 2027.</description></item></channel></rss>';
+
+        self::assertSame('https://fictional-parish.example.test/2027/03/talk', (new RssFeedReader())->read($body, self::FEED)[0]['link']);
     }
 
     public function testAPageThatIsNotAFeedIsAnError(): void
@@ -50,7 +60,7 @@ final class RssFeedReaderTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('The address did not return an RSS or Atom feed.');
 
-        (new RssFeedReader())->read('<!doctype html><html><body><p>Welcome to our parish</p></body></html>');
+        (new RssFeedReader())->read('<!doctype html><html><body><p>Welcome to our parish</p></body></html>', self::FEED);
     }
 
     private static function fixture(string $name): string
