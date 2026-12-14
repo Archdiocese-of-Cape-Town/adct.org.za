@@ -7,6 +7,7 @@ namespace ADCT\ParishIntake\Review;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Publish\CandidatePublisher;
 use ADCT\ParishIntake\Core\Review\CandidateEditResult;
+use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
@@ -202,6 +203,7 @@ final class FrontEndApprovalQueue
                 : '') . '</td>'
                 . '<td><strong>#' . esc_html((string) $id) . ' ' . esc_html($this->review->title($row)) . '</strong>'
                 . (($kind = CandidateReview::kindSentence($row)) !== null ? '<br /><span class="description">' . esc_html($kind) . '</span>' : '')
+                . (($ai = CandidateReview::aiSentence($row)) !== null ? '<br /><strong class="adct-pi-ai-filled">' . esc_html($ai) . '</strong>' : '')
                 . ($editable ? '<br /><a href="' . esc_url(add_query_arg(['adct_pi_edit' => $id], $this->currentUrl())) . '">'
                     . esc_html__('Edit before deciding', 'adct-parish-intake') . '</a>' : '') . '</td>'
                 . '<td>' . esc_html((string) ($row['parish_name'] ?: __('Unassigned parish', 'adct-parish-intake')))
@@ -314,7 +316,9 @@ final class FrontEndApprovalQueue
             CandidateReview::canEdit($row),
             $this->review->canApprove($row, true),
             CandidateReview::unparsedDateSentence($row),
-            __('Save and reject', 'adct-parish-intake')
+            __('Save and reject', 'adct-parish-intake'),
+            null,
+            AiFilledFields::of($this->review->fields($row))
         );
         echo '<p><a href="' . esc_url($this->currentUrl()) . '">' . esc_html__('Back to your queue', 'adct-parish-intake') . '</a></p></div>';
     }

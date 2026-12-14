@@ -6,12 +6,13 @@
         "php": ">=8.2",
         "directorytree/imapengine": "^1.27",
         "prinsfrank/pdfparser": "^3.4",
+        "sabre/vobject": "^5.0",
         "zbateson/mail-mime-parser": "^4.0"
     },
     "require-dev": {
-            "phpunit/phpunit": "^11.5",
-            "sabre/vobject": "^5.0"
-        },
+        "phpunit/phpunit": "^11.5",
+        "simplepie/simplepie": "^1.8"
+    },
     "autoload": {
         "psr-4": {
             "ADCT\\ParishIntake\\": "src/"

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Review\Approval;
 
 use ADCT\ParishIntake\Core\Parsing\UnparsedDateTimeCandidate;
+use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
@@ -45,7 +46,8 @@ final class ApprovalPreview
     }
 
     /**
-     * "Parish: …" then one "Label: value" line per filled field, in FIELDS order.
+     * "Parish: …" then one "Label: value" line per filled field, in FIELDS order; ADR 0032: a field the AI
+     * filled in is labelled so in every approval email, reminder and link page.
      *
      * @param array<string, mixed> $fields
      * @param list<string> $only field keys to include; all when empty
@@ -54,10 +56,12 @@ final class ApprovalPreview
     public static function lines(array $fields, mixed $parishName, array $only = []): array
     {
         $lines = is_string($parishName) && $parishName !== '' ? ['Parish: ' . $parishName] : [];
+        $ai = AiFilledFields::of($fields);
         foreach (self::FIELDS as $key => $label) {
             if (($only === [] || in_array($key, $only, true))
                 && is_string($fields[$key] ?? null) && trim($fields[$key]) !== '') {
-                $lines[] = $label . ': ' . self::shorten($key === 'event_date' ? self::date($fields[$key]) : $fields[$key]);
+                $lines[] = $label . (in_array($key, $ai, true) ? ' (filled in by AI, please check)' : '') . ': '
+                    . self::shorten($key === 'event_date' ? self::date($fields[$key]) : $fields[$key]);
             }
         }
         return $lines;

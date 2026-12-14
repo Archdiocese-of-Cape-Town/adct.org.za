@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Fictional Parish news</title>
+    <link>https://www.fictional-parish.example.test/</link>
+    <description>News from a fictional parish</description>
+    <item>
+      <title>Feast Day Mass</title>
+      <link>https://www.fictional-parish.example.test/news/feast-day-mass</link>
+      <guid isPermaLink="false">fictional-parish-post-41</guid>
+      <pubDate>Fri, 11 Dec 2026 09:00:00 +0200</pubDate>
+      <description><![CDATA[<p>Join us for our <strong>Feast Day Mass</strong> on Sunday 7 March 2027 at 10:00 at St Fictional Church, Fictional Road.</p><script>alert('x')</script>]]></description>
+    </item>
+    <item>
+      <title>Parish Choir Concert</title>
+      <link>https://www.fictional-parish.example.test/news/choir-concert</link>
+      <pubDate>Thu, 10 Dec 2026 18:00:00 +0200</pubDate>
+      <description>The parish choir sings a concert on Saturday 13 February 2027 at 18:30 in the parish hall. All welcome.</description>
+    </item>
+    <item>
+      <title>Thank you for the Christmas hampers</title>
+      <link>https://www.fictional-parish.example.test/news/hampers</link>
+      <guid>https://www.fictional-parish.example.test/?p=39</guid>
+      <pubDate>Wed, 09 Dec 2026 12:00:00 +0200</pubDate>
+      <description>Thank you to everyone who gave hampers this year.</description>
+    </item>
+    <item>
+      <title>Spring fete</title>
+      <link>https://www.fictional-parish.example.test/news/spring-fete</link>
+      <guid>https://www.fictional-parish.example.test/?p=12</guid>
+      <pubDate>Tue, 01 Sep 2026 12:00:00 +0200</pubDate>
+      <description>Our spring fete is on Saturday 19 September 2026 at 09:00 on the parish field.</description>
+    </item>
+  </channel>
+</rss>

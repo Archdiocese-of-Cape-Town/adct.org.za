@@ -209,6 +209,16 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
             );
         }
 
+        /** ADR 0033: the approver sees that a web feed event was found on a parish website and who said yes. */
+        public function testTheApprovalPageSaysAWebFeedEventWasConfirmedByTheParish(): void
+        {
+            $row = ['message_id' => null, 'source' => 'rss', 'source_id' => '9', 'confirmed_by' => 'office@example.test'] + $this->candidateRow();
+
+            $preview = $this->approve(approvalDatabase: new DecisionDatabase($row))->preview($this->approvalBinding());
+
+            self::assertContains('Found on a parish website; the parish confirmed it (office@example.test).', $preview?->details ?? []);
+        }
+
         /**
          * Revocation #1: the dean is moved off this deanery. Every guarded entry
          * point is covered as one group, because a refactor that dropped the

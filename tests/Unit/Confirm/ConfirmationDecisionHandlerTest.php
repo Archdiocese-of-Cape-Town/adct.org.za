@@ -208,6 +208,64 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
             self::assertSame([], $this->published, 'Only the original sender can self-approve.');
         }
 
+        /** ADR 0033: the parish contact's yes to "found on X" is a confirmation only; an approver still decides. */
+        public function testAFoundOnYesFromTheVerifiedContactWaitsForAnApproverEvenFromAnApprover(): void
+        {
+            $this->foundItem();
+
+            $outcome = $this->confirm();
+
+            self::assertSame('Thank you, your dean or the archdiocese will approve it shortly.', $outcome->message);
+            self::assertSame([], $this->published);
+            self::assertStringContainsString('approved_by = NULL, approved_at = NULL, approved_via = NULL', $this->write('UPDATE'));
+            self::assertStringContainsString('"awaiting_approval","dean@example.test"', $this->write('UPDATE'));
+            self::assertStringContainsString('\\"unknown_sender\\":false', $this->write('INSERT'));
+        }
+
+        public function testAFoundOnAnswerNeedsAVerifiedContactAndAQuestionQueuedToThem(): void
+        {
+            foreach ([
+                'no question to them' => fn () => $this->queued = [['status' => 'queued', 'recipient' => 'office@example.test', 'group_key' => 'found-on:12:7']],
+                'question failed' => fn () => $this->queued = [['status' => 'failed', 'recipient' => self::SENDER, 'group_key' => 'found-on:12:7']],
+                'no longer verified' => fn () => $this->verifiedContact = false,
+            ] as $case => $arrange) {
+                $this->setUp();
+                $this->foundItem();
+                $this->writes = [];
+                $arrange();
+                try {
+                    $this->confirm();
+                    self::fail('Accepted: ' . $case);
+                } catch (DomainException $refusal) {
+                    self::assertSame('This event does not have a deliverable confirmation preview.', $refusal->getMessage(), $case);
+                }
+                self::assertSame(['START TRANSACTION', 'ROLLBACK'], $this->writes, $case);
+            }
+            $this->setUp();
+            $this->foundItem();
+            $this->candidate['source'] = 'ics';
+            $this->expectExceptionMessage('A confirmation needs its original inbound message.');
+            $this->confirm();
+        }
+
+        public function testTheFoundOnPagesAskWhetherToPublish(): void
+        {
+            $this->foundItem();
+
+            $yes = $this->handler(ActionTokenPurpose::CONFIRM)->preview($this->binding(ActionTokenPurpose::CONFIRM));
+            $no = $this->handler(ActionTokenPurpose::DENY)->preview($this->binding(ActionTokenPurpose::DENY));
+
+            self::assertSame(['Publish this event?', 'Yes, publish'], [$yes?->title, $yes?->submitLabel]);
+            self::assertStringContainsString('sends it to your dean or the archdiocese for approval', (string) $yes?->summary);
+            self::assertSame(['Do not publish this event', 'No, do not publish'], [$no?->title, $no?->submitLabel]);
+        }
+
+        private function foundItem(): void
+        {
+            $this->candidate = ['id' => '7', 'message_id' => null, 'source' => 'rss', 'source_id' => '12', 'parish_id' => '11', 'status' => 'draft', 'match_kind' => 'new', 'fields' => '{"title":"Harvest lunch","event_date":"2027-03-07"}', 'notes' => '[]'];
+            $this->queued = [['status' => 'queued', 'recipient' => self::SENDER, 'group_key' => 'found-on:12:7']];
+        }
+
         private function confirm(bool $routed = true): \ADCT\ParishIntake\Infra\Tokens\ActionTokenOutcome
         {
             return $this->handler(ActionTokenPurpose::CONFIRM, $routed)
@@ -222,6 +280,16 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
                 }
             }
             self::fail('No ' . $prefix . ' was written.');
+        }
+
+        /** ADR 0032: the page behind the Confirm link says which values the AI filled in. */
+        public function testThePreviewPageMarksFieldsFilledInByAi(): void
+        {
+            $this->candidate['fields'] = '{"title":"Harvest lunch","event_date":"2027-03-07","venue":"Hall","parish_id":11,"ai_fields_filled":["venue"]}';
+
+            $preview = $this->handler(ActionTokenPurpose::CONFIRM)->preview($this->binding(ActionTokenPurpose::CONFIRM));
+
+            self::assertSame(['Event: Harvest lunch | Date: 2027-03-07 | Venue (filled in by AI, please check): Hall'], $preview?->details);
         }
 
         private function binding(ActionTokenPurpose $purpose): ActionTokenBinding

@@ -115,27 +115,44 @@ Done ([ADR 0030](decisions/0030-parish-monitoring-and-reminders.md); integration
 - [x] Follow-up log and outcomes (reminders and manual follow-ups on the parish's **Follow-ups** tab and in the report)
 
 ### E11 – Calendar and document inputs ([E11](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/15))
-Source types exist in the registry; no adapter or polling job yet.
-- ICS source adapter (archdiocese Google Calendar) with UID-based sync
-- Monthly PDF URL source (download, extract, parse into candidates for review)
+Done ([ADR 0031](decisions/0031-calendar-and-pdf-sources.md); integration check `tests/Integration/FeedSourceCheck.php`).
+- [x] ICS source adapter (archdiocese Google Calendar) with UID-based sync: new → review, changed → revised or a change for review, cancelled or vanished → cancellation for review; `sabre/vobject` promoted to a prefixed runtime dependency
+- [x] Monthly PDF URL source (download, extract, parse into candidates for review; unchanged files skipped, decided events not re-asked)
+- [x] `poll_sources` job with a per-run budget; failures recorded on the source and shown on Health; https only, bounded fetches, conditional GET
+- [x] **Trusted** sources (settings managers only, audited): a trusted parish calendar's changes follow the publication authority
+
+Still to build:
+- Match calendar and PDF candidates against events that came by email or My events (web feeds do this since E13; calendars still match only their own items)
+- A **Check now** button per source (today a source is fetched only once its poll interval has passed)
 
 ### E12 – Optional AI and OCR ([E12](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/14))
-- Show AI provenance in review
-- A re-review rule for AI-filled fields
-- AI and OCR usage report
+Phase 2 items done ([ADR 0032](decisions/0032-ai-provenance-re-review-and-usage-report.md); integration check `tests/Integration/AiProvenanceCheck.php`).
+- [x] Show AI provenance in review (fields the AI filled are marked on the review queue, the dean's queue, the edit form, the candidate page, approval emails and the sender's preview; a field a person changes loses the mark)
+- [x] A re-review rule for AI-filled fields (an AI-filled title, date, time or venue is never published by a publication authority; a dean, reviewer or the confirming approver must approve it)
+- [x] AI and OCR usage report (**Health**: requests, failures, timeouts, provider rate limits, daily-limit hits and cooldown skips per UTC day, provider and model, 30 or 90 days; `provider_usage` table, schema 18)
 - A second OCR provider (vision model) only if the owner asks for it
+
+Still to build:
+- Optionally block bulk approval of candidates with AI-filled key fields (today the row names them; ADR 0032)
+- A CSV export of the usage report, if the owner wants to compare it with the provider's bill
 
 ## Phase 3 – Secondary channels
 
-**Exit criteria:** at least one monitored channel produces "found on X" emails, and items the parish accepts and an approver approves publish without duplicates. See [ADR 0006](decisions/0006-secondary-channels-approach.md) (Proposed).
+**Exit criteria:** at least one monitored channel produces "found on X" emails, and items the parish accepts and an approver approves publish without duplicates. Met for web feeds (integration check `tests/Integration/WebFeedCheck.php`). See [ADR 0006](decisions/0006-secondary-channels-approach.md) (Proposed for Facebook and WhatsApp), [ADR 0033](decisions/0033-web-feed-sources-and-found-on-confirmation.md) and the design in [Phase 3 channels](phase-3-channels.md).
 
 ### E13 – Secondary channels ([E13](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/16))
-- Spike: WhatsApp forwarding and the Business Cloud API
-- Spike: Facebook Page connection (Page token) vs alternatives
-- Batch scheduler for secondary sources (N per run, oldest first)
-- "Found on X, publish?" flow for monitored sources (the parish's "yes" counts as confirmation; approval still follows)
-- Website/RSS source adapter
-- Cross-source duplicate detection
+- [x] Spike: WhatsApp forwarding and the Business Cloud API (design, costs, risks and checklist in [Phase 3 channels](phase-3-channels.md); disabled `WhatsAppCloudAdapter`)
+- [x] Spike: Facebook Page connection (Page token) vs alternatives (same document; disabled `FacebookPageAdapter`)
+- [x] Batch scheduler for secondary sources (10 items per poll, oldest first, inside the `poll_sources` 30-second budget)
+- [x] "Found on X, publish?" flow for monitored sources (the parish's "yes" counts as confirmation; approval still follows; unanswered after 14 days expires)
+- [x] Website/RSS source adapter (RSS and Atom through WordPress's SimplePie; https only, 2 MB, conditional GET)
+- [x] Cross-source duplicate detection for web feeds (`EventNoticeMatcher` against every source's queued and published events; repeats are linked, not re-created)
+
+Still to build:
+- Facebook (option A, Page token per parish) and WhatsApp (option B, Cloud API number), only once the owner chooses them and the checklists in [Phase 3 channels](phase-3-channels.md) are done
+- Match an email that arrives after the same event was found on a website (email still matches only its own mailbox's history)
+- Let a reviewer resend a "found on" question (Resend confirmation works for email drafts only)
+- Web pages without a feed (`web_page` sources) are recorded but not read
 
 ## Deferred parser work
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Review;
 
+use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 
 /**
@@ -12,6 +13,9 @@ use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
  */
 final class CandidateEditForm
 {
+    /** @var list<string> rows marked as filled in by AI during the current render */
+    private array $aiRows = [];
+
     /** @var array<string, string> the presets RRulePresetMapper accepts; `custom` takes a raw rule */
     private const PRESETS = [
         'none' => 'Does not repeat',
@@ -57,6 +61,7 @@ final class CandidateEditForm
      * @param array<string, string|int> $hidden hidden fields, `action` included
      * @param string|null $unparsedDateSentence #167: asked as an acknowledgement on an approvable row
      * @param string|null $submitOnly ADR 0028 portal: one submit button with this label; no featured, status or decision controls
+     * @param list<string> $aiFields ADR 0032: field keys the AI filled in, marked on their rows
      */
     public function render(
         array $inputs,
@@ -69,8 +74,11 @@ final class CandidateEditForm
         bool $canApprove,
         ?string $unparsedDateSentence = null,
         string $rejectLabel = 'Reject',
-        ?string $submitOnly = null
+        ?string $submitOnly = null,
+        array $aiFields = []
     ): void {
+        // The AI's venue is text; the form chooses a directory venue, so that row carries the mark.
+        $this->aiRows = str_replace('venue', 'venue_id', $aiFields);
         $portal = $submitOnly !== null;
         $readonly = $editable ? '' : 'readonly';
         $disabled = $editable ? '' : 'disabled';
@@ -83,6 +91,9 @@ final class CandidateEditForm
             <div class="notice notice-error inline"><p>The form could not be saved. Fix the highlighted fields and try again.</p></div>
         <?php else : ?>
             <p class="description">Dates are day-first: 12/10/2026 is 12 October 2026. Leave a time blank for an all-day event, or tick the box to drop the times deliberately.</p>
+        <?php endif; ?>
+        <?php if ($aiFields !== []) : ?>
+            <div class="notice notice-warning inline adct-pi-ai-filled"><p><?php echo esc_html((string) AiFilledFields::sentenceFor($aiFields)); ?> A value you change here is no longer marked.</p></div>
         <?php endif; ?>
         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="adct-pi-edit-form">
             <?php foreach ($hidden as $name => $value) : ?>
@@ -195,12 +206,14 @@ final class CandidateEditForm
     private function openRow(string $name, string $label, array $errors = []): void
     {
         $hasError = isset($errors[$name]);
+        $ai = in_array($name, $this->aiRows, true);
         printf(
-            '<tr class="%s"><th scope="row"><label for="adct-pi-field-%s">%s%s</label></th><td>',
-            $hasError ? 'adct-pi-row-error' : '',
+            '<tr class="%s"><th scope="row"><label for="adct-pi-field-%s">%s%s%s</label></th><td>',
+            trim(($hasError ? 'adct-pi-row-error' : '') . ($ai ? ' adct-pi-row-ai' : '')),
             esc_attr($name),
             esc_html($label),
-            $hasError ? ' <span class="required">*</span>' : ''
+            $hasError ? ' <span class="required">*</span>' : '',
+            $ai ? ' <span class="adct-pi-ai-badge">(filled in by AI)</span>' : ''
         );
     }
 

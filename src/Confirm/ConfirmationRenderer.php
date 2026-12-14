@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Confirm;
 
+use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Core\Parsing\Stages\ConfidenceScoringStage;
 use ADCT\ParishIntake\Core\Parsing\UnparsedDateTimeCandidate;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
@@ -77,6 +78,7 @@ final class ConfirmationRenderer
             $html[] = '<h2 style="margin:0;font-size:19px;line-height:1.35;color:#17324d;">' . $title . $this->escape($card['title'])
                 . match (true) {
                     $card['titleFabricated'] => ' <span style="font-size:13px;font-weight:normal;color:#7a3030;">Not stated in the notice — please check</span>',
+                    $card['titleAi'] => ' <span style="font-size:13px;font-weight:normal;color:#704f00;">Filled in by AI — please check</span>',
                     $card['titleUncertain'] => ' <span style="font-size:13px;font-weight:normal;color:#704f00;">Please check</span>',
                     default => '',
                 }
@@ -87,11 +89,16 @@ final class ConfirmationRenderer
                 $html[] = '<p style="padding:10px;background-color:#fff4d6;">' . $this->escape($label . $candidate->matchTitle) . '</p>';
                 $text[] = $label . $candidate->matchTitle;
             }
-            $text[] = $title . $card['title'] . ($card['titleUncertain'] ? ' (please check)' : '');
-            foreach ($card['rows'] as [$label, $value, $uncertain, $fabricated]) {
-                $html[] = $this->htmlRow($label, $value, $uncertain, $fabricated);
+            $text[] = $title . $card['title'] . match (true) {
+                $card['titleAi'] => ' (filled in by AI, please check)',
+                $card['titleUncertain'] => ' (please check)',
+                default => '',
+            };
+            foreach ($card['rows'] as [$label, $value, $uncertain, $fabricated, $ai]) {
+                $html[] = $this->htmlRow($label, $value, $uncertain, $fabricated, $ai);
                 $text[] = $label . ': ' . $value . match (true) {
                     $fabricated => ' (not stated in the notice — the parser guessed this, please correct it)',
+                    $ai => ' (filled in by AI from your message, please check)',
                     $uncertain => ' (please check)',
                     default => '',
                 };
@@ -143,7 +150,9 @@ final class ConfirmationRenderer
      * "unsupported" was invented, not read (#130), and is labelled as a guess; an unreadable date or time
      * phrase (#167) marks its row and is spelled out in the notes.
      *
-     * @return array{title: string, titleUncertain: bool, titleFabricated: bool, notes: string, rows: list<array{string, string, bool, bool}>}
+     * ADR 0032: a field the AI filled in is marked as such and asked to be checked.
+     *
+     * @return array{title: string, titleUncertain: bool, titleFabricated: bool, titleAi: bool, notes: string, rows: list<array{string, string, bool, bool, bool}>}
      */
     private function card(ConfirmationCandidate $candidate): array
     {
@@ -178,14 +187,16 @@ final class ConfirmationRenderer
             ['Recurrence', 'recurrence', $this->recurrenceLabel($recurrence),
                 $this->containsAny($notes, ['recurrence', 'repeats', 'schedule']) || (bool) ($recurrence['ambiguous'] ?? false)],
         ];
+        $ai = AiFilledFields::of($fields);
         $rows = [];
         foreach ($spec as [$label, $key, $value, $extra]) {
             $rows[] = [
                 $label,
                 $value,
-                $value === self::NOT_IDENTIFIED || $weak($key) || $extra
+                $value === self::NOT_IDENTIFIED || $weak($key) || $extra || in_array($key, $ai, true)
                     || ($noEvidence && ($key !== 'recurrence' || $recurrence !== [])),
                 ($scores[$key]['origin'] ?? null) === 'unsupported',
+                in_array($key, $ai, true),
             ];
         }
         $title = $this->display($fields['title'] ?? null, 512);
@@ -196,8 +207,9 @@ final class ConfirmationRenderer
 
         return [
             'title' => $title === self::NOT_IDENTIFIED ? 'Title not identified — please check' : $title,
-            'titleUncertain' => $title === self::NOT_IDENTIFIED || $weak('title') || $noEvidence,
+            'titleUncertain' => $title === self::NOT_IDENTIFIED || $weak('title') || $noEvidence || in_array('title', $ai, true),
             'titleFabricated' => ($scores['title']['origin'] ?? null) === 'unsupported',
+            'titleAi' => in_array('title', $ai, true),
             'notes' => $candidate->notes === [] ? 'No extraction notes.' : $this->display(implode(' ', $readable), 2000),
             'rows' => $rows,
         ];
@@ -309,17 +321,20 @@ final class ConfirmationRenderer
         return false;
     }
 
-    private function htmlRow(string $label, string $value, bool $uncertain, bool $fabricated): string
+    private function htmlRow(string $label, string $value, bool $uncertain, bool $fabricated, bool $ai = false): string
     {
         $background = $fabricated ? '#fdecec' : ($uncertain ? '#fff4d6' : '#ffffff');
         $labelColor = $fabricated ? '#7a3030' : ($uncertain ? '#704f00' : '#46525c');
         $marker = $fabricated
             ? ' <span aria-label="not stated in the notice — please check">*</span>'
             : ($uncertain ? ' <span aria-label="please check">*</span>' : '');
-        $note = $fabricated
-            ? '<br><span style="font-size:13px;line-height:1.45;color:#7a3030;">'
-                . 'Not stated in the notice — the parser guessed this, please correct it.</span>'
-            : '';
+        $note = match (true) {
+            $fabricated => '<br><span style="font-size:13px;line-height:1.45;color:#7a3030;">'
+                . 'Not stated in the notice — the parser guessed this, please correct it.</span>',
+            $ai => '<br><span style="font-size:13px;line-height:1.45;color:#704f00;">'
+                . 'Filled in by AI from your message — please check it.</span>',
+            default => '',
+        };
 
         return self::TABLE . ' style="border-collapse:collapse;background-color:' . $background . ';">'
             . '<tr><td width="115" valign="top" style="width:115px;padding:8px 8px 8px 0;font-size:14px;line-height:1.45;font-weight:bold;color:'

@@ -10,7 +10,9 @@ use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Events\EventDetails;
 use ADCT\ParishIntake\Core\Events\EventValidator;
 use ADCT\ParishIntake\Core\Matching\MatchReviewPolicy;
+use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Directory\ParishContactRepository;
+use ADCT\ParishIntake\Intake\SourceRepository;
 use DomainException;
 use RuntimeException;
 use Throwable;
@@ -21,12 +23,14 @@ final class CandidatePublisher
     /**
      * @param PublicationAuthorityInterface|null $authority ADR 0023 / #200: null refuses every contact change.
      * @param ParishContactRepository|null $contacts the live directory a contact change is re-checked against.
+     * @param SourceRepository|null $sources the live registry a trusted feed's change is re-checked against (ADR 0031).
      */
     public function __construct(
         private PublicationStore $store,
         private EventValidator $validator,
         private ?PublicationAuthorityInterface $authority = null,
-        private ?ParishContactRepository $contacts = null
+        private ?ParishContactRepository $contacts = null,
+        private ?SourceRepository $sources = null
     ) {
     }
 
@@ -128,6 +132,8 @@ final class CandidatePublisher
     /**
      * A recorded dean/reviewer/self decision, or (#200) a contact change to an existing event that the
      * injected authority allows after a live directory lookup; the approved_via label alone proves nothing.
+     * ADR 0032: a candidate whose title, date, time or venue the AI filled in never takes the authority's
+     * route, whatever the authority says; a person has to approve it.
      *
      * @param array<string, mixed> $row
      */
@@ -144,16 +150,27 @@ final class CandidatePublisher
         $isChange = ($row['match_kind'] ?? null) !== 'new'
             && (is_int($eventId) ? $eventId > 0 : is_string($eventId) && preg_match('/^[1-9]\d*$/D', $eventId) === 1);
 
+        $fields = json_decode(is_string($row['fields'] ?? null) ? $row['fields'] : '', true);
+
         return $via === 'contact_change' && $this->authority !== null && $this->contacts !== null && $isChange
+            && is_array($fields) && AiFilledFields::keyFields($fields) === []
             && $this->authority->allowsContactChange($row, $this->resolveSender($row, $this->contacts));
     }
 
-    /** approved_by resolved against the directory now; any failure is UNKNOWN, which no authority accepts. */
+    /**
+     * approved_by resolved against the directory now, or for `source:<id>` against the source registry
+     * (ADR 0031); any failure is UNKNOWN, which no authority accepts.
+     */
     private function resolveSender(array $row, ParishContactRepository $contacts): SenderLookupResult
     {
         $email = is_string($row['approved_by'] ?? null) ? trim($row['approved_by']) : '';
         try {
-            if ($email !== '') {
+            if (preg_match('/\Asource:([1-9]\d*)\z/D', $email, $match) === 1) {
+                $source = $this->sources?->findSource((int) $match[1]);
+                if ($source !== null && (int) ($row['source_id'] ?? 0) === $source->id) {
+                    return $source->asSender();
+                }
+            } elseif ($email !== '') {
                 return SenderLookup::fromRows($email, $contacts->findByEmail($email));
             }
         } catch (Throwable) {

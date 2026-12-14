@@ -9,7 +9,7 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0003](0003-own-event-post-type-and-ics-output.md) | Own event post type + ICS feed; Google Calendar becomes an input | Accepted |
 | [0004](0004-trust-and-confirmation-model.md) | Trust and confirmation model | Accepted; point 4 superseded by 0008; unanswered previews amended by 0029 |
 | [0005](0005-offline-first-parsing-with-pluggable-ai.md) | Offline-first parsing with pluggable AI and OCR | Accepted |
-| [0006](0006-secondary-channels-approach.md) | Approach to secondary channels | Proposed (Phase 3 channels not built) |
+| [0006](0006-secondary-channels-approach.md) | Approach to secondary channels | Proposed; taken for web feeds by 0033, Facebook and WhatsApp not built |
 | [0007](0007-auth-with-wordpress-users-and-magic-links.md) | Auth with WordPress users, custom roles and magic links | Accepted; session lengths amended by 0028 |
 | [0008](0008-approval-by-dean-or-archdiocese-reviewer.md) | Every new event approved by a dean or archdiocese reviewer | Accepted |
 | [0009](0009-preview-and-test-environments.md) | Playground PR previews, test sites from the CI zip, temporary staging only | Accepted |
@@ -22,7 +22,7 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0016](0016-pre-release-schema-changes.md) | Pre-release schema changes on disposable installations; migrations after first release | Points 1–3 superseded by 0026; point 4 accepted |
 | [0017](0017-library-first-protocol-and-format-handling.md) | Library-first protocol and format handling | Accepted; IMAP part carried out by 0027, HTML tokenizer not yet replaced |
 | [0018](0018-client-side-ocr-for-image-posters.md) | Opt-in client-side OCR for image posters; server-side OCR still out of scope | Accepted |
-| [0019](0019-handwritten-ics-feed-renderer.md) | Handwritten ICS feed renderer, validated by a test-only library (ADR 0017 exception) | Accepted; implemented |
+| [0019](0019-handwritten-ics-feed-renderer.md) | Handwritten ICS feed renderer, validated by a test-only library (ADR 0017 exception) | Accepted; implemented; library made a runtime dependency (for reading feeds) by 0031 |
 | [0020](0020-opt-in-geolocation-near-me-sort.md) | Opt-in geolocation "Near me" sort with a suburb fallback | Accepted |
 | [0021](0021-opt-in-server-side-queue-ocr.md) | Opt-in server-side queue OCR for image posters, with unconditional fallback | Accepted; implemented |
 | [0022](0022-surface-unparsed-date-time-in-the-notes-column.md) | Surface unparsed date/time in the notes column, with no schema change | Accepted; implemented |
@@ -34,6 +34,9 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0028](0028-parish-portal-sessions-and-submissions.md) | Parish portal sessions and submissions (My events); amends 0007 | Accepted; implemented (E9 part A) |
 | [0029](0029-replies-follow-ups-and-portal-invitations.md) | Replies to confirmations, reminders and expiry, and portal invitations; amends 0004 and 0011 | Accepted; implemented (E9 part B) |
 | [0030](0030-parish-monitoring-and-reminders.md) | Parish monitoring: last heard from, overdue report, follow-up log and reminder emails | Accepted; implemented (E10) |
+| [0031](0031-calendar-and-pdf-sources.md) | Calendar (ICS) and PDF URL sources: UID sync into review, bounded fetches, trusted feeds; sabre/vobject becomes a runtime dependency (amends 0019) | Accepted; implemented (E11) |
+| [0032](0032-ai-provenance-re-review-and-usage-report.md) | AI provenance shown in review, AI-filled key fields never publish without a person, and an AI and OCR usage report on Health | Accepted; implemented (E12 phase 2) |
+| [0033](0033-web-feed-sources-and-found-on-confirmation.md) | Web feed (RSS/Atom) sources with "found on X, publish?", cross-source duplicate linking, and disabled Facebook and WhatsApp adapters | Accepted; implemented (E13) |
 
 Template:
 

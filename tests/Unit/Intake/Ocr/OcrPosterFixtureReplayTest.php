@@ -480,7 +480,15 @@ final class CountingOcrGate extends CallGate
     /** @var list<int> */
     public array $backoffs = [];
 
-    public function reserve(): bool
+    /** @var list<array{string, string, string}> outcome, provider, model */
+    public array $outcomes = [];
+
+    public function record(string $outcome, string $provider = '', string $model = ''): void
+    {
+        $this->outcomes[] = [$outcome, $provider, $model];
+    }
+
+    public function reserve(string $provider = '', string $model = ''): bool
     {
         ++$this->calls;
 

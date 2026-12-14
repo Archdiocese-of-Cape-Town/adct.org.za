@@ -91,6 +91,16 @@ final class ReplyWithChangesTest extends TestCase
         self::assertStringNotContainsString('1 Main Road', $update);
     }
 
+    /** ADR 0032: what the sender stated in the reply is theirs, not the AI's. */
+    public function testAReplyClearsTheAiMarkOnTheFieldsItChanged(): void
+    {
+        $this->database->results['SELECT id, parish_id, fields'][0]['fields'] = '{"title":"Harvest lunch","event_date":"2027-03-07","event_time":"12:00","parish_id":11,"ai_fields_filled":["title","event_date"]}';
+
+        $this->handle("Date: 14/03/2027\nTime: 18:00");
+
+        self::assertStringContainsString('"ai_fields_filled":["title"]', stripslashes($this->database->write('UPDATE `wp_adct_pi_event_candidates`')));
+    }
+
     public function testAReplyWithNothingReadableChangesNothingButStillAnswers(): void
     {
         $note = $this->handle('Looks good, thank you!');

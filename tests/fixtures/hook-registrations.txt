@@ -8,6 +8,7 @@ action adct_pi_job_framework_heartbeat 10 1 job:framework_heartbeat
 action adct_pi_job_monitoring 10 1 job:monitoring
 action adct_pi_job_parish_reminders 10 1 job:parish_reminders
 action adct_pi_job_poll_mailboxes 10 1 job:poll_mailboxes
+action adct_pi_job_poll_sources 10 1 job:poll_sources
 action adct_pi_job_process_inbound_messages 10 1 job:process_inbound_messages
 action adct_pi_job_queue_approval_notices 10 1 job:queue_approval_notices
 action adct_pi_job_queue_change_notices 10 1 job:queue_change_notices

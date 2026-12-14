@@ -68,6 +68,12 @@ final class ApprovalDecisionHandler implements AtomicActionTokenHandlerInterface
             $details[] = 'Submitted by: ' . (string) ($message['sender_email'] ?? 'Unknown');
         } elseif (($row['source'] ?? '') === 'portal') {
             $details[] = 'Submitted on My events by: ' . (string) ($row['confirmed_by'] ?? 'Unknown');
+        } elseif (($row['source'] ?? '') === 'rss') {
+            // ADR 0033: found on a parish website; the parish's yes is its confirmation.
+            $details[] = 'Found on a parish website; ' . (($row['confirmed_by'] ?? null) !== null
+                ? 'the parish confirmed it (' . (string) $row['confirmed_by'] . ').' : 'nobody has confirmed it.');
+        } elseif (in_array($row['source'] ?? '', ['ics', 'pdf_url'], true)) {
+            $details[] = 'From a ' . (($row['source'] ?? '') === 'ics' ? 'calendar' : 'PDF') . ' source; nobody has confirmed it.';
         }
         $notes = ApprovalPreview::notes($row['notes'] ?? null);
         if (in_array('unknown_sender', $notes, true)) {

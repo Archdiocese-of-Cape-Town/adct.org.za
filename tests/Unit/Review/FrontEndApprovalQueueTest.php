@@ -360,6 +360,25 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
                         self::assertStringContainsString('&quot;&gt;&lt;img src=x onerror=alert(1)&gt;', $html);
                     }
 
+        /** ADR 0032: the dean's queue and editor both name the fields the AI filled in. */
+        public function testFieldsFilledInByAiAreHighlightedInTheRowAndTheEditor(): void
+        {
+            $row = $this->candidate(21, 'Retreat');
+            $row['fields'] = json_encode(
+                ['title' => 'Retreat', 'event_date' => '2026-10-12', 'event_time' => '09:00', 'ai_fields_filled' => ['event_date', 'event_time']],
+                JSON_THROW_ON_ERROR
+            );
+            $this->database->rows = [$row];
+
+            self::assertStringContainsString('Filled in by AI, not read by the parser: Date, Time.', $this->renderQueue());
+
+            $_GET['adct_pi_edit'] = '21';
+            $html = $this->renderQueue();
+            self::assertStringContainsString('Filled in by AI, not read by the parser: Date, Time.', $html);
+            self::assertSame(2, substr_count($html, '<span class="adct-pi-ai-badge">(filled in by AI)</span>'));
+            self::assertStringContainsString('adct-pi-row-ai', $html);
+        }
+
         public function testChangeActorAndParishAreEscaped(): void
         {
             $change = $this->change(41, 21, 5);

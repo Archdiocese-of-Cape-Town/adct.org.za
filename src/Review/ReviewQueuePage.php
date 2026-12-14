@@ -502,6 +502,10 @@ final class ReviewQueuePage extends AdminScreen
         if ($kind !== null) {
             array_unshift($warnings, $kind);
         }
+        $ai = CandidateReview::aiSentence($row);
+        if ($ai !== null) {
+            $warnings[] = $ai;
+        }
         if (in_array($row['status'] ?? null, ['awaiting_approval', 'duplicate'], true) && ! $canApprove && $decidable) {
             $warnings[] = 'Manual resolution required before approval';
         }

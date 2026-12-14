@@ -10,6 +10,7 @@ Design and knowledge for the ADCT parish intake plugin. The code is the source o
 | [Testing](testing.md) | Test layers, fixtures, integration checks, release checks |
 | [Decisions (ADRs)](decisions/README.md) | Why things are built the way they are |
 | [Backlog](parish-intake-project-backlog.md) | What is done, what is open (Phases 2 and 3), follow-ups |
+| [Phase 3 channels](phase-3-channels.md) | Web feeds (built), Facebook and WhatsApp (designed): adapter shape, batching, "found on X, publish?", duplicate linking, what each channel needs |
 | [Hosting environment](hosting-environment.md) | xneelo limits and what follows from them |
 | [Operator guide](operator-guide.md) | For administrators and intake staff: setup, the daily routine, what to do about each problem |
 | [Approver guide](approver-guide.md) | One page for a dean or archdiocese reviewer |

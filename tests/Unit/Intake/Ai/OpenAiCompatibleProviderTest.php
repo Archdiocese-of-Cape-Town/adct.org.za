@@ -13,6 +13,7 @@ use ADCT\ParishIntake\Core\Parsing\Stages\AiEnrichmentStage;
 use ADCT\ParishIntake\Infra\Http\CallGate;
 use ADCT\ParishIntake\Infra\Http\HttpClient;
 use ADCT\ParishIntake\Infra\Http\HttpResponse;
+use ADCT\ParishIntake\Infra\Http\ProviderUsage;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\Intake\Ai\OpenAiCompatibleProvider;
 use PHPUnit\Framework\TestCase;
@@ -112,6 +113,31 @@ final class OpenAiCompatibleProviderTest extends TestCase
         self::assertSame([300, 600], $gate->backoffs);
         self::assertStringContainsString('HTTP 429', implode(' ', $context->errors()));
         self::assertSame('Rules title', $result->getField('title'));
+    }
+
+    /** ADR 0032: each way a call ends is counted under the provider and model for the usage report. */
+    public function testOutcomesAreCountedForTheUsageReport(): void
+    {
+        $cases = [
+            [new RuntimeException('HTTP request timed out.', HttpClient::TIMED_OUT), ProviderUsage::TIMEOUTS],
+            [new RuntimeException('HTTP request failed.'), ProviderUsage::FAILURES],
+            [new HttpResponse(429, ''), ProviderUsage::RATE_LIMITED],
+            [new HttpResponse(503, ''), ProviderUsage::FAILURES],
+            [new HttpResponse(401, ''), ProviderUsage::FAILURES],
+            [new HttpResponse(200, '{"choices":[{"message":{"content":"oops"}}]}'), ProviderUsage::FAILURES],
+        ];
+        foreach ($cases as [$reply, $outcome]) {
+            $gate = new FakeAiGate();
+            (new AiEnrichmentStage($this->provider(new FakeAiHttp($reply), $gate)))
+                ->process($this->message(), new ParseResult(), new ParseContext(['ai_enabled' => true]));
+            self::assertSame([[$outcome, 'openrouter', OpenAiCompatibleProvider::FREE_MODEL]], $gate->outcomes);
+            self::assertSame([['openrouter', OpenAiCompatibleProvider::FREE_MODEL]], $gate->reserved);
+        }
+
+        $gate = new FakeAiGate();
+        (new AiEnrichmentStage($this->provider(new FakeAiHttp($this->response(['venue' => 'Hall'])), $gate)))
+            ->process($this->message(), new ParseResult(), new ParseContext(['ai_enabled' => true]));
+        self::assertSame([], $gate->outcomes, 'a good reply is only the request the gate already counted');
     }
 
     public function testAMessageStopsCallingTheAiOnceItsTimeBudgetIsSpent(): void
@@ -270,9 +296,21 @@ final class FakeAiGate extends CallGate
     public int $calls = 0;
     public array $backoffs = [];
 
-    public function reserve(): bool
+    /** @var list<array{string, string, string}> outcome, provider, model */
+    public array $outcomes = [];
+
+    public function record(string $outcome, string $provider = '', string $model = ''): void
+    {
+        $this->outcomes[] = [$outcome, $provider, $model];
+    }
+
+    /** @var list<array{string, string}> */
+    public array $reserved = [];
+
+    public function reserve(string $provider = '', string $model = ''): bool
     {
         ++$this->calls;
+        $this->reserved[] = [$provider, $model];
         return $this->available;
     }
 

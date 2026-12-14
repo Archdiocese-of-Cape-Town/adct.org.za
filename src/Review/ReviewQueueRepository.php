@@ -744,6 +744,9 @@ final class ReviewQueueRepository
             . "WHEN c.status IN ('draft','awaiting_submitter') THEN 'awaiting_submitter' "
             // ADR 0028: a portal submission comes from a contact verified when it was sent, with no message.
             . "WHEN c.status = 'awaiting_approval' AND c.source = 'portal' THEN 'approval' "
+            // ADR 0031, 0033: a calendar, PDF or web feed source has no sender; its scores still sort it.
+            . "WHEN c.status = 'awaiting_approval' AND c.source IN ('ics','pdf_url','rss') AND c.confidence < {$threshold} THEN 'low_confidence' "
+            . "WHEN c.status = 'awaiting_approval' AND c.source IN ('ics','pdf_url','rss') THEN 'approval' "
             . "WHEN c.status = 'awaiting_approval' AND {$unknown} THEN 'unknown_senders' "
             . "WHEN c.status = 'awaiting_approval' AND c.confidence < {$threshold} THEN 'low_confidence' "
             . "WHEN c.status = 'awaiting_approval' THEN 'approval' ELSE 'failed' END";

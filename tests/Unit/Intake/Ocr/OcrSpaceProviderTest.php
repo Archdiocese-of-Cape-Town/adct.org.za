@@ -8,6 +8,7 @@ use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Infra\Http\CallGate;
 use ADCT\ParishIntake\Infra\Http\HttpClient;
 use ADCT\ParishIntake\Infra\Http\HttpResponse;
+use ADCT\ParishIntake\Infra\Http\ProviderUsage;
 use ADCT\ParishIntake\Intake\Ocr\OcrSpaceProvider;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -261,6 +262,25 @@ final class OcrSpaceProviderTest extends TestCase
         self::assertStringContainsString('reply', (string) $result->reason);
     }
 
+    /** ADR 0032: each way a request ends is counted for the usage report; "no text" is an answer, not a failure. */
+    public function testOutcomesAreCountedForTheUsageReport(): void
+    {
+        $cases = [
+            [new RuntimeException('HTTP request timed out.', HttpClient::TIMED_OUT), [ProviderUsage::TIMEOUTS]],
+            [new RuntimeException('HTTP request failed.'), [ProviderUsage::FAILURES]],
+            [new HttpResponse(429, ''), [ProviderUsage::RATE_LIMITED]],
+            [new HttpResponse(503, ''), [ProviderUsage::FAILURES]],
+            [new HttpResponse(200, '{"ErrorMessage":"Unsupported image format"}'), [ProviderUsage::FAILURES]],
+            [new HttpResponse(200, $this->successBody('   ')), []],
+            [new HttpResponse(200, $this->successBody('Parish Retreat Day')), []],
+        ];
+        foreach ($cases as [$reply, $outcomes]) {
+            $gate = new FakeOcrGate();
+            $this->provider(new FakeOcrHttp($reply), gate: $gate)->extractText($this->posterPath, 10);
+            self::assertSame(array_map(static fn (string $outcome): array => [$outcome, 'OCR.space', ''], $outcomes), $gate->outcomes);
+        }
+    }
+
     public function testAlwaysPassesTheCallerTimeoutThroughSoTheJobCanStopWaiting(): void
     {
         $http = new FakeOcrHttp(new HttpResponse(200, $this->successBody('Retreat Day')));
@@ -507,7 +527,15 @@ final class FakeOcrGate extends CallGate
     /** @var list<int> */
     public array $backoffs = [];
 
-    public function reserve(): bool
+    /** @var list<array{string, string, string}> outcome, provider, model */
+    public array $outcomes = [];
+
+    public function record(string $outcome, string $provider = '', string $model = ''): void
+    {
+        $this->outcomes[] = [$outcome, $provider, $model];
+    }
+
+    public function reserve(string $provider = '', string $model = ''): bool
     {
         ++$this->calls;
 

@@ -92,6 +92,11 @@ final class SourceType
                 throw new InvalidArgumentException('This source type requires a valid HTTP or HTTPS URL without embedded credentials.');
             }
 
+            // ADR 0031, 0033: the feeds the plugin fetches are fetched over https only.
+            if (in_array($type, [self::ICS, self::PDF_URL, self::RSS], true) && strtolower((string) $parts['scheme']) !== 'https') {
+                throw new InvalidArgumentException('Calendar, PDF and web feed (RSS) sources need an https:// address.');
+            }
+
             return $identifier;
         }
 

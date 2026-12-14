@@ -55,6 +55,12 @@ enum AuditAction: string
     case PARISH_REMINDED = 'parish_reminded';
     /** A directory manager logged a phone call, visit or email to a parish, with its outcome (ADR 0030). */
     case FOLLOW_UP_RECORDED = 'follow_up_recorded';
+    /** A calendar, PDF or web feed source queued, revised or withdrew a candidate (ADR 0031, 0033). */
+    case FEED_ITEM_RECEIVED = 'feed_item_received';
+    /** An administrator marked a calendar or PDF source trusted, or took that away (ADR 0031). */
+    case SOURCE_TRUST_CHANGED = 'source_trust_changed';
+    /** A web feed item repeated an event already queued or published, so it was linked, not re-created (ADR 0033). */
+    case FEED_ITEM_LINKED = 'feed_item_linked';
 
     /**
      * Filter dropdown labels, keyed by action value.
@@ -111,6 +117,9 @@ enum AuditAction: string
             self::CONTACT_SIGNED_OUT => 'Contact signed out everywhere',
             self::PARISH_REMINDED => 'Overdue parish reminded',
             self::FOLLOW_UP_RECORDED => 'Parish follow-up recorded',
+            self::FEED_ITEM_RECEIVED => 'Calendar, PDF or web feed item queued',
+            self::SOURCE_TRUST_CHANGED => 'Source trust changed',
+            self::FEED_ITEM_LINKED => 'Web feed item linked to an existing event',
         };
     }
 }

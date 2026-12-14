@@ -292,4 +292,21 @@ final class ConfirmationRendererTest extends TestCase
         self::assertStringNotContainsString('<b>please</b>', $content['html']);
         self::assertStringStartsWith("Please review your event preview\n\nReminder: <b>please</b> confirm\n", $content['text']);
     }
+
+    /** ADR 0032: the sender is told which values the AI read from their message, so they can check them. */
+    public function testFieldsTheAiFilledInAreMarkedForTheSender(): void
+    {
+        $candidate = new ConfirmationCandidate(101, [
+            'title' => 'Parish market', 'event_date' => '2026-10-17', 'event_time' => '10:00', 'venue' => 'Fixture Hall',
+            'ai_fields_filled' => ['title', 'event_time'],
+        ], [], 0.9, []);
+
+        $content = ConfirmDoubles::render($candidate);
+
+        self::assertStringContainsString('Event 1: Parish market (filled in by AI, please check)', $content['text']);
+        self::assertStringContainsString('Time: 10:00 am (filled in by AI from your message, please check)', $content['text']);
+        self::assertStringNotContainsString('Location: Fixture Hall (filled in by AI', $content['text']);
+        self::assertStringContainsString('Filled in by AI — please check</span>', $content['html']);
+        self::assertSame(1, substr_count($content['html'], 'Filled in by AI from your message — please check it.'));
+    }
 }

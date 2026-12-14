@@ -19,6 +19,7 @@ final class SchemaDefinitionsTest extends TestCase
         'adct_pi_inbound_messages',
         'adct_pi_attachments',
         'adct_pi_event_candidates',
+        'adct_pi_source_items',
         'adct_pi_occurrences',
         'adct_pi_event_changes',
         'adct_pi_action_tokens',
@@ -29,11 +30,12 @@ final class SchemaDefinitionsTest extends TestCase
         'adct_pi_processed_mail_ownership',
         'adct_pi_action_token_rate_limits',
         'adct_pi_approval_notices',
+        'adct_pi_provider_usage',
     ];
 
     public function testSchemaVersionIsTheFoldedBaseline(): void
     {
-        self::assertSame(16, SchemaDefinitions::VERSION);
+        self::assertSame(18, SchemaDefinitions::VERSION);
     }
 
     public function testDataModelAnnouncesTheCurrentSchemaVersion(): void
@@ -138,5 +140,26 @@ final class SchemaDefinitionsTest extends TestCase
     public function testParishesRecordWhenTheyWereLastHeardFrom(): void
     {
         self::assertStringContainsString('last_received_at datetime NULL,', SchemaDefinitions::statements()['adct_pi_parishes']);
+    }
+
+    public function testFeedSourcesHaveTrustCandidateLinksAndItems(): void
+    {
+        $statements = SchemaDefinitions::statements();
+
+        self::assertStringContainsString('trusted tinyint(1) NOT NULL DEFAULT 0,', $statements['adct_pi_sources']);
+        self::assertStringContainsString('source_id bigint(20) unsigned NULL,', $statements['adct_pi_event_candidates']);
+        self::assertStringContainsString('KEY source_status (source_id,status),', $statements['adct_pi_event_candidates']);
+        self::assertStringContainsString('UNIQUE KEY source_item (source_id,item_key),', $statements['adct_pi_source_items']);
+    }
+
+    /** ADR 0032: one row per day, service, provider and model; the unique key stays under the 767-byte limit. */
+    public function testProviderUsageIsCountedPerDayAndModel(): void
+    {
+        $sql = SchemaDefinitions::statements()['adct_pi_provider_usage'];
+
+        self::assertStringContainsString('UNIQUE KEY day_provider (usage_date,service,provider,model)', $sql);
+        foreach (['calls', 'failures', 'timeouts', 'rate_limited', 'cap_hits', 'cooldown_skips'] as $counter) {
+            self::assertStringContainsString($counter . ' int(10) unsigned NOT NULL DEFAULT 0,', $sql);
+        }
     }
 }

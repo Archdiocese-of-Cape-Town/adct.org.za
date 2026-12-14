@@ -21,6 +21,16 @@ class EventCandidateStore
         ParseOutcome $outcome,
         string $timestamp
     ): void {
+        $this->candidates->replaceDraftCandidatesForMessage($messageId, $this->candidateRows($outcome), $timestamp);
+    }
+
+    /**
+     * A parse as candidate rows (block_index first); shared by mail processing and PDF sources (ADR 0031).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function candidateRows(ParseOutcome $outcome): array
+    {
         $candidates = [];
 
         foreach ($outcome->getCandidates() as $candidate) {
@@ -53,7 +63,7 @@ class EventCandidateStore
             ];
         }
 
-        $this->candidates->replaceDraftCandidatesForMessage($messageId, $candidates, $timestamp);
+        return $candidates;
     }
 
     /**

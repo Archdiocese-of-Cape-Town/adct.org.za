@@ -110,6 +110,23 @@ final class CandidateEditValidatorTest extends TestCase
             self::assertSame([], $result->recurrence);
         }
 
+    /** ADR 0032: a value the reviewer typed is theirs, so it leaves the AI list; untouched AI values stay marked. */
+    public function testAnEditedFieldIsNoLongerMarkedAsFilledByAi(): void
+    {
+        $stored = ['ai_fields_filled' => ['title', 'event_date', 'venue']] + $this->storedFields();
+
+        $result = $this->validator()->validate($stored, [], $this->form(['title' => 'Fictional parish retreat (checked)', 'venue_id' => '10']));
+
+        self::assertTrue($result->isValid(), json_encode($result->errors));
+        self::assertSame(['event_date'], $result->values['ai_fields_filled']);
+
+        $unchanged = $this->validator()->validate($stored, [], $this->form());
+        self::assertSame(['title', 'event_date', 'venue'], $unchanged->values['ai_fields_filled']);
+
+        $all = $this->validator()->validate(['ai_fields_filled' => ['title']] + $this->storedFields(), [], $this->form(['title' => 'Typed by a person']));
+        self::assertArrayNotHasKey('ai_fields_filled', $all->values);
+    }
+
     public function testEveryParserOwnedKeySurvivesAnEdit(): void
     {
             // The form posts back whatever the preset drop-down showed for the

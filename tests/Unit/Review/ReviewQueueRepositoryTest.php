@@ -1839,6 +1839,9 @@ final class ReviewQueueRepositoryTest extends TestCase
         if (str_starts_with($atom, 'c.source = ')) {
             return ($row['source'] ?? 'email') === $this->quoted($atom, 'c.source = ');
         }
+        if (str_starts_with($atom, 'c.source IN ')) {
+            return in_array($row['source'] ?? 'email', $this->stringList($atom), true);
+        }
         if (str_starts_with($atom, 'c.status != ')) {
             return $row['status'] !== $this->quoted($atom, 'c.status != ');
         }
@@ -1972,6 +1975,11 @@ final class ReviewQueueRepositoryTest extends TestCase
             'low confidence' => ['parish_id' => 4, 'sender_email' => 'parish@example.test', 'unknown_sender' => false, 'confidence' => 0.20],
             // ADR 0028: typed by a signed-in verified contact, so no message and no unknown-sender warning.
             'portal submission' => ['parish_id' => 4, 'sender_email' => null, 'unknown_sender' => false, 'confidence' => 1.0, 'source' => 'portal'],
+            // ADR 0031: a calendar or PDF source has no sender, so only its score sorts it.
+            'calendar item' => ['parish_id' => null, 'sender_email' => null, 'unknown_sender' => false, 'confidence' => 1.0, 'source' => 'ics'],
+            'low-confidence PDF item' => ['parish_id' => 4, 'sender_email' => null, 'unknown_sender' => false, 'confidence' => 0.20, 'source' => 'pdf_url'],
+            // ADR 0033: a web feed item has no message either; a draft waits for the parish's answer.
+            'web feed item' => ['parish_id' => 4, 'sender_email' => null, 'unknown_sender' => false, 'confidence' => 0.90, 'source' => 'rss'],
         ];
         $columns = [
             '' => [],
@@ -2051,6 +2059,8 @@ final class ReviewQueueRepositoryTest extends TestCase
             $row['status'] === 'draft' && in_array($row['confirmation'], ['failed', 'suppressed'], true) => self::FALLBACK_LABEL,
             in_array($row['status'], ['draft', 'awaiting_submitter'], true) => 'awaiting_submitter',
             $awaiting && ($row['source'] ?? 'email') === 'portal' => self::PRIMARY_APPROVAL_LABEL,
+            $awaiting && in_array($row['source'] ?? 'email', ['ics', 'pdf_url', 'rss'], true) && $row['confidence'] < 0.55 => 'low_confidence',
+            $awaiting && in_array($row['source'] ?? 'email', ['ics', 'pdf_url', 'rss'], true) => self::PRIMARY_APPROVAL_LABEL,
             $awaiting && ! $known => 'unknown_senders',
             $awaiting && $row['confidence'] < 0.55 => 'low_confidence',
             $awaiting => self::PRIMARY_APPROVAL_LABEL,

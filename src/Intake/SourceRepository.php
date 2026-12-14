@@ -25,7 +25,7 @@ final class SourceRepository extends AbstractRepository
     protected const TABLE_SUFFIX = 'adct_pi_sources';
 
     protected const FIELD_FORMATS = [
-        'parish_id' => '%d', 'type' => '%s', 'identifier' => '%s', 'role' => '%s', 'status' => '%s',
+        'parish_id' => '%d', 'type' => '%s', 'identifier' => '%s', 'role' => '%s', 'status' => '%s', 'trusted' => '%d',
         'poll_interval_minutes' => '%d', 'checkpoint' => '%s', 'last_checked_at' => '%s', 'last_success_at' => '%s',
         'last_item_at' => '%s', 'consecutive_failures' => '%d', 'last_error' => '%s', 'created_at' => '%s', 'updated_at' => '%s',
     ];
@@ -101,6 +101,45 @@ final class SourceRepository extends AbstractRepository
         return $this->fetchRows('SELECT id, consecutive_failures FROM ' . $this->tableName() . ' ORDER BY id ASC');
     }
 
+    /**
+     * ADR 0031, 0033: calendar, PDF and web feed sources due a poll after $afterId, oldest ID first. Paused and
+     * disabled sources are skipped; unreliable ones are still tried so they can recover. Facebook and WhatsApp
+     * sources are never selected: their adapters are disabled.
+     *
+     * @return list<Source>
+     */
+    public function findDueFeeds(int $afterId, int $limit): array
+    {
+        $now = $this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $rows = $this->fetchRows($this->database->prepare(
+            'SELECT * FROM ' . $this->tableName() . ' WHERE id > %d AND type IN (%s, %s, %s) AND status IN (%s, %s)'
+            . ' AND (last_checked_at IS NULL OR last_checked_at <= DATE_SUB(%s, INTERVAL COALESCE(poll_interval_minutes, %d) MINUTE))'
+            . ' ORDER BY id ASC LIMIT %d',
+            max(0, $afterId), SourceType::ICS, SourceType::PDF_URL, SourceType::RSS, SourceStatus::ACTIVE, SourceStatus::UNRELIABLE,
+            $now, Source::DEFAULT_POLL_INTERVAL_MINUTES, max(1, min(50, $limit))
+        ));
+
+        return array_map(self::source(...), $rows);
+    }
+
+    /** @return array<string, mixed> the feed's conditional-GET validators and last content hash */
+    public function checkpoint(int $sourceId): array
+    {
+        $row = $this->fetchRow($this->database->prepare('SELECT checkpoint FROM ' . $this->tableName() . ' WHERE id = %d LIMIT 1', $sourceId));
+        $value = json_decode((string) ($row['checkpoint'] ?? ''), true);
+
+        return is_array($value) ? $value : [];
+    }
+
+    /** @param array<string, mixed> $checkpoint */
+    public function saveCheckpoint(int $sourceId, array $checkpoint): void
+    {
+        $this->update($sourceId, [
+            'checkpoint' => json_encode($checkpoint, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            'updated_at' => $this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+        ]);
+    }
+
     public function save(Source $source): Source
     {
         return $this->transaction(fn (string $now): Source => $this->write($source, $now));
@@ -132,7 +171,7 @@ final class SourceRepository extends AbstractRepository
             $this->write(new Source(
                 $old->id ?? 0, $parishId, SourceType::EMAIL, $email, SourceRole::OFFICIAL, $old->status ?? SourceStatus::ACTIVE,
                 $old?->pollIntervalMinutes, $old?->lastCheckedAt, $old?->lastSuccessAt, $old?->lastItemAt,
-                $old->consecutiveFailures ?? 0, $old?->lastError
+                $old->consecutiveFailures ?? 0, $old?->lastError, $old->trusted ?? false
             ), $now, true);
 
             return true;
@@ -156,7 +195,8 @@ final class SourceRepository extends AbstractRepository
         $this->assertIdentifierAvailable($source);
         $values = [
             'parish_id' => $source->parishId, 'type' => $source->type, 'identifier' => $source->identifier, 'role' => $source->role,
-            'status' => $source->status, 'poll_interval_minutes' => $source->pollIntervalMinutes, 'updated_at' => $now,
+            'status' => $source->status, 'trusted' => $source->trusted ? 1 : 0,
+            'poll_interval_minutes' => $source->pollIntervalMinutes, 'updated_at' => $now,
         ];
         if ($source->id > 0) {
             $this->update($source->id, $values);
@@ -310,7 +350,8 @@ final class SourceRepository extends AbstractRepository
                 $text($row['last_success_at'] ?? null),
                 $text($row['last_item_at'] ?? null),
                 (int) ($row['consecutive_failures'] ?? 0),
-                $text($row['last_error'] ?? null)
+                $text($row['last_error'] ?? null),
+                (int) ($row['trusted'] ?? 0) === 1
             );
         } catch (InvalidArgumentException $failure) {
             throw new RuntimeException('A stored source has invalid registry data.', 0, $failure);

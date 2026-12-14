@@ -97,6 +97,7 @@ foreach ([
     'DirectoryTree\\ImapEngine\\Connection\\ImapConnection' => 'ADCT\\ParishIntake\\Dependencies\\DirectoryTree\\ImapEngine\\Connection\\ImapConnection',
     'Illuminate\\Support\\Collection' => 'ADCT\\ParishIntake\\Dependencies\\Illuminate\\Support\\Collection',
     'Carbon\\Carbon' => 'ADCT\\ParishIntake\\Dependencies\\Carbon\\Carbon',
+    'Sabre\\VObject\\Reader' => 'ADCT\\ParishIntake\\Dependencies\\Sabre\\VObject\\Reader',
 ] as $unprefixedClass => $prefixedClass) {
     if (class_exists($unprefixedClass)) {
         fwrite(STDERR, "Unprefixed dependency class loaded from the release: {$unprefixedClass}\n");
@@ -168,6 +169,19 @@ if ($pdfResult->status !== ADCT\ParishIntake\Core\Pdf\PdfExtractionResult::STATU
 
 if (trim((string) $pdfResult->text) === '') {
     fwrite(STDERR, "Release PDF adapter extracted no text from assets/release-check/two-column-bulletin.pdf.\n");
+    exit(1);
+}
+
+// ADR 0031: calendar sources read through the prefixed sabre/vobject, resolved by name (ADR 0024).
+$calendar = (new ADCT\ParishIntake\Intake\Feeds\IcsFeedParser(new DateTimeZone('Africa/Johannesburg')))->parse(
+    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Release check//EN\r\nBEGIN:VEVENT\r\nUID:release-check@example.test\r\n"
+        . "DTSTART:20990105T170000Z\r\nRRULE:FREQ=WEEKLY;BYDAY=TU\r\nSUMMARY:Release check\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    new DateTimeImmutable('2099-01-01 00:00:00', new DateTimeZone('UTC')),
+    null
+);
+
+if (($calendar['events'][0]->fields['event_time'] ?? null) !== '19:00' || ($calendar['events'][0]->recurrence['rrule'] ?? '') === '') {
+    fwrite(STDERR, "Release calendar reader did not read the smoke calendar; see src/Intake/Feeds/IcsFeedParser.php.\n");
     exit(1);
 }
 
@@ -247,6 +261,7 @@ fwrite(STDOUT, "Plugin bootstrap loaded under plain PHP.\n");
 fwrite(STDOUT, "Built {$builtServices} Context services from the package under plain PHP.\n");
 fwrite(STDOUT, "Release PDF text extraction read the packaged fixture.\n");
 fwrite(STDOUT, "Release IMAP adapter read a scripted message through the prefixed ImapEngine.\n");
+fwrite(STDOUT, "Release calendar reader parsed a smoke calendar through the prefixed sabre/vobject.\n");
 
 // The prefixing step rewrites the dependency packages under vendor-prefixed/ but
 // never rewrites `use` statements inside our own src/, so a hard import of a vendor
@@ -269,6 +284,7 @@ $vendorNamespaces = [
     'DirectoryTree\\',
     'Illuminate\\',
     'Carbon\\',
+    'Sabre\\',
 ];
 
 $nameTokens = [T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED];

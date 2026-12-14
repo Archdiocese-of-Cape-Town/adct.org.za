@@ -779,9 +779,13 @@ namespace ADCT\ParishIntake\Tests\Unit\Ops {
                     {
                     }
 
-                    public function reserve(): bool
+                    public function reserve(string $provider = '', string $model = ''): bool
                     {
                         return false;
+                    }
+
+                    public function record(string $outcome, string $provider = '', string $model = ''): void
+                    {
                     }
                 },
                 $secrets ?? $this->secrets(),

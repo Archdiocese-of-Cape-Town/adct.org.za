@@ -7,6 +7,7 @@ namespace ADCT\ParishIntake\Review;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Parsing\UnparsedDateTimeCandidate;
 use ADCT\ParishIntake\Publish\CandidatePublisher;
+use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Core\Review\CandidateEditResult;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
@@ -246,12 +247,29 @@ final class CandidateReview
             'postponement' => 'A postponement of published event #' . $event . '.',
             default => '',
         };
-        $portal = ($row['source'] ?? '') === 'portal'
-            ? 'Sent from My events by ' . (string) ($row['confirmed_by'] ?? 'a parish contact') . '.'
-            : '';
+        $portal = match ((string) ($row['source'] ?? '')) {
+            'portal' => 'Sent from My events by ' . (string) ($row['confirmed_by'] ?? 'a parish contact') . '.',
+            // ADR 0031: feed text is untrusted, and nobody confirmed it.
+            'ics' => 'From calendar source #' . (int) ($row['source_id'] ?? 0) . '; nobody has confirmed it.',
+            'pdf_url' => 'Read from PDF source #' . (int) ($row['source_id'] ?? 0) . '; nobody has confirmed it.',
+            // ADR 0033: found on a parish website; the parish's yes is its confirmation.
+            'rss' => 'Found on web feed source #' . (int) ($row['source_id'] ?? 0) . '; ' . (($row['confirmed_by'] ?? null) !== null
+                ? 'the parish confirmed it (' . (string) $row['confirmed_by'] . ').' : 'nobody has confirmed it.'),
+            default => '',
+        };
         $sentence = trim($kind . ' ' . $portal);
 
         return $sentence === '' ? null : $sentence;
+    }
+
+    /**
+     * ADR 0032: which fields the AI filled in, for every screen an approver decides on, or null.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function aiSentence(array $row): ?string
+    {
+        return AiFilledFields::sentence(CandidateFieldSet::decodeFields($row['fields'] ?? null));
     }
 
     /** @param array<string, mixed> $row the sentence for an unreadable date only, which is what asks for acknowledgement */

@@ -8,6 +8,7 @@ use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Directory\DeaneryRepository;
 use ADCT\ParishIntake\Infra\Admin\AdminScreen;
+use ADCT\ParishIntake\Infra\Http\ProviderUsage;
 use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\Infra\Jobs\JobRunStatus;
 use ADCT\ParishIntake\Infra\Jobs\JobScheduler;
@@ -45,7 +46,8 @@ final class HealthPage extends AdminScreen
         private readonly DeaneryRepository $deaneries,
         private readonly HealthAlerts $alerts,
         private readonly ClockInterface $clock,
-        callable $reviewQueue
+        callable $reviewQueue,
+        private readonly ?ProviderUsage $usage = null
     ) {
         $this->reviewQueue = Closure::fromCallable($reviewQueue);
     }
@@ -93,6 +95,7 @@ final class HealthPage extends AdminScreen
             ? ($this->reviewQueue)()->countOverdueApprovals($this->clock->now()->setTimezone(new DateTimeZone('Africa/Johannesburg'))
                 ->modify('-' . $reminders->days . ' days')->format('Y-m-d H:i:s'))
             : 0;
+        $usageDays = $this->getText('usage_days') === '90' ? 90 : 30;
         $cronHelp = AdminHelp::operator('keep-scheduled-jobs-running');
         $mailHelp = AdminHelp::operator('outbound-email-and-hourly-cap');
         ?>
@@ -154,31 +157,84 @@ final class HealthPage extends AdminScreen
                 <?php echo esc_html(implode(', ', array_column($deaneries, 'name'))); ?>.
                 <a href="<?php echo esc_url(admin_url('admin.php?page=adct-parish-intake-deaneries')); ?>">Set up approvers</a></p><?php endif; ?>
             <h2>Mailboxes</h2>
-            <table class="widefat striped"><thead><tr><th>Mailbox</th><th>Last check</th><th>Last success</th><th>Last item</th><th>Failures in a row</th></tr></thead><tbody>
+            <table class="widefat striped"><thead><tr><th>Mailbox</th><th>Last check</th><th>Last success</th><th>Last item</th><th>Failures in a row</th><th>Last error</th></tr></thead><tbody>
             <?php foreach ($this->mailboxes->findAllMailboxes() as $mailbox) :
                 $health = $this->mailboxes->findHealth($mailbox->sourceId); ?>
                 <tr><td><?php echo esc_html($mailbox->label); ?></td>
                 <td><?php echo esc_html(self::date($health?->lastCheckedAt)); ?></td>
                 <td><?php echo esc_html(self::date($health?->lastSuccessAt)); ?></td>
                 <td><?php echo esc_html(self::date($health?->lastItemAt)); ?></td>
-                <td><?php echo esc_html((string) ($health?->consecutiveFailures ?? 0)); ?></td></tr>
+                <td><?php echo esc_html((string) ($health?->consecutiveFailures ?? 0)); ?></td>
+                <td><?php echo esc_html(($health?->consecutiveFailures ?? 0) > 0 ? (string) $health?->lastError : ''); ?></td></tr>
             <?php endforeach; ?></tbody></table>
             <h2>Sources</h2>
             <p>Showing <?php echo esc_html((string) count($sources)); ?> of <?php echo esc_html((string) $sourceCount); ?> sources.
                 <a href="<?php echo esc_url(admin_url('admin.php?page=adct-parish-intake-sources')); ?>">Manage sources and view errors</a></p>
-            <table class="widefat striped"><thead><tr><th>Source</th><th>Status</th><th>Last check</th><th>Last success</th><th>Last item</th><th>Failures in a row</th></tr></thead><tbody>
+            <table class="widefat striped"><thead><tr><th>Source</th><th>Status</th><th>Last check</th><th>Last success</th><th>Last item</th><th>Failures in a row</th><th>Last error</th></tr></thead><tbody>
             <?php foreach ($sources as $source) : ?>
                 <tr><td><?php echo esc_html((string) ($source['parish_name'] ?? 'Archdiocese-wide') . ' — ' . (string) $source['type']); ?></td>
                 <td><?php echo esc_html((string) $source['status']); ?></td>
                 <td><?php echo esc_html(self::date($source['last_checked_at'])); ?></td>
                 <td><?php echo esc_html(self::date($source['last_success_at'])); ?></td>
                 <td><?php echo esc_html(self::date($source['last_item_at'])); ?></td>
-                <td><?php echo esc_html((string) $source['consecutive_failures']); ?></td></tr>
+                <td><?php echo esc_html((string) $source['consecutive_failures']); ?></td>
+                <td><?php echo esc_html((int) $source['consecutive_failures'] > 0 ? (string) ($source['last_error'] ?? '') : ''); ?></td></tr>
             <?php endforeach; ?></tbody></table>
             <?php if ($page > 1) : ?><a href="<?php echo esc_url($this->pageUrl(['source_page' => $page - 1])); ?>">Previous sources</a><?php endif; ?>
             <?php if ($page * self::SOURCES_PER_PAGE < $sourceCount) : ?><a href="<?php echo esc_url($this->pageUrl(['source_page' => $page + 1])); ?>">Next sources</a><?php endif; ?>
+            <?php if ($this->usage !== null) {
+                echo self::usageSection(
+                    $this->usage->report($usageDays),
+                    $usageDays,
+                    $this->pageUrl(['usage_days' => 30]) . '#ai-ocr-usage',
+                    $this->pageUrl(['usage_days' => 90]) . '#ai-ocr-usage'
+                ); // escaped inside
+            } ?>
         </div>
         <?php
+    }
+
+    /**
+     * ADR 0032: AI and OCR requests over the last 30 or 90 days, as totals per provider and model, then per day.
+     *
+     * @param list<array<string, mixed>> $rows from ProviderUsage::report()
+     */
+    public static function usageSection(array $rows, int $days, string $url30, string $url90): string
+    {
+        $columns = [
+            ProviderUsage::CALLS => 'Requests', ProviderUsage::FAILURES => 'Failed', ProviderUsage::TIMEOUTS => 'Timed out',
+            ProviderUsage::RATE_LIMITED => 'Provider rate limit', ProviderUsage::CAP_HITS => 'Daily limit reached',
+            ProviderUsage::COOLDOWN_SKIPS => 'Skipped while cooling down',
+        ];
+        $table = static function (array $rows, bool $byDay) use ($columns): string {
+            $html = '<table class="widefat striped"><thead><tr>' . ($byDay ? '<th>Day (UTC)</th>' : '')
+                . '<th>Service</th><th>Provider</th><th>Model</th>';
+            foreach ($columns as $label) {
+                $html .= '<th>' . esc_html($label) . '</th>';
+            }
+            $html .= '</tr></thead><tbody>';
+            foreach ($rows as $row) {
+                $html .= '<tr>' . ($byDay ? '<td>' . esc_html((string) $row['usage_date']) . '</td>' : '')
+                    . '<td>' . esc_html(strtoupper((string) $row['service'])) . '</td>'
+                    . '<td>' . esc_html((string) $row['provider'] ?: '—') . '</td>'
+                    . '<td>' . esc_html((string) $row['model'] ?: '—') . '</td>';
+                foreach (array_keys($columns) as $counter) {
+                    $html .= '<td>' . esc_html((string) (int) $row[$counter]) . '</td>';
+                }
+                $html .= '</tr>';
+            }
+
+            return $html . '</tbody></table>';
+        };
+        $html = '<h2 id="ai-ocr-usage">AI and OCR usage</h2><p>Requests sent to the AI and OCR providers in the last '
+            . esc_html((string) $days) . ' days. Days are UTC days, the same days the daily limits count. Show: '
+            . ($days === 30 ? '<strong>30 days</strong>' : '<a href="' . esc_url($url30) . '">30 days</a>') . ' | '
+            . ($days === 90 ? '<strong>90 days</strong>' : '<a href="' . esc_url($url90) . '">90 days</a>') . '</p>';
+        if ($rows === []) {
+            return $html . '<p>No AI or OCR requests in this period.</p>';
+        }
+
+        return $html . '<h3>Totals</h3>' . $table(ProviderUsage::totals($rows), false) . '<h3>By day</h3>' . $table($rows, true);
     }
 
     /** The outcome of the three Check now runs, read back from the redirect. */

@@ -41,4 +41,4 @@ Feature folders under `src/` (`Intake`, `Confirm`, `Review`, `Publish`, `Public`
 
 ## What is still to come
 
-A staging check and a small parish pilot before live use. Then the rest of Phase 2 (the My events portal and parish inactivity monitoring are built): Google Calendar and monthly-PDF inputs, and secondary channels such as Facebook and forwarded WhatsApp (Phase 3). See the [backlog](docs/parish-intake-project-backlog.md) and the [documentation index](docs/README.md).
+A staging check and a small parish pilot before live use. Then the rest of Phase 2 (the My events portal, parish inactivity monitoring, and Google Calendar and monthly-PDF inputs are built): the optional AI and OCR follow-ups, and secondary channels such as Facebook and forwarded WhatsApp (Phase 3). See the [backlog](docs/parish-intake-project-backlog.md) and the [documentation index](docs/README.md).

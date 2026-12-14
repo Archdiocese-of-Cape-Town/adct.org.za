@@ -275,11 +275,13 @@ $expectedTableSuffixes = [
     'adct_pi_parish_contacts',
     'adct_pi_parishes',
     'adct_pi_processed_mail_ownership',
+    'adct_pi_provider_usage',
     'adct_pi_sources',
+    'adct_pi_source_items',
     'adct_pi_venues',
 ];
-if (count($expectedTableSuffixes) !== 19) {
-    $fail('The schema integration fixture must enumerate all 19 plugin tables.');
+if (count($expectedTableSuffixes) !== 21) {
+    $fail('The schema integration fixture must enumerate all 21 plugin tables.');
 }
 
 $expectedTables = array_map(
@@ -5430,6 +5432,12 @@ require_once __DIR__ . '/ConfirmationFollowUpCheck.php';
 ConfirmationFollowUpCheck::run($fail);
 require_once __DIR__ . '/ParishReminderCheck.php';
 ParishReminderCheck::run($fail);
+require_once __DIR__ . '/FeedSourceCheck.php';
+FeedSourceCheck::run($fail);
+require_once __DIR__ . '/AiProvenanceCheck.php';
+AiProvenanceCheck::run($fail);
+require_once __DIR__ . '/WebFeedCheck.php';
+WebFeedCheck::run($fail);
 
 if (! defined('WP_UNINSTALL_PLUGIN')) {
     define('WP_UNINSTALL_PLUGIN', $pluginBasename);

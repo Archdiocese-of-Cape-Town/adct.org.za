@@ -9,6 +9,7 @@ use ADCT\ParishIntake\Core\Parsing\ParseResult;
 use ADCT\ParishIntake\Core\Ports\AiProviderInterface;
 use ADCT\ParishIntake\Infra\Http\CallGate;
 use ADCT\ParishIntake\Infra\Http\HttpClient;
+use ADCT\ParishIntake\Infra\Http\ProviderUsage;
 
 final class OpenAiCompatibleProvider implements AiProviderInterface
 {
@@ -76,7 +77,7 @@ final class OpenAiCompatibleProvider implements AiProviderInterface
         if (! $this->isAvailable()) {
             throw new AiRequestFailure('AI provider is not configured or HTTP transport is unavailable.');
         }
-        if (! $this->gate->reserve()) {
+        if (! $this->gate->reserve($this->provider, $this->model)) {
             throw new AiRequestFailure('AI daily call cap or provider cooldown reached; local parsing retained.');
         }
 
@@ -106,27 +107,33 @@ final class OpenAiCompatibleProvider implements AiProviderInterface
             );
         } catch (\RuntimeException $failure) {
             // A timeout or unreachable provider backs off like a 5xx, so the next block does not wait again.
+            $this->failed($failure->getCode() === HttpClient::TIMED_OUT ? ProviderUsage::TIMEOUTS : ProviderUsage::FAILURES);
             $this->gate->backOff(300);
             throw new AiRequestFailure('AI provider request failed or timed out; local parsing retained.', 0, $failure);
         }
 
         if ($response->status === 429 || $response->status >= 500) {
+            $this->failed($response->status === 429 ? ProviderUsage::RATE_LIMITED : ProviderUsage::FAILURES);
             $this->gate->backOff($response->status === 429 ? 600 : 300);
             throw new AiRequestFailure('AI provider returned HTTP ' . $response->status . '; local parsing retained.');
         }
         if ($response->status !== 200) {
+            $this->failed(ProviderUsage::FAILURES);
             throw new AiRequestFailure('AI provider returned HTTP ' . $response->status . '; local parsing retained.');
         }
         if (strlen($response->body) > 65536) {
+            $this->failed(ProviderUsage::FAILURES);
             throw new AiRequestFailure('AI response exceeds the size limit; local parsing retained.');
         }
         $body = json_decode($response->body, true);
         $content = is_array($body) ? ($body['choices'][0]['message']['content'] ?? null) : null;
         if (! is_string($content) || strlen($content) > 8192) {
+            $this->failed(ProviderUsage::FAILURES);
             throw new AiRequestFailure('AI response is missing valid JSON content; local parsing retained.');
         }
         $decoded = json_decode($content);
         if (! is_object($decoded)) {
+            $this->failed(ProviderUsage::FAILURES);
             throw new AiRequestFailure('AI response is not a JSON object; local parsing retained.');
         }
         $decoded = get_object_vars($decoded);
@@ -154,5 +161,11 @@ final class OpenAiCompatibleProvider implements AiProviderInterface
         }
 
         return $fields;
+    }
+
+    /** ADR 0032: counted for the usage report on the Health page. */
+    private function failed(string $outcome): void
+    {
+        $this->gate->record($outcome, $this->provider, $this->model);
     }
 }

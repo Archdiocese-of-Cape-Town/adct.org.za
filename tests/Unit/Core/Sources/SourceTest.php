@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Core\Sources;
 
+use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Sources\Source;
 use ADCT\ParishIntake\Core\Sources\SourceRole;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
@@ -101,6 +102,41 @@ final class SourceTest extends TestCase
             } catch (InvalidArgumentException) {
                 self::assertTrue(true);
             }
+        }
+    }
+
+    /** ADR 0031, 0033: every source the plugin fetches is https only; a web page source (not fetched) is not. */
+    public function testCalendarPdfAndWebFeedSourcesAreHttpsOnly(): void
+    {
+        foreach ([SourceType::ICS, SourceType::PDF_URL, SourceType::RSS] as $type) {
+            try {
+                new Source(0, 1, $type, 'http://example.test/calendar.ics');
+                self::fail('A plain-http feed was accepted.');
+            } catch (InvalidArgumentException $failure) {
+                self::assertSame('Calendar, PDF and web feed (RSS) sources need an https:// address.', $failure->getMessage());
+            }
+        }
+        self::assertTrue((new Source(0, 1, SourceType::RSS, 'https://example.test/feed'))->isFeed());
+        self::assertFalse((new Source(0, 1, SourceType::FACEBOOK_PAGE, 'https://facebook.com/parish'))->isFeed());
+        self::assertSame('http://example.test/page', (new Source(0, 1, SourceType::WEB_PAGE, 'http://example.test/page'))->identifier);
+    }
+
+    public function testOnlyATrustedLiveParishFeedLooksLikeAVerifiedContact(): void
+    {
+        $trusted = new Source(12, 4, SourceType::ICS, 'https://example.test/c.ics', trusted: true);
+        self::assertSame('source:12', $trusted->actor());
+        self::assertTrue($trusted->isFeed());
+        self::assertSame(SenderTrust::VERIFIED, $trusted->asSender()->trust);
+        self::assertSame([4], $trusted->asSender()->parishIds);
+
+        foreach ([
+            new Source(12, 4, SourceType::ICS, 'https://example.test/c.ics'),
+            new Source(12, null, SourceType::ICS, 'https://example.test/c.ics', trusted: true),
+            new Source(12, 4, SourceType::ICS, 'https://example.test/c.ics', status: SourceStatus::PAUSED, trusted: true),
+            new Source(12, 4, SourceType::RSS, 'https://example.test/feed', trusted: true),
+        ] as $source) {
+            self::assertSame(SenderTrust::UNKNOWN, $source->asSender()->trust);
+            self::assertSame([], $source->asSender()->parishIds);
         }
     }
 }

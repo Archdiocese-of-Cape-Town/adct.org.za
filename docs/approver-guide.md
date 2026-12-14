@@ -33,6 +33,21 @@ anything on your behalf.
      sick list?
 4. If it is all correct, press **Approve**. If it is not, press **Edit**.
 
+## Fields filled in by AI
+
+Sometimes the computer cannot read a detail from the parish's email, and an
+AI service is asked to fill it in. A detail filled in this way is marked
+**(filled in by AI, please check)** in the email and on the page that opens,
+and the review screens list them ("Filled in by AI, not read by the parser:
+Date, Venue") and mark them in yellow.
+
+Check a marked detail against the parish's original notice before you
+approve. The AI can guess wrong. If you correct it, the mark goes away.
+
+An event whose title, date, time or place was filled in by AI is **never
+published without a person approving it**, even where a parish's changes
+would otherwise go live on their own. It always comes to you.
+
 ## Correcting an event before approving it
 
 **Edit** opens a form with the title, date, time and description. You can
@@ -142,6 +157,37 @@ You sign in to the approval queue page by link (no password). Your session
 lasts 30 days; after that, ask for a new link from the same page.
 
 See [Operator guide](operator-guide.md) for the full operating instructions.
+## Events from a calendar or a PDF
+
+Some events are read from a calendar (such as the archdiocese's Google
+Calendar) or from a parish's monthly PDF programme. Nobody has confirmed
+these, so check them as carefully as an email from someone you do not know.
+A line under the title says where they came from:
+
+- *From calendar source #N; nobody has confirmed it.*
+- *Read from PDF source #N; nobody has confirmed it.*
+
+New events from a calendar or PDF get the usual email notice and digest.
+When the calendar later changes or cancels an event that is already live,
+that arrives in the queue as *A change to published event #N* or *A
+cancellation of published event #N*, like a change from My events. Approve
+it to update or cancel the live event; reject it to leave the event as it is.
+A repeating event that the events page cannot store comes with its dates for
+the next few months listed, and a note asking you to check them.
+
+## Events found on a parish website
+
+Some parishes' websites are watched for events ([Phase 3 channels](phase-3-channels.md)).
+When one is found, the parish is first asked by email "Found on …: publish
+it?". Only events the parish said **Yes** to reach you, marked *Found on web
+feed source #N; the parish confirmed it (address).* The parish's yes is a
+confirmation, not an approval: check and approve it as you would an email
+from that parish. If the parish could not be asked (nobody verified to ask),
+the line says *nobody has confirmed it*; check it as carefully as an email
+from someone you do not know. An event the parish already sent by email, on
+My events or in a calendar is not queued a second time; the candidate's
+history shows **Web feed item linked to an existing event** instead.
+
 ## Events the parish corrected by replying
 
 A parish can reply to its preview email to correct the date, time or place

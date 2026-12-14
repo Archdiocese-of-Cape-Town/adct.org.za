@@ -1570,6 +1570,24 @@ $_POST = ['candidate_id' => (string) ReviewQueuePageTestIds::SOURCE_CANDIDATE];
             self::assertContains(9, $lists[0]['arguments']);
         }
 
+        /** ADR 0032: the list and the detail screen both name the fields the AI filled in, and how it was used. */
+        public function testFieldsFilledInByAiAreHighlightedOnTheListAndTheDetailScreen(): void
+        {
+            $database = new ManualEntryDatabase();
+            $database->sourceFields = json_encode([
+                'title' => 'Fictional event', 'event_date' => '2026-10-12', 'description' => 'Typed by the parish.',
+                'match_kind' => 'new', 'ai_fields_filled' => ['title', 'event_date'],
+            ], JSON_THROW_ON_ERROR);
+
+            self::assertStringContainsString('Filled in by AI, not read by the parser: Title, Date.', $this->renderListing($database));
+
+            $rendered = $this->renderDetailWithResend($database, new ResendPageServiceStub());
+            self::assertStringContainsString('Filled in by AI, not read by the parser: Title, Date.', $rendered);
+            self::assertStringContainsString('<th scope="row">Filled in by AI</th><td>Title, Date</td>', $rendered);
+            // Two form rows and two rows of the extracted-fields table carry the mark; the description does not.
+            self::assertSame(4, substr_count($rendered, '<span class="adct-pi-ai-badge">(filled in by AI)</span>'));
+        }
+
         public function testASavedCandidateIsOfferedTheResendControl(): void
         {
             $database = new ManualEntryDatabase();

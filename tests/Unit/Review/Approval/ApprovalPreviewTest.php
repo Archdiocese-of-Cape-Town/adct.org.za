@@ -33,6 +33,17 @@ final class ApprovalPreviewTest extends TestCase
         self::assertSame(['Date: 12 October 2026', 'Venue: Hall'], ApprovalPreview::lines($fields, null, ['event_date', 'venue']));
     }
 
+    /** ADR 0032: approval emails, reminders and the link page say which values the AI supplied. */
+    public function testLinesMarkTheFieldsTheAiFilledIn(): void
+    {
+        $fields = ['title' => 'Mass', 'event_date' => '2026-10-12', 'venue' => 'Hall', 'ai_fields_filled' => ['event_date', 'venue']];
+
+        self::assertSame(
+            ['Event: Mass', 'Date (filled in by AI, please check): 12 October 2026', 'Venue (filled in by AI, please check): Hall'],
+            ApprovalPreview::lines($fields, null)
+        );
+    }
+
     public function testOnlyUnreadableDateNotesAreDescribed(): void
     {
         $notes = ApprovalPreview::notes(json_encode(['unknown_sender', UnparsedDateTimeCandidate::DATE_REASON . ':32 October 2026', 5]));

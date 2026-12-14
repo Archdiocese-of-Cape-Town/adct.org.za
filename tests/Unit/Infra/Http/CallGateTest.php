@@ -10,6 +10,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Http {
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
     use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
     use ADCT\ParishIntake\Infra\Http\CallGate;
+    use ADCT\ParishIntake\Infra\Http\ProviderUsage;
     use DateTimeImmutable;
     use DateTimeZone;
     use PHPUnit\Framework\Attributes\DataProvider;
@@ -96,6 +97,36 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Http {
             self::assertTrue(self::gate(new RecordingRateLimitStore())->reserve(), 'an AI cooldown does not hold OCR back');
         }
 
+        /** ADR 0032: every reservation is counted as a request, a cap hit or a cooldown skip, under its labels. */
+        public function testEachDecisionAndOutcomeIsCountedForTheUsageReport(): void
+        {
+            $limits = new RecordingRateLimitStore();
+            $usage = new RecordingUsage();
+            $gate = new CallGate($limits, new FixedClock(), CallGate::AI, 50, $usage);
+
+            $gate->reserve('groq', 'model-a');
+            $limits->allowed = false;
+            $gate->reserve('groq', 'model-a');
+            $gate->record(ProviderUsage::TIMEOUTS, 'groq', 'model-a');
+            $gate->backOff(300);
+            $gate->reserve('groq', 'model-a');
+
+            self::assertSame([
+                ['ai', 'groq', 'model-a', ProviderUsage::CALLS],
+                ['ai', 'groq', 'model-a', ProviderUsage::CAP_HITS],
+                ['ai', 'groq', 'model-a', ProviderUsage::TIMEOUTS],
+                ['ai', 'groq', 'model-a', ProviderUsage::COOLDOWN_SKIPS],
+            ], $usage->records);
+        }
+
+        public function testAGateWithoutAUsageStoreStillWorks(): void
+        {
+            $gate = self::gate(new RecordingRateLimitStore());
+
+            self::assertTrue($gate->reserve('OCR.space'));
+            $gate->record(ProviderUsage::FAILURES, 'OCR.space');
+        }
+
         private static function gate(RecordingRateLimitStore $limits, string $provider = CallGate::OCR, int $cap = 25): CallGate
         {
             return new CallGate($limits, new FixedClock(), $provider, $cap);
@@ -104,6 +135,21 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Http {
         private static function now(): DateTimeImmutable
         {
             return (new FixedClock())->now();
+        }
+    }
+
+    final class RecordingUsage extends ProviderUsage
+    {
+        /** @var list<array{string, string, string, string}> */
+        public array $records = [];
+
+        public function __construct()
+        {
+        }
+
+        public function record(string $service, string $provider, string $model, string $counter): void
+        {
+            $this->records[] = [$service, $provider, $model, $counter];
         }
     }
 

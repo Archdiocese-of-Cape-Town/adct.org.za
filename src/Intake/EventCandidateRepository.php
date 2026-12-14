@@ -30,6 +30,7 @@ final class EventCandidateRepository extends AbstractRepository
         'match_event_id' => '%d',
         'match_kind' => '%s',
         'source' => '%s',
+        'source_id' => '%d',
         'status' => '%s',
         'confirmed_by' => '%s',
         'confirmed_at' => '%s',
@@ -232,7 +233,7 @@ final class EventCandidateRepository extends AbstractRepository
                     continue;
                 }
 
-                $candidateValues = $this->withMatch($candidatesByBlock[$blockIndex], $matched[$blockIndex] ?? null);
+                $candidateValues = self::withMatch($candidatesByBlock[$blockIndex], $matched[$blockIndex] ?? null);
                 $values = array_merge(
                     $candidateValues,
                     [
@@ -245,7 +246,7 @@ final class EventCandidateRepository extends AbstractRepository
 
             foreach ($candidatesByBlock as $blockIndex => $values) {
                 $this->insert(array_merge(
-                    $this->withMatch($values, $matched[$blockIndex] ?? null),
+                    self::withMatch($values, $matched[$blockIndex] ?? null),
                     [
                         'message_id' => $messageId,
                         'block_index' => $blockIndex,
@@ -265,9 +266,9 @@ final class EventCandidateRepository extends AbstractRepository
     /**
      * @param array<string, mixed> $values
      * @param array{kind: string, event_id: int|null, candidate_id: int|null, score: float, note: string}|null $match
-     * @return array<string, mixed>
+     * @return array<string, mixed> shared with web feed items (ADR 0033)
      */
-    private function withMatch(array $values, ?array $match): array
+    public static function withMatch(array $values, ?array $match): array
     {
         $match ??= ['kind' => 'new', 'event_id' => null, 'candidate_id' => null, 'score' => 0.0, 'note' => ''];
         $fields = json_decode($values['fields'], true, 32, JSON_THROW_ON_ERROR);

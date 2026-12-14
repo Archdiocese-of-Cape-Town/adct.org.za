@@ -14,6 +14,7 @@ final class AuditSubjectType
     public const EVENT = 'event'; // wp_posts.ID of the published event
     public const SETTINGS = 'settings';
     public const APPROVAL_PREFERENCE = 'approval_preference'; // the approver's WordPress user ID (issue #169)
+    public const SOURCE = 'source'; // adct_pi_sources.id (ADR 0031)
 
     /**
      * Filter dropdown labels, keyed by subject type.
@@ -30,6 +31,7 @@ final class AuditSubjectType
             self::EVENT => 'Published event',
             self::SETTINGS => 'Plugin settings',
             self::APPROVAL_PREFERENCE => 'Approver email preference',
+            self::SOURCE => 'Source',
         ];
     }
 

@@ -41,6 +41,7 @@ final class Context
     public function secrets(): Infra\Settings\Secrets { return $this->services[__FUNCTION__] ??= new Infra\Settings\Secrets(); }
     public function storage(): Infra\Storage\PrivateStorage { return $this->services[__FUNCTION__] ??= new Infra\Storage\PrivateStorage(); }
     public function rateLimitStore(): Infra\Tokens\ActionTokenRateLimitStore { return $this->services[__FUNCTION__] ??= new Infra\Tokens\ActionTokenRateLimitStore($this->database()); }
+    public function providerUsage(): Infra\Http\ProviderUsage { return $this->services[__FUNCTION__] ??= new Infra\Http\ProviderUsage($this->database(), $this->clock()); }
     public function rruleValidator(): Core\Events\RRuleValidator { return $this->services[__FUNCTION__] ??= new Core\Events\RRuleValidator(); }
     public function eventValidator(): Core\Events\EventValidator { return $this->services[__FUNCTION__] ??= new Core\Events\EventValidator($this->timezone(), $this->rruleValidator()); }
     public function eventTypeKeywords(): Publish\Events\EventTypeKeywords { return $this->services[__FUNCTION__] ??= new Publish\Events\EventTypeKeywords(); }
@@ -131,7 +132,7 @@ final class Context
             $this->pipelineFactory(),
             new Ops\StaticReportGenerator($this->schema()),
             $this->httpClient(),
-            new Infra\Http\CallGate($this->rateLimitStore(), $this->clock(), Infra\Http\CallGate::AI, 50),
+            new Infra\Http\CallGate($this->rateLimitStore(), $this->clock(), Infra\Http\CallGate::AI, 50, $this->providerUsage()),
             $this->secrets(),
             $this->attachments(),
             $this->attachmentImageEndpoint(),
@@ -228,7 +229,7 @@ final class Context
                     return ! $settings->isEnabled() ? null : new Intake\Ocr\OcrSpaceProvider(
                         $this->secrets()->resolve(Infra\Settings\Secrets::OCR_API_KEY),
                         $this->httpClient(),
-                        new Infra\Http\CallGate($this->rateLimitStore(), $this->clock(), Infra\Http\CallGate::OCR, $settings->dailyCallLimit())
+                        new Infra\Http\CallGate($this->rateLimitStore(), $this->clock(), Infra\Http\CallGate::OCR, $settings->dailyCallLimit(), $this->providerUsage())
                     );
                 },
                 $this->storage()
@@ -236,6 +237,45 @@ final class Context
             aiTimeBudget: $this->aiTimeBudget(),
             replies: $this->replyWithChanges(),
             activity: $this->parishActivity()
+        );
+    }
+
+    /**
+     * E11 / ADR 0031: calendar (ICS) and PDF sources, polled into the review queue. E13 / ADR 0033: web feeds
+     * (RSS/Atom) ask the parish "found on X, publish?"; Facebook and WhatsApp adapters are registered, disabled.
+     */
+    public function feedPoller(): Intake\Feeds\FeedPoller
+    {
+        if (isset($this->services[__FUNCTION__])) {
+            return $this->services[__FUNCTION__];
+        }
+        $store = new Intake\Feeds\FeedStore($this->database(), $this->auditLog());
+        $candidates = new Intake\EventCandidateStore($this->candidates());
+        $pipeline = fn () => $this->parserPage()->createConfiguredPipeline(function_exists('wp_doing_cron') && wp_doing_cron());
+
+        return $this->services[__FUNCTION__] = new Intake\Feeds\FeedPoller(
+            $this->httpClient(),
+            $this->sources(),
+            $store,
+            new Intake\Feeds\IcsFeedParser($this->timezone(), $this->rruleValidator()),
+            new Intake\Pdf\PrinsFrankPdfTextExtractor(),
+            $candidates,
+            $pipeline,
+            $this->publicationAuthority(),
+            function (int $candidateId): void {
+                $this->candidatePublisher()->publish($candidateId);
+            },
+            $this->clock(),
+            new Intake\Feeds\RssSync(
+                new Intake\Feeds\RssFeedReader(),
+                $store,
+                $candidates,
+                $pipeline,
+                new Confirm\FoundOnEmail($this->actionTokenService()),
+                $this->mailer(),
+                $this->clock()
+            ),
+            [new Intake\Feeds\FacebookPageAdapter(), new Intake\Feeds\WhatsAppCloudAdapter()]
         );
     }
 
@@ -253,7 +293,7 @@ final class Context
     // Directory.
     public function approvalRoutes(): Core\Approval\ApprovalRouteResolver { return $this->services[__FUNCTION__] ??= new Core\Approval\ApprovalRouteResolver(new Directory\ApprovalRouteRepository($this->database())); }
     public function approvalRecipients(): Review\Approval\ApprovalRecipients { return $this->services[__FUNCTION__] ??= new Review\Approval\ApprovalRecipients($this->approvalRoutes()); }
-    public function sourcesPage(): Intake\Admin\SourcesPage { return $this->services[__FUNCTION__] ??= new Intake\Admin\SourcesPage($this->sources(), $this->parishes()); }
+    public function sourcesPage(): Intake\Admin\SourcesPage { return $this->services[__FUNCTION__] ??= new Intake\Admin\SourcesPage($this->sources(), $this->parishes(), $this->auditLog(), $this->actorResolver()); }
     public function deaneriesPage(): Directory\DeaneriesPage { return $this->services[__FUNCTION__] ??= new Directory\DeaneriesPage($this->deaneries(), $this->approvers(), $this->clock()); }
     public function venueAdministration(): Directory\Venues { return $this->services[__FUNCTION__] ??= new Directory\Venues($this->venues(), $this->clock()); }
     public function sendersPage(): Directory\SendersPage { return $this->services[__FUNCTION__] ??= new Directory\SendersPage($this->contacts(), $this->contactService(), $this->parishes()); }
@@ -325,18 +365,24 @@ final class Context
     public function candidatePublisher(): Publish\CandidatePublisher
     {
         return $this->services[__FUNCTION__] ??= new Publish\CandidatePublisher(
-            new Publish\PublicationStore(
-                $this->database(),
-                $this->candidates(),
-                $this->occurrences(),
-                $this->listingGeneration(),
-                $this->clock(),
-                $this->timezone(),
-                $this->auditLog()
-            ),
+            $this->publicationStore(),
             $this->eventValidator(),
             $this->publicationAuthority(),
-            $this->contacts()
+            $this->contacts(),
+            $this->sources()
+        );
+    }
+
+    public function publicationStore(): Publish\PublicationStore
+    {
+        return $this->services[__FUNCTION__] ??= new Publish\PublicationStore(
+            $this->database(),
+            $this->candidates(),
+            $this->occurrences(),
+            $this->listingGeneration(),
+            $this->clock(),
+            $this->timezone(),
+            $this->auditLog()
         );
     }
 
@@ -584,6 +630,7 @@ final class Context
             [
                 new Infra\Jobs\FrameworkHeartbeatJob(),
                 $this->mailboxPollingJob(),
+                new Intake\Feeds\SourcePollingJob($this->sources(), $this->feedPoller(), $this->sourceHealth(), $this->clock()),
                 $this->confirmationPreviewJob(),
                 new Confirm\ConfirmationFollowUpJob(
                     $this->database(),
@@ -669,7 +716,8 @@ final class Context
             $this->deaneries(),
             $this->healthAlerts(),
             $this->clock(),
-            $this->reviewQueue(...)
+            $this->reviewQueue(...),
+            $this->providerUsage()
         );
     }
 

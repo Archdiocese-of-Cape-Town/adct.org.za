@@ -11,6 +11,10 @@ use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Sources\SourceType;
 use ADCT\ParishIntake\Directory\ParishRepository;
 use ADCT\ParishIntake\Infra\Admin\AdminScreen;
+use ADCT\ParishIntake\Infra\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Intake\SourceRepository;
 use DomainException;
 use InvalidArgumentException;
@@ -23,8 +27,12 @@ final class SourcesPage extends AdminScreen
     protected const DENIED = 'You do not have permission to manage sources.';
     private const PAGE_SIZE = 20;
 
-    public function __construct(private SourceRepository $sources, private ParishRepository $parishes)
-    {
+    public function __construct(
+        private SourceRepository $sources,
+        private ParishRepository $parishes,
+        private ?AuditLogRepository $audit = null,
+        private ActorResolver $actors = new ActorResolver()
+    ) {
     }
 
     public function registerMenu(): void
@@ -111,7 +119,7 @@ final class SourcesPage extends AdminScreen
                                 <?php endif; ?>
                             </td>
                             <td><strong><?php echo esc_html($this->label((string) ($row['type'] ?? ''))); ?></strong><br /><code><?php echo esc_html((string) ($row['identifier'] ?? '')); ?></code></td>
-                            <td><?php echo esc_html($this->label((string) ($row['role'] ?? ''))); ?></td>
+                            <td><?php echo esc_html($this->label((string) ($row['role'] ?? ''))); ?><?php if ((int) ($row['trusted'] ?? 0) === 1) : ?><br />Trusted<?php endif; ?></td>
                             <td><?php echo esc_html($this->label((string) ($row['status'] ?? ''))); ?></td>
                             <td><?php echo esc_html(self::pollInterval($row['poll_interval_minutes'] ?? null, (string) ($row['type'] ?? ''))); ?></td>
                             <td><?php $this->renderHealth($row['last_checked_at'] ?? null, $row['last_success_at'] ?? null, $row['last_item_at'] ?? null, (int) ($row['consecutive_failures'] ?? 0), $row['last_error'] ?? null); ?></td>
@@ -127,7 +135,7 @@ final class SourcesPage extends AdminScreen
                 </tbody>
             </table>
             <?php $this->renderPrevNext(array_filter($filters, static fn (mixed $value): bool => $value !== null && $value !== ''), $page, (int) ceil($total / self::PAGE_SIZE), $total . ' sources'); ?>
-            <p class="description">Health is read-only. Polling jobs will update these fields when source adapters are added.</p>
+            <p class="description">Health is read-only. Calendar (ICS), PDF and RSS sources are fetched by the <strong>Poll calendar, PDF and web feed sources</strong> job when their poll interval has passed. Calendar and PDF events go to the review queue; events found in an RSS feed are first put to the parish's verified contact ("found on X, publish?"). Facebook and WhatsApp sources are not configured and are never polled; other source types are not polled.</p>
         </div>
         <?php
     }
@@ -136,7 +144,7 @@ final class SourcesPage extends AdminScreen
     {
         $sources = $this->sources->findForParish($parishId);
         ?>
-        <p>Choose one official source for this parish. Setting another source to Official demotes the previous one to Monitored. Polling health is read-only and will be updated by source jobs when adapters are added.</p>
+        <p>Choose one official source for this parish. Setting another source to Official demotes the previous one to Monitored. Calendar (ICS), PDF and RSS sources are fetched on their poll interval; health below is updated by that job. Events found in an RSS feed are first put to the parish's most recently heard-from verified contact, then to an approver. Facebook and WhatsApp sources are not configured yet.</p>
         <?php if (isset($_GET['source_saved'])) : ?>
             <div class="notice notice-success is-dismissible"><p>Parish source saved.</p></div>
         <?php endif; ?>
@@ -150,6 +158,7 @@ final class SourcesPage extends AdminScreen
                     Role: <?php echo esc_html($this->label($source->role)); ?>
                     · Status: <?php echo esc_html($this->label($source->status)); ?>
                     · Poll interval: <?php echo esc_html(self::pollInterval($source->pollIntervalMinutes, $source->type)); ?>
+                    <?php if ($source->trusted) : ?>· Trusted<?php endif; ?>
                 </p>
                 <?php $this->renderHealth($source->lastCheckedAt, $source->lastSuccessAt, $source->lastItemAt, $source->consecutiveFailures, $source->lastError); ?>
                 <details><summary>Edit source</summary><?php $this->renderSourceForm($source, $parishId); ?></details>
@@ -185,18 +194,32 @@ final class SourcesPage extends AdminScreen
         if ($interval !== '' && preg_match('/^\d+$/D', $interval) !== 1) {
             wp_die(esc_html__('Enter a whole-number poll interval in minutes.', 'adct-parish-intake'), '', ['response' => 400]);
         }
+        // ADR 0031: only a settings manager may vouch for a feed; anyone else keeps the stored value.
+        // A new address loses that trust unless the same person can vouch again.
+        $type = sanitize_key($this->postText('type'));
+        $identifier = sanitize_text_field($this->postText('identifier'));
+        $sameFeed = $current !== null && $current->type === $type && $current->identifier === trim($identifier);
+        $trusted = current_user_can(Capabilities::MANAGE_SETTINGS)
+            ? $this->postText('trusted') === '1'
+            : $sameFeed && $current->trusted;
         try {
-            $this->sources->save(new Source(
+            $saved = $this->sources->save(new Source(
                 $sourceId,
                 $parishId,
-                sanitize_key($this->postText('type')),
-                sanitize_text_field($this->postText('identifier')),
+                $type,
+                $identifier,
                 sanitize_key($this->postText('role')),
                 sanitize_key($this->postText('status')),
-                $interval === '' ? null : (int) $interval
+                $interval === '' ? null : (int) $interval,
+                trusted: $trusted
             ));
         } catch (DomainException | InvalidArgumentException $failure) {
             wp_die(esc_html($failure->getMessage()), esc_html__('Source update failed', 'adct-parish-intake'), ['response' => 400]);
+        }
+        if ($saved->trusted !== ($current->trusted ?? false)) {
+            $this->audit?->write($this->actors->actor(), AuditAction::SOURCE_TRUST_CHANGED, AuditSubjectType::SOURCE, $saved->id, [
+                'trusted' => $saved->trusted, 'type' => $saved->type, 'parish_id' => $saved->parishId,
+            ]);
         }
         if ($parishId === null) {
             $this->redirect(['saved' => 1]);
@@ -227,7 +250,7 @@ final class SourcesPage extends AdminScreen
                     <th scope="row"><label for="<?php echo $id('identifier'); ?>">Identifier</label></th>
                     <td>
                         <input id="<?php echo $id('identifier'); ?>" class="regular-text" name="identifier" type="text" maxlength="191" required value="<?php echo esc_attr($source?->identifier ?? ''); ?>" />
-                        <p class="description">Email sources use an email address; ICS, PDF, Facebook, RSS and web sources require an HTTP or HTTPS URL; forwarded WhatsApp and manual sources use a label.</p>
+                        <p class="description">Email sources use an email address. ICS and PDF sources need an <code>https://</code> address (for Google Calendar, the "Public address in iCal format" or the secret address; change a <code>webcal://</code> link to <code>https://</code>). RSS sources need the <code>https://</code> address of the website's RSS or Atom feed (WordPress sites: the site address followed by <code>/feed/</code>). Facebook and web page sources need an HTTP or HTTPS URL but are not read yet; forwarded WhatsApp and manual sources use a label.</p>
                     </td>
                 </tr>
                 <tr>
@@ -239,6 +262,13 @@ final class SourcesPage extends AdminScreen
                     <td>
                         <select id="<?php echo $id('status'); ?>" name="status" required><?php $this->renderOptions(SourceStatus::values(), $source?->status ?? SourceStatus::ACTIVE); ?></select>
                         <p class="description">Five consecutive failures mark a source Unreliable unless it is Paused or Disabled. Status can also be changed here.</p>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row">Trusted</th>
+                    <td>
+                        <label><input type="checkbox" name="trusted" value="1" <?php checked($source?->trusted ?? false); ?> <?php disabled(! current_user_can(Capabilities::MANAGE_SETTINGS)); ?> /> This calendar or PDF is the parish's own and an administrator vouches for it</label>
+                        <p class="description">New events from any source always go to the review queue. A trusted parish calendar's changes and cancellations follow the site's publication rule for verified contacts, which today also means review. Only a settings manager can change this.</p>
                     </td>
                 </tr>
                 <tr>

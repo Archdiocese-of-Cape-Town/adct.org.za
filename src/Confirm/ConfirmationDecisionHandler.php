@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Confirm;
 
+use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
+use ADCT\ParishIntake\Core\Sources\SourceType;
 use ADCT\ParishIntake\Publish\CandidatePublisher;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
@@ -29,6 +31,8 @@ use Throwable;
  * when the submitter is themselves an active approver for the parish (a reviewer, or the deanery's
  * approver), the confirmation is also the approval (`approved_via = self`) and the event publishes.
  * Deny rejects. Either acts only on POST, once, inside one transaction that consumes the token.
+ * ADR 0033: the same links answer "found on X, publish?" for a web feed item; yes is the parish's
+ * confirmation and never an approval.
  */
 final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInterface
 {
@@ -71,14 +75,25 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
         foreach ($rows as $row) {
             $fields = json_decode((string) ($row['fields'] ?? ''), true, 32);
             $parts = [];
+            $ai = is_array($fields) ? AiFilledFields::of($fields) : [];
             foreach (is_array($fields) ? self::PREVIEW_FIELDS : [] as $key => $label) {
                 if (is_string($fields[$key] ?? null) && trim($fields[$key]) !== '') {
-                    $parts[] = $label . ': ' . $this->truncate($fields[$key]);
+                    $parts[] = $label . (in_array($key, $ai, true) ? ' (filled in by AI, please check)' : '') . ': ' . $this->truncate($fields[$key]);
                 }
             }
             $details[] = $parts === [] ? 'Event details unavailable' : implode(' | ', $parts);
         }
         $deny = $this->action === ActionTokenPurpose::DENY;
+        if ((int) ($rows[0]['message_id'] ?? 0) < 1 && ($rows[0]['source'] ?? '') === SourceType::RSS) {
+            return new ActionTokenPreview(
+                $deny ? 'Do not publish this event' : 'Publish this event?',
+                $deny
+                    ? 'We found this event on your parish\'s website. Saying no means it is not published.'
+                    : 'We found this event on your parish\'s website. Saying yes sends it to your dean or the archdiocese for approval.',
+                $deny ? 'No, do not publish' : 'Yes, publish',
+                $details
+            );
+        }
 
         return new ActionTokenPreview(
             $deny ? 'Deny event' : 'Confirm event preview',
@@ -221,7 +236,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
     {
         $messageId = (int) ($row['message_id'] ?? 0);
         if ($messageId < 1) {
-            throw new DomainException('A confirmation needs its original inbound message.');
+            return $this->foundFacts($row, $binding);
         }
         $message = $this->row($this->database->prepare(
             'SELECT confirmation_status, sender_email, auth_results FROM ' . $this->table('adct_pi_inbound_messages') . ' WHERE id = %d',
@@ -274,6 +289,40 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
                 && strcasecmp($sender, $binding->email) === 0
                 && $this->isActiveApprover($parishId, $binding->email),
         ];
+    }
+
+    /**
+     * ADR 0033: a web feed item has no message. It may be answered only by a verified contact of its parish
+     * (checked now) to whom a "found on" email for its source was deliverably queued; it never self-approves.
+     *
+     * @param array<string, mixed> $row
+     * @return array{unknown_sender: bool, dmarc_fail: bool, self: bool}
+     */
+    private function foundFacts(array $row, ActionTokenBinding $binding): array
+    {
+        [$sourceId, $parishId] = [(int) ($row['source_id'] ?? 0), (int) ($row['parish_id'] ?? 0)];
+        if (($row['source'] ?? '') !== SourceType::RSS || $sourceId < 1 || $parishId < 1) {
+            throw new DomainException('A confirmation needs its original inbound message.');
+        }
+        $mails = $this->rows($this->database->prepare(
+            'SELECT status, recipient, group_key FROM ' . $this->table('adct_pi_mail_queue')
+            . ' WHERE group_key LIKE %s AND recipient = %s ORDER BY id ASC LIMIT 20',
+            'found-on:' . $sourceId . ':%',
+            strtolower($binding->email)
+        ));
+        $deliverable = array_filter($mails, static fn (array $mail): bool => in_array($mail['status'] ?? null, ['queued', 'sending', 'sent'], true)
+            && strcasecmp((string) ($mail['recipient'] ?? ''), $binding->email) === 0);
+        $verified = $this->row($this->database->prepare(
+            'SELECT id FROM ' . $this->table('adct_pi_parish_contacts') . ' WHERE email = %s AND parish_id = %d AND trust = %s LIMIT 1',
+            strtolower(trim($binding->email)),
+            $parishId,
+            'verified'
+        )) !== null;
+        if ($deliverable === [] || ! $verified || ! in_array($row['match_kind'] ?? null, ['new', 'update', 'cancellation', 'postponement'], true)) {
+            throw new DomainException('This event does not have a deliverable confirmation preview.');
+        }
+
+        return ['unknown_sender' => false, 'dmarc_fail' => false, 'self' => false];
     }
 
     /** Resolved live: an unblocked, active account that reviews everything or approves this parish's deanery. */

@@ -8,6 +8,7 @@ use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Infra\Http\CallGate;
 use ADCT\ParishIntake\Infra\Http\HttpClient;
 use ADCT\ParishIntake\Infra\Http\HttpResponse;
+use ADCT\ParishIntake\Infra\Http\ProviderUsage;
 use Closure;
 use InvalidArgumentException;
 use JsonException;
@@ -86,7 +87,7 @@ class OcrSpaceProvider
         if (($this->apiKey)() === '') {
             return OcrExtractionResult::notConfigured();
         }
-        if (! $this->gate->reserve()) {
+        if (! $this->gate->reserve(self::PROVIDER_NAME)) {
             return OcrExtractionResult::rateLimited('The daily OCR limit has been reached, so the poster was not read. It needs manual entry.');
         }
 
@@ -98,11 +99,20 @@ class OcrSpaceProvider
                 $this->buildBody($filePath, $boundary),
                 $timeoutSeconds
             );
-        } catch (RuntimeException) {
+        } catch (RuntimeException $failure) {
+            $this->gate->record($failure->getCode() === HttpClient::TIMED_OUT ? ProviderUsage::TIMEOUTS : ProviderUsage::FAILURES, self::PROVIDER_NAME);
+
             return OcrExtractionResult::failed('The OCR service did not reply in time, so the poster was not read. It needs manual entry.');
         }
+        $result = $this->interpret($response);
+        // ADR 0032: a refused or unreadable reply is a failure in the usage report; "no text" is an answer.
+        if ($response->status === 429) {
+            $this->gate->record(ProviderUsage::RATE_LIMITED, self::PROVIDER_NAME);
+        } elseif ($result->status === OcrExtractionResult::STATUS_FAILED) {
+            $this->gate->record(ProviderUsage::FAILURES, self::PROVIDER_NAME);
+        }
 
-        return $this->interpret($response);
+        return $result;
     }
 
     private function interpret(HttpResponse $response): OcrExtractionResult

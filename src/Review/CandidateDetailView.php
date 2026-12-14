@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Review;
 
 use ADCT\ParishIntake\Publish\SourceAttachment;
+use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Core\Review\CandidateEditResult;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use DateTimeImmutable;
@@ -94,7 +95,10 @@ final class CandidateDetailView
                         ReviewQueuePage::SAVE_NONCE,
                         $editable,
                         $canApprove,
-                        CandidateReview::unparsedDateSentence($row)
+                        CandidateReview::unparsedDateSentence($row),
+                        'Reject',
+                        null,
+                        AiFilledFields::of($fields)
                     ); ?>
                 </div>
                 <div class="adct-pi-detail-side">
@@ -290,6 +294,7 @@ final class CandidateDetailView
     {
         $keys = array_values(array_intersect(CandidateFieldSet::EDITABLE_KEYS, array_keys($fields)));
         $extra = array_diff(array_keys($fields), $keys);
+        $ai = AiFilledFields::of($fields);
         sort($extra);
         ?>
         <div class="adct-pi-card">
@@ -298,7 +303,7 @@ final class CandidateDetailView
             <table class="widefat striped"><tbody>
                 <?php foreach ([...$keys, ...$extra] as $key) : ?>
                     <?php $value = self::display($fields[$key]); ?>
-                    <tr><th scope="row"><code><?php echo esc_html((string) $key); ?></code></th><td><?php echo esc_html($value === '' ? '—' : $value); ?></td></tr>
+                    <tr<?php echo in_array($key, $ai, true) ? ' class="adct-pi-row-ai"' : ''; ?>><th scope="row"><code><?php echo esc_html((string) $key); ?></code></th><td><?php echo esc_html($value === '' ? '—' : $value); ?><?php echo in_array($key, $ai, true) ? ' <span class="adct-pi-ai-badge">(filled in by AI)</span>' : ''; ?></td></tr>
                 <?php endforeach; ?>
                 <?php if ($fields === []) : ?>
                     <tr><td>No fields were stored on this candidate.</td></tr>
@@ -319,7 +324,8 @@ final class CandidateDetailView
         $rows = [
             'Parser' => (string) ($row['parser_version'] ?? 'unknown'),
             'Confidence' => number_format((float) ($row['confidence'] ?? 0) * 100, 0) . '%',
-            'AI used' => ($row['ai_used'] ?? 0) ? (string) ($row['ai_model'] ?? 'yes') : 'no',
+            'AI used' => ($row['ai_used'] ?? 0) ? trim((string) ($row['ai_model'] ?? 'yes') . ' via ' . (string) ($row['ai_provider'] ?? 'unknown provider')) : 'no',
+            'Filled in by AI' => AiFilledFields::labels(AiFilledFields::of(CandidateFieldSet::decodeFields($row['fields'] ?? null))) ?: 'nothing',
             'Match' => (string) ($row['match_kind'] ?? 'new')
                 . (($row['match_event_id'] ?? null) !== null ? ' (event #' . (string) $row['match_event_id'] . ')' : ''),
             'Sender' => (string) (($row['sender_email'] ?? '') ?: 'No inbound sender'),

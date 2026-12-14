@@ -66,6 +66,12 @@ A few things that help a great deal:
 The preview email is the important one. It is a **question**, not a
 confirmation: nothing is done until you answer it.
 
+**Details marked "filled in by AI".** If the computer could not read a
+detail from your notice, an AI service may have filled it in. The preview
+marks such a detail *Filled in by AI from your message — please check it.*
+Check it carefully. If it is right, confirm as usual; an approver checks it
+again before it is published. If it is wrong, correct it as below.
+
 **If a detail is wrong, you can reply.** Reply to the preview with the
 corrected date, time or place, always including the date, for example:
 
@@ -159,6 +165,43 @@ never more often than about every two weeks. It has no links in it.
 Emails from your parish office address count. An email from an address that
 is not linked to your parish does not, so if you change address, tell the
 archdiocese.
+
+## If your parish keeps an online calendar or a monthly PDF
+
+If your parish already keeps its events in an online calendar (such as
+Google Calendar) or publishes a monthly programme as a PDF at the same web
+address each month, the archdiocese can read it for you. Send the address to
+the archdiocese: for Google Calendar, the calendar's "Public address in iCal
+format" (it starts with `https://`). For a PDF, the link to the file that you
+replace each month.
+
+- New events are read once a day and go to the dean or the archdiocese for
+  approval, as an email would. You do not get a preview to confirm.
+- When you change or cancel an event in your calendar, that change also goes
+  for approval before the events page changes.
+- A PDF must contain text (not a scanned picture), written the way you would
+  write a notice by email.
+- You can still email notices and use My events as well.
+
+## If your parish website has a news feed
+
+If your parish website publishes its news as an RSS feed (most WordPress
+sites do: the site address followed by `/feed/`), the archdiocese can watch it
+for events. Send the address to the archdiocese.
+
+- When a post mentions an event with a date still ahead, you get an email
+  **"Found on (your site): publish it?"** with each event and two buttons.
+  It goes to the parish contact the archdiocese heard from most recently.
+- **Yes, publish** opens a page; press the button there to send the event to
+  your dean or the archdiocese for approval. Your yes counts as your
+  confirmation; it is not published until it is approved.
+- **No** (and the button on its page) means it is not published. If you do
+  nothing, nothing is published; the links stop working after 14 days.
+- News posts without an event date are ignored, and so are posts older than
+  30 days. An event you already sent by email or on My events is not asked
+  about again.
+- Facebook pages and WhatsApp groups are not read. Forward a WhatsApp
+  message or poster to the events address by email, as you would any notice.
 
 ## About photographs of posters
 

@@ -1,0 +1,22 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Fictional//Integration calendar//EN
+X-WR-TIMEZONE:Africa/Johannesburg
+BEGIN:VEVENT
+UID:feed-evening-{SUFFIX}@example.test
+DTSTAMP:20261201T080000Z
+DTSTART;TZID=Africa/Johannesburg:{DAY}T183000
+DTEND;TZID=Africa/Johannesburg:{DAY}T200000
+SEQUENCE:{SEQUENCE}
+STATUS:{STATUS}
+SUMMARY:Fictional feed evening {SUFFIX}
+LOCATION:Fictional Cathedral Hall
+DESCRIPTION:<b>Untrusted</b> feed text.
+END:VEVENT
+BEGIN:VEVENT
+UID:feed-day-{SUFFIX}@example.test
+DTSTAMP:20261201T080000Z
+DTSTART;VALUE=DATE:{LATER_DAY}
+SUMMARY:Fictional feed day {SUFFIX}
+END:VEVENT
+END:VCALENDAR

@@ -9,6 +9,7 @@ use ADCT\ParishIntake\Core\Ingestion\EmailAddressSafety;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Parsing\ParseOutcome;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
+use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
@@ -182,6 +183,8 @@ class ReplyWithChanges
             ['event_date', 'event_time', 'event_end_date', 'event_end_time', 'venue', 'venue_id'],
             static fn (string $key): bool => ($fields[$key] ?? null) !== ($stored[$key] ?? null)
         ));
+        // ADR 0032: the sender stated these, so they are no longer the AI's.
+        $fields = AiFilledFields::without($fields, $changed);
         $id = (int) $row['id'];
         $now = $this->now();
         $this->execute('START TRANSACTION');
