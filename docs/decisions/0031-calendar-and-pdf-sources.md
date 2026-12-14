@@ -1,6 +1,6 @@
 # ADR 0031: Calendar (ICS) and PDF URL sources; sabre/vobject becomes a runtime dependency
 
-- Status: Accepted; implemented (E11). Amends 0019.
+- Status: Accepted; implemented (E11). Amends 0019. Amended by 0034 (bounded parsing, "still ahead") and 0035 (address checks).
 - Date: 2026-12-14
 
 ## Context

@@ -15,7 +15,7 @@ final class SchemaDefinitions
      * 17 adds sources.trusted, event_candidates.source_id and the source_items table (ADR 0031).
      * 18 adds the provider_usage table (AI and OCR usage report, ADR 0032).
      */
-    public const VERSION = 18;
+    public const VERSION = 19;
 
     /**
      * @return array<string, string> Map of table suffixes to dbDelta SQL templates.
@@ -124,7 +124,7 @@ CREATE TABLE {table_prefix}adct_pi_parish_contacts (
     verified_at datetime NULL,
     wp_user_id bigint(20) unsigned NULL,
     last_seen_at datetime NULL,
-    receives_reminders tinyint(1) NOT NULL DEFAULT 1,
+    receives_reminders tinyint(1) NOT NULL DEFAULT 0,
     created_at datetime NOT NULL,
     updated_at datetime NOT NULL,
     PRIMARY KEY  (id),
@@ -255,7 +255,7 @@ CREATE TABLE {table_prefix}adct_pi_source_items (
     uid varchar(191) NOT NULL,
     content_hash char(64) NOT NULL,
     sequence int(10) unsigned NOT NULL DEFAULT 0,
-    starts_at datetime NULL,
+    last_start_at datetime NULL,
     status varchar(16) NOT NULL DEFAULT 'active',
     candidate_id bigint(20) unsigned NULL,
     event_id bigint(20) unsigned NULL,

@@ -46,7 +46,7 @@ final class IcsFeedParserTest extends TestCase
             'source_snippet' => 'Fictional choir rehearsal for the Chrism Mass · 14 Jan 2027 18:30 · Fictional Cathedral Hall, 1 Example Street',
         ], $event->fields);
         self::assertSame([], $event->recurrence);
-        self::assertSame('2027-01-14 16:30:00', $event->nextStartUtc);
+        self::assertSame('2027-01-14 16:30:00', $event->lastStartUtc);
         self::assertSame(FeedEvent::keyOf('chrism-rehearsal-2027@example.test', ''), $event->key);
         self::assertFalse($event->cancelled);
     }
@@ -117,20 +117,46 @@ final class IcsFeedParserTest extends TestCase
         $fields = $parsed['events'][0]->fields;
         self::assertSame(['Floating', '2027-01-10', '10:00'], [$fields['title'], $fields['event_date'], $fields['event_time']]);
         self::assertArrayNotHasKey('parish_id', $fields);
-        self::assertSame('2027-01-10 08:00:00', $parsed['events'][0]->nextStartUtc);
+        self::assertSame('2027-01-10 08:00:00', $parsed['events'][0]->lastStartUtc);
     }
 
-    public function testASeriesThatStartedLongAgoReportsItsNextStart(): void
+    /** A series with no end has no last start (always still ahead); a COUNT or UNTIL series reports its last instance. */
+    public function testASeriesReportsWhereItEnds(): void
     {
         $parsed = self::parser()->parse(self::calendar(
             "BEGIN:VEVENT\r\nUID:monthly@example.test\r\nDTSTART;TZID=Africa/Johannesburg:20240105T180000\r\nRRULE:FREQ=MONTHLY;BYMONTHDAY=5\r\nSUMMARY:Monthly\r\nEND:VEVENT\r\n"
             . "BEGIN:VEVENT\r\nUID:ended@example.test\r\nDTSTART;TZID=Africa/Johannesburg:20240105T180000\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:Ended\r\nEND:VEVENT\r\n"
+            . "BEGIN:VEVENT\r\nUID:daily@example.test\r\nDTSTART;TZID=Africa/Johannesburg:20261201T070000\r\nRRULE:FREQ=DAILY;COUNT=40\r\nSUMMARY:Daily\r\nEND:VEVENT\r\n"
         ), self::now(), null);
 
-        self::assertCount(1, $parsed['events']);
-        self::assertSame('2027-01-05 16:00:00', $parsed['events'][0]->nextStartUtc);
+        self::assertCount(2, $parsed['events']);
+        self::assertNull($parsed['events'][0]->lastStartUtc);
+        self::assertSame('2027-01-09 05:00:00', $parsed['events'][1]->lastStartUtc, 'day 40 of a daily series from 1 December');
         self::assertSame('2024-01-05', $parsed['events'][0]->fields['event_date'], 'the series keeps its first date; occurrences expand from it');
-        self::assertCount(2, $parsed['keys']);
+        self::assertCount(3, $parsed['keys']);
+    }
+
+    /** sabre loops for ever on some rules (found by review), so a rule with parts no parish calendar uses is skipped unread. */
+    public function testARuleThatCouldHangTheReaderIsSkippedAtOnce(): void
+    {
+        $started = microtime(true);
+        $parsed = self::parser()->parse(self::calendar(
+            "BEGIN:VEVENT\r\nUID:hang-1@example.test\r\nDTSTART:20250102T100000Z\r\nRRULE:FREQ=YEARLY;INTERVAL=400;BYYEARDAY=1;BYDAY=MO\r\nSUMMARY:A\r\nEND:VEVENT\r\n"
+            . "BEGIN:VEVENT\r\nUID:hang-2@example.test\r\nDTSTART:20250102T100000Z\r\nRRULE:FREQ=WEEKLY;BYHOUR=25\r\nSUMMARY:B\r\nEND:VEVENT\r\n"
+            . "BEGIN:VEVENT\r\nUID:hang-3@example.test\r\nDTSTART:20250102T100000Z\r\nRRULE:FREQ=YEARLY;BYWEEKNO=1;BYDAY=MO\r\nSUMMARY:C\r\nEND:VEVENT\r\n"
+        ), self::now(), null);
+
+        self::assertSame([], $parsed['events']);
+        self::assertSame(3, $parsed['skipped']);
+        self::assertCount(3, $parsed['keys'], 'still listed, so nothing looks vanished');
+        self::assertLessThan(2.0, microtime(true) - $started);
+    }
+
+    public function testACalendarThatTakesTooLongToReadFailsThePollInsteadOfRunningOutOfTime(): void
+    {
+        $this->expectExceptionMessage('The calendar took too long to read, so nothing was changed.');
+        (new IcsFeedParser(new DateTimeZone('Africa/Johannesburg'), maxSeconds: -1.0))
+            ->parse((string) file_get_contents(dirname(__DIR__, 3) . '/fixtures/feeds/archdiocese-calendar.ics'), self::now(), 4);
     }
 
     public function testSomethingThatIsNotACalendarIsRefused(): void

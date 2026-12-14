@@ -6,6 +6,7 @@ use ADCT\ParishIntake\Context;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Infra\Database\SchemaInstaller;
 use ADCT\ParishIntake\Module;
+use ADCT\ParishIntake\Review\Login\LoginHandler;
 use ADCT\ParishIntake\Review\ReviewQueuePage;
 
 /** The Parish Intake menu, settings, health, roles and the portal-role limits on wp-admin. */
@@ -124,13 +125,14 @@ final class OpsModule extends Module
     }
 
     /**
-     * ADR 0007/0028: only the two portal roles get a long cookie, so staff keep WordPress's own expiry. A deanery
-     * approver (also one who is a parish contact) gets the shorter approver lifetime. An absurd constant falls back.
+     * ADR 0007/0028: only portal-only accounts (LoginHandler::portalOnly) get a long cookie, so staff, even one who
+     * also holds a portal role, keep WordPress's own expiry. A deanery approver (also one who is a parish contact)
+     * gets the shorter approver lifetime. An absurd constant falls back.
      */
     public function authCookieExpiration(int $expiration, int $userId, bool $remember = false): int
     {
         $user = get_userdata($userId);
-        if (! $user instanceof \WP_User || ! self::hasPortalRole($user)) {
+        if (! $user instanceof \WP_User || ! LoginHandler::portalOnly($user)) {
             return $expiration;
         }
         $approver = in_array('deanery_approver', $user->roles, true);

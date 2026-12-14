@@ -65,17 +65,32 @@ namespace ADCT\ParishIntake\Tests\Unit\Intake\Admin {
             self::assertFalse($audit->writes[0]['details']['trusted']);
         }
 
+        /** ADR 0031: a new or changed feed address must be https; an older http row keeps saving (e.g. to pause it). */
+        public function testANewPlainHttpFeedAddressIsRefusedButAnUnchangedOneStillSaves(): void
+        {
+            try {
+                $this->save([Capabilities::MANAGE_DIRECTORY], ['identifier' => 'http://elsewhere.example.test/c.ics'], false);
+                self::fail('A plain-http feed address was saved.');
+            } catch (\AdctTestWpDie $refused) {
+                self::assertSame('Calendar, PDF and web feed (RSS) sources need an https:// address.', $refused->getMessage());
+                self::assertSame(400, $refused->status);
+            }
+
+            [$database] = $this->save([Capabilities::MANAGE_DIRECTORY], ['status' => 'paused'], false, 'http://calendar.example.test/old.ics');
+            self::assertSame('http://calendar.example.test/old.ics', $database->row['identifier']);
+        }
+
         /**
          * @param list<string> $caps
          * @param array<string, string> $post
          * @return array{0: SourceTrustDatabase, 1: SourceTrustAudit}
          */
-        private function save(array $caps, array $post, bool $trusted): array
+        private function save(array $caps, array $post, bool $trusted, string $stored = self::URL): array
         {
             $GLOBALS['adct_test_wp_caps'] = $caps;
-            $_POST = array_replace(['source_id' => '9', 'parish_id' => '0', 'type' => 'ics', 'identifier' => self::URL,
+            $_POST = array_replace(['source_id' => '9', 'parish_id' => '0', 'type' => 'ics', 'identifier' => $stored,
                 'role' => 'monitored', 'status' => 'active', 'poll_interval_minutes' => '1440'], $post);
-            $database = new SourceTrustDatabase(['id' => '9', 'parish_id' => null, 'type' => 'ics', 'identifier' => self::URL,
+            $database = new SourceTrustDatabase(['id' => '9', 'parish_id' => null, 'type' => 'ics', 'identifier' => $stored,
                 'role' => 'monitored', 'status' => 'active', 'trusted' => $trusted ? '1' : '0', 'consecutive_failures' => '0']);
             $audit = new SourceTrustAudit();
             $page = new SourcesPage(new SourceRepository($database), new ParishRepository($database), $audit,

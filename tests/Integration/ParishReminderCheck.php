@@ -61,6 +61,9 @@ final class ParishReminderCheck
                 ]);
             }
             $check($context->jobScheduler()->findJob('parish_reminders') instanceof ParishReminderJob, 'the job is not scheduled');
+            // Adding a contact is not an opt-in (ADR 0030 review fix): this one must never be reminded.
+            $contacts['silent'] = 'reminder-silent-' . $suffix . '@example.test';
+            $context->contactService()->link($parishes['on'], $contacts['silent']);
 
             $context->jobRunner()->run($job(false), true);
             $check($queued($contacts['on']) === 0, 'a reminder was queued while the site switch was off');
@@ -68,6 +71,7 @@ final class ParishReminderCheck
             $context->jobRunner()->run($job(true), true);
             $check($queued($contacts['on']) === 1, 'the overdue parish with reminders on got no reminder');
             $check($queued($contacts['off']) === 0, 'a parish with its own switch off got a reminder');
+            $check($queued($contacts['silent']) === 0, 'a contact added without opting in got a reminder');
             $logged = $wpdb->get_row($wpdb->prepare(
                 "SELECT kind, outcome FROM {$base}follow_ups WHERE parish_id = %d", $parishes['on']
             ), ARRAY_A);

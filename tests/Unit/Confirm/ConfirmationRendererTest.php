@@ -112,6 +112,15 @@ final class ConfirmationRendererTest extends TestCase
         self::assertStringContainsString('(please check)', $content['text']);
         self::assertStringContainsString('Confirm all:', $content['text']);
         self::assertStringContainsString('the Edit link is not active yet', $content['text']);
+
+        // A partial batch (a resend or a reply's preview) leaves Confirm all out of both bodies.
+        $partial = (new ConfirmationRenderer())->render($batch, [101 => [
+            'approve' => 'https://adct.example.test/action?token=approve-101',
+            'deny' => 'https://adct.example.test/action?token=deny-101',
+            'edit' => 'https://adct.example.test/action?token=edit-101',
+        ]], null);
+        self::assertStringNotContainsString('Confirm all', $partial['text'] . $partial['html']);
+        self::assertStringContainsString('approve-101', $partial['text']);
     }
 
     /**

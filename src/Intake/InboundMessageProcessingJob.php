@@ -205,9 +205,10 @@ final class InboundMessageProcessingJob extends Job
         }
 
         // ADR 0030: the parish has been heard from, whatever the parser makes of it. Never stops processing.
+        // The Date header is the sender's, so a future one counts as now (it could otherwise silence reminders for good).
         if ($this->activity !== null && ! $message->isAutoReply && $message->receivedAt !== null && $message->senderEmail !== null) {
             try {
-                $this->activity->heardFrom($message->senderEmail, $message->receivedAt);
+                $this->activity->heardFrom($message->senderEmail, min($message->receivedAt, $this->clock->now()));
             } catch (Throwable $failure) {
                 $this->logFailure($message->id, InboundMessageProcessingFailure::CONTEXT_PARISH_ACTIVITY, $failure);
             }

@@ -109,8 +109,11 @@ final class SourceTest extends TestCase
     public function testCalendarPdfAndWebFeedSourcesAreHttpsOnly(): void
     {
         foreach ([SourceType::ICS, SourceType::PDF_URL, SourceType::RSS] as $type) {
+            // Checked when saved, not when a stored row loads (an older http row must still load).
+            self::assertSame('http://example.test/calendar.ics', (new Source(3, 1, $type, 'http://example.test/calendar.ics'))->identifier);
+            SourceType::assertHttpsFeed($type, ' https://example.test/calendar.ics');
             try {
-                new Source(0, 1, $type, 'http://example.test/calendar.ics');
+                SourceType::assertHttpsFeed($type, 'http://example.test/calendar.ics');
                 self::fail('A plain-http feed was accepted.');
             } catch (InvalidArgumentException $failure) {
                 self::assertSame('Calendar, PDF and web feed (RSS) sources need an https:// address.', $failure->getMessage());
@@ -119,6 +122,7 @@ final class SourceTest extends TestCase
         self::assertTrue((new Source(0, 1, SourceType::RSS, 'https://example.test/feed'))->isFeed());
         self::assertFalse((new Source(0, 1, SourceType::FACEBOOK_PAGE, 'https://facebook.com/parish'))->isFeed());
         self::assertSame('http://example.test/page', (new Source(0, 1, SourceType::WEB_PAGE, 'http://example.test/page'))->identifier);
+        SourceType::assertHttpsFeed(SourceType::WEB_PAGE, 'http://example.test/page');
     }
 
     public function testOnlyATrustedLiveParishFeedLooksLikeAVerifiedContact(): void

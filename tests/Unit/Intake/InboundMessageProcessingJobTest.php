@@ -463,7 +463,13 @@ final class InboundMessageProcessingJobTest extends TestCase
 
     public function testAMessageRecordsWhenItsParishWasHeardFromButAnAutoReplyOrAFailureDoesNot(): void
     {
-        foreach ([[false, null, 1], [true, null, 0], [false, new RuntimeException('down'), 1]] as [$autoReply, $failure, $calls]) {
+        foreach ([
+            [false, null, 1, '2026-09-25T02:00:00+00:00', '2026-09-25T02:00:00+00:00'],
+            [true, null, 0, '2026-09-25T02:00:00+00:00', ''],
+            [false, new RuntimeException('down'), 1, '2026-09-25T02:00:00+00:00', '2026-09-25T02:00:00+00:00'],
+            // A Date header in the future (a wrong clock or a forgery) counts as the time it was processed.
+            [false, null, 1, '2099-01-01T00:00:00+00:00', '2026-09-25T05:00:00+02:00'],
+        ] as [$autoReply, $failure, $calls, $dated, $heardAt]) {
             $clock = new ProcessingClock();
             $directory = new ProcessingDirectorySnapshotProvider(new DirectorySnapshot([], [], []));
             $messages = new ProcessingMessageStore();
@@ -496,14 +502,14 @@ final class InboundMessageProcessingJobTest extends TestCase
                 failureLogger: $logger->logFailure(...),
                 activity: $activity
             );
-            $messages->add($this->message(isAutoReply: $autoReply));
+            $messages->add($this->message(isAutoReply: $autoReply, receivedAt: new DateTimeImmutable($dated)));
             $storage->files['private-message.eml'] = $this->validEmail();
 
             $job->processNext(null);
 
             self::assertCount($calls, $activity->heard);
             if ($calls === 1) {
-                self::assertSame(['notices@example.test', '2026-09-25T04:00:00+00:00'], $activity->heard[0]);
+                self::assertSame(['notices@example.test', $heardAt], $activity->heard[0]);
             }
             // Monitoring never stops the message being processed.
             self::assertContains($messages->statuses[self::MESSAGE_ID], ['parsed', 'ignored']);
@@ -1006,7 +1012,8 @@ final class InboundMessageProcessingJobTest extends TestCase
         ?string $senderEmail = 'notices@example.test',
         bool $isAutoReply = false,
         int $id = self::MESSAGE_ID,
-        string $rawPath = 'private-message.eml'
+        string $rawPath = 'private-message.eml',
+        ?DateTimeImmutable $receivedAt = null
     ): InboundMessageProcessingRecord {
         return new InboundMessageProcessingRecord(
             $id,
@@ -1015,7 +1022,7 @@ final class InboundMessageProcessingJobTest extends TestCase
             $senderEmail,
             'Example Notices',
             'Example Parish community supper',
-            new DateTimeImmutable('2026-09-25T04:00:00+00:00'),
+            $receivedAt ?? new DateTimeImmutable('2026-09-25T04:00:00+00:00'),
             $rawPath,
             $isAutoReply
         );

@@ -97,13 +97,13 @@ final class ContactService
         return $this->verify($email);
     }
 
-    /** Adds or updates a parish link; a new address starts unknown, a known one keeps its trust. */
+    /** Adds or updates a parish link; a new address starts unknown, a known one keeps its trust. Reminders are opt-in (ADR 0030). */
     public function link(
         int $parishId,
         string $email,
         string $displayName = '',
         string $roleLabel = '',
-        bool $receivesReminders = true
+        bool $receivesReminders = false
     ): SenderLookupResult {
         return $this->saveLink($parishId, $email, $displayName, $roleLabel, $receivesReminders, SenderTrust::UNKNOWN, true);
     }

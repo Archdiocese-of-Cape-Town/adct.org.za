@@ -197,6 +197,8 @@ final class ConfirmationFollowUpCheck
                     'has_confirm_token' => $newToken !== null, 'body' => substr((string) ($fresh['body_text'] ?? ''), 0, 1500),
                     'queued_for_message' => $wpdb->get_col($wpdb->prepare(
                         "SELECT group_key FROM {$base}mail_queue WHERE group_key LIKE %s", 'confirmation-reply:' . $original . ':%'))]));
+            $check(! str_contains((string) ($fresh['body_text'] ?? ''), 'Confirm all'),
+                'the one-event updated preview offers Confirm all, which would confirm drafts it does not show.');
 
             // The fresh link confirms the changed draft (GET shows a page, POST acts).
             if ($newToken !== null) {

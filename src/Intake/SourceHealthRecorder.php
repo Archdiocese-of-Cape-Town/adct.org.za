@@ -83,18 +83,20 @@ final class SourceHealthRecorder
         }, $checkedAt);
     }
 
-    public function recordChecked(int $sourceId): void
+    /** $note, when given, replaces the last error (a feed poll marks itself started so a run that dies is visible). */
+    public function recordChecked(int $sourceId, ?string $note = null): void
     {
         $checkedAt = $this->timestamp($this->clock->now());
+        $note = $note === null ? null : $this->safeError($note);
 
-        $this->update($sourceId, static function (SourceHealthState $current) use ($checkedAt): SourceHealthState {
+        $this->update($sourceId, static function (SourceHealthState $current) use ($checkedAt, $note): SourceHealthState {
             return new SourceHealthState(
                 $current->status,
                 $checkedAt,
                 $current->lastSuccessAt,
                 $current->lastItemAt,
                 $current->consecutiveFailures,
-                $current->lastError
+                $note ?? $current->lastError
             );
         }, $checkedAt);
     }

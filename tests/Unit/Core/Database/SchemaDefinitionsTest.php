@@ -35,7 +35,7 @@ final class SchemaDefinitionsTest extends TestCase
 
     public function testSchemaVersionIsTheFoldedBaseline(): void
     {
-        self::assertSame(18, SchemaDefinitions::VERSION);
+        self::assertSame(19, SchemaDefinitions::VERSION);
     }
 
     public function testDataModelAnnouncesTheCurrentSchemaVersion(): void
@@ -150,6 +150,7 @@ final class SchemaDefinitionsTest extends TestCase
         self::assertStringContainsString('source_id bigint(20) unsigned NULL,', $statements['adct_pi_event_candidates']);
         self::assertStringContainsString('KEY source_status (source_id,status),', $statements['adct_pi_event_candidates']);
         self::assertStringContainsString('UNIQUE KEY source_item (source_id,item_key),', $statements['adct_pi_source_items']);
+        self::assertStringContainsString('last_start_at datetime NULL,', $statements['adct_pi_source_items']);
     }
 
     /** ADR 0032: one row per day, service, provider and model; the unique key stays under the 767-byte limit. */

@@ -23,7 +23,7 @@ final class FeedSync
 
     /**
      * @param array{content_hash: string, status: string, event_id: int|null, open: bool}|null $item the stored item
-     * @param bool $upcoming whether the stored item's next start is still ahead (only read for a vanished item)
+     * @param bool $upcoming whether the item's last occurrence is still ahead (read when it vanished or was cancelled)
      * @return array{0: string, 1: string}
      */
     public static function decide(?FeedEvent $event, ?array $item, bool $upcoming = true): array
@@ -46,7 +46,7 @@ final class FeedSync
 
             return $ends ? [self::FORGET, 'new'] : [self::CREATE, 'new'];
         }
-        if ($ends && ($event === null && ! $upcoming)) {
+        if ($ends && ! $upcoming) {
             return [self::FORGET, 'cancellation'];
         }
         $kind = $ends ? 'cancellation' : 'update';

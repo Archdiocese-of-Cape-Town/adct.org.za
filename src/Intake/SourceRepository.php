@@ -104,22 +104,23 @@ final class SourceRepository extends AbstractRepository
     /**
      * ADR 0031, 0033: calendar, PDF and web feed sources due a poll after $afterId, oldest ID first. Paused and
      * disabled sources are skipped; unreliable ones are still tried so they can recover. Facebook and WhatsApp
-     * sources are never selected: their adapters are disabled.
+     * sources are never selected: their adapters are disabled. Only IDs, so the job loads each one where a
+     * row that no longer loads is recorded as that source's failure.
      *
-     * @return list<Source>
+     * @return list<int>
      */
-    public function findDueFeeds(int $afterId, int $limit): array
+    public function findDueFeedIds(int $afterId, int $limit): array
     {
         $now = $this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         $rows = $this->fetchRows($this->database->prepare(
-            'SELECT * FROM ' . $this->tableName() . ' WHERE id > %d AND type IN (%s, %s, %s) AND status IN (%s, %s)'
+            'SELECT id FROM ' . $this->tableName() . ' WHERE id > %d AND type IN (%s, %s, %s) AND status IN (%s, %s)'
             . ' AND (last_checked_at IS NULL OR last_checked_at <= DATE_SUB(%s, INTERVAL COALESCE(poll_interval_minutes, %d) MINUTE))'
             . ' ORDER BY id ASC LIMIT %d',
             max(0, $afterId), SourceType::ICS, SourceType::PDF_URL, SourceType::RSS, SourceStatus::ACTIVE, SourceStatus::UNRELIABLE,
             $now, Source::DEFAULT_POLL_INTERVAL_MINUTES, max(1, min(50, $limit))
         ));
 
-        return array_map(self::source(...), $rows);
+        return array_map(static fn (array $row): int => (int) $row['id'], $rows);
     }
 
     /** @return array<string, mixed> the feed's conditional-GET validators and last content hash */

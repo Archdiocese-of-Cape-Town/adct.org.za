@@ -203,6 +203,9 @@ final class SourcesPage extends AdminScreen
             ? $this->postText('trusted') === '1'
             : $sameFeed && $current->trusted;
         try {
+            if (! $sameFeed) {
+                SourceType::assertHttpsFeed($type, $identifier);
+            }
             $saved = $this->sources->save(new Source(
                 $sourceId,
                 $parishId,

@@ -39,10 +39,11 @@ final class ConfirmationRenderer
 
     /**
      * @param array<int, array{approve: string, deny: string, edit: string}> $links per candidate ID
+     * @param ?string $confirmAll null leaves the Confirm all link out (the email shows only some of the drafts)
      * @param string $notice plain text shown first (a reminder, or what a reply changed); never markup
      * @return array{subject: string, html: string, text: string}
      */
-    public function render(ConfirmationBatch $batch, array $links, string $confirmAll, string $notice = '', string $subject = self::SUBJECT): array
+    public function render(ConfirmationBatch $batch, array $links, ?string $confirmAll, string $notice = '', string $subject = self::SUBJECT): array
     {
         if ($batch->candidates === []) {
             throw new InvalidArgumentException('A confirmation preview email needs at least one candidate.');
@@ -128,10 +129,10 @@ final class ConfirmationRenderer
 
         $mailto = '<a href="mailto:events@adct.org.za" style="color:#17324d;">events@adct.org.za</a>';
         $html[] = '<tr><td style="padding:0 24px 24px;">'
-            . '<p style="margin:0 0 12px;font-size:14px;line-height:1.5;">'
+            . ($confirmAll === null ? '' : '<p style="margin:0 0 12px;font-size:14px;line-height:1.5;">'
             . '<a href="' . $this->escape($confirmAll) . '" '
             . 'style="display:inline-block;padding:12px 18px;background-color:#285d3c;color:#ffffff;text-decoration:none;font-weight:bold;">'
-            . 'Confirm all</a></p>'
+            . 'Confirm all</a></p>')
             . '<p style="margin:0 0 12px;font-size:14px;line-height:1.5;">' . $this->escape(self::REPLY) . '</p>'
             . '<p style="margin:0;font-size:14px;line-height:1.5;">For anything else, contact ' . $mailto . '.</p>'
             . '</td></tr>'
@@ -140,7 +141,8 @@ final class ConfirmationRenderer
             . '<p style="margin:0;">Archdiocese of Cape Town · ' . $mailto . '</p>'
             . '</td></tr>'
             . '</table></td></tr></table></body></html>';
-        array_push($text, 'Confirm all: ' . $confirmAll, '', self::REPLY, self::CONTACT, '', self::WHY, 'Archdiocese of Cape Town · events@adct.org.za');
+        array_push($text, ...($confirmAll === null ? [] : ['Confirm all: ' . $confirmAll, '']));
+        array_push($text, self::REPLY, self::CONTACT, '', self::WHY, 'Archdiocese of Cape Town · events@adct.org.za');
 
         return ['subject' => $subject, 'html' => implode("\n", $html), 'text' => implode("\n", $text)];
     }

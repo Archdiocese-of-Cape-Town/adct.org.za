@@ -478,7 +478,7 @@ final class ParserPage
                     </td></tr>
                     <tr><th scope="row"><label for="adct-pi-confirmation-expiry-days">Expire after</label></th><td>
                         <input id="adct-pi-confirmation-expiry-days" type="number" min="<?php echo esc_attr((string) ConfirmationFollowUpSettings::MIN_EXPIRY_DAYS); ?>" max="<?php echo esc_attr((string) ConfirmationFollowUpSettings::MAX_EXPIRY_DAYS); ?>" step="1" name="confirmation_expiry_days" value="<?php echo esc_attr((string) $settings['confirmation_expiry_days']); ?>" />
-                        <span class="description">days (<?php echo esc_html(ConfirmationFollowUpSettings::MIN_EXPIRY_DAYS . ' to ' . ConfirmationFollowUpSettings::MAX_EXPIRY_DAYS); ?>, default <?php echo esc_html((string) ConfirmationFollowUpSettings::DEFAULT_EXPIRY_DAYS); ?>, and later than the reminder)</span>
+                        <span class="description">days (<?php echo esc_html(ConfirmationFollowUpSettings::MIN_EXPIRY_DAYS . ' to ' . ConfirmationFollowUpSettings::MAX_EXPIRY_DAYS); ?>, default <?php echo esc_html((string) ConfirmationFollowUpSettings::DEFAULT_EXPIRY_DAYS); ?>, later than the reminder and at most 14 days after it)</span>
                     </td></tr>
                 </table>
                 <h2>Parish reminders</h2>

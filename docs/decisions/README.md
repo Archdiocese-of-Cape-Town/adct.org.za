@@ -37,6 +37,8 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0031](0031-calendar-and-pdf-sources.md) | Calendar (ICS) and PDF URL sources: UID sync into review, bounded fetches, trusted feeds; sabre/vobject becomes a runtime dependency (amends 0019) | Accepted; implemented (E11) |
 | [0032](0032-ai-provenance-re-review-and-usage-report.md) | AI provenance shown in review, AI-filled key fields never publish without a person, and an AI and OCR usage report on Health | Accepted; implemented (E12 phase 2) |
 | [0033](0033-web-feed-sources-and-found-on-confirmation.md) | Web feed (RSS/Atom) sources with "found on X, publish?", cross-source duplicate linking, and disabled Facebook and WhatsApp adapters | Accepted; implemented (E13) |
+| [0034](0034-bounded-calendar-feeds.md) | Bounded reading of untrusted calendar feeds: only simple rules walked, a parse time budget, a poll that dies blocks nothing, https checked on save, "still ahead" from the last occurrence | Accepted; implemented (review fixes) |
+| [0035](0035-outbound-fetch-address-checks.md) | Outbound feed fetches check every resolved A/AAAA address and pin cURL to it | Accepted; implemented (review fix) |
 
 Template:
 

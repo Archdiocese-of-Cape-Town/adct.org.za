@@ -85,7 +85,10 @@ You get an **updated preview** back, saying what changed. Replying does not
 confirm the event: press **Yes, publish this** in the updated preview. Only a
 date, time or place can be changed by reply; for anything else, press
 **No, something is wrong** and send the notice again. If the preview listed
-several events, repeat the name of the event you are correcting.
+several events, repeat the name of the event you are correcting. The updated
+preview shows only that event, so it has no **Confirm all** button: confirm
+the other events from the first preview. After five updated previews for one
+notice we stop answering replies to it; send the notice again instead.
 
 **If you do not answer**, you get one reminder after 3 days. After 10 days the
 event expires: its links stop working and it is not published. Send the

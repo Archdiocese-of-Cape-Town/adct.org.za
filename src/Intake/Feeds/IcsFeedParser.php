@@ -24,12 +24,24 @@ final class IcsFeedParser
     public const HORIZON_DAYS = 365;
     public const EXPANSION_DAYS = 120;
     private const MAX_EXPANDED = 60;
+    /** Instances walked to find where a COUNT or UNTIL series ends; a longer one counts as still running. */
+    private const MAX_WALK = 500;
+    /** A feed that takes longer than this to read fails the poll instead of running the job out of time. */
+    public const MAX_SECONDS = 20.0;
+    /**
+     * The rule parts sabre's iterator is trusted with. Some others loop for ever on rules no calendar needs
+     * (BYHOUR=25, or a yearly BYYEARDAY with BYDAY), so a rule with them is skipped unread.
+     */
+    private const WALKABLE_PARTS = ['FREQ', 'INTERVAL', 'COUNT', 'UNTIL', 'BYDAY', 'BYMONTHDAY', 'BYMONTH', 'BYSETPOS', 'WKST'];
 
     private const READER = ['Sabre\\VObject\\Reader', 'ADCT\\ParishIntake\\Dependencies\\Sabre\\VObject\\Reader'];
     private const ITERATOR = ['Sabre\\VObject\\Recur\\EventIterator', 'ADCT\\ParishIntake\\Dependencies\\Sabre\\VObject\\Recur\\EventIterator'];
 
-    public function __construct(private readonly DateTimeZone $zone, private readonly RRuleValidator $rules = new RRuleValidator())
-    {
+    public function __construct(
+        private readonly DateTimeZone $zone,
+        private readonly RRuleValidator $rules = new RRuleValidator(),
+        private readonly float $maxSeconds = self::MAX_SECONDS
+    ) {
     }
 
     /**
@@ -51,6 +63,7 @@ final class IcsFeedParser
         if (count($components) > self::MAX_COMPONENTS) {
             throw new RuntimeException('The calendar has more than ' . self::MAX_COMPONENTS . ' events.');
         }
+        $started = microtime(true);
         $from = $now->modify('-1 day');
         $until = $now->add(new DateInterval('P' . self::HORIZON_DAYS . 'D'));
         // A moved or cancelled instance is left out of its series, and a moved one becomes its own item.
@@ -76,6 +89,9 @@ final class IcsFeedParser
             $keys[] = $key;
             if (count($events) >= self::MAX_EVENTS) {
                 continue;
+            }
+            if (microtime(true) - $started > $this->maxSeconds) {
+                throw new RuntimeException('The calendar took too long to read, so nothing was changed.');
             }
             try {
                 $event = $this->event($component, $key, $uid, $recurrenceId === '' ? ($moved[$uid] ?? []) : [], $from, $until, $parishId);
@@ -132,8 +148,12 @@ final class IcsFeedParser
             }
         }
         $next = $start;
+        $last = max([$start, ...array_map(fn (string $date): DateTimeImmutable => new DateTimeImmutable($date, $this->zone), $rdates)]);
         if (isset($component->RRULE)) {
             $rule = self::withoutHarmlessWeekStart((string) $component->RRULE->getValue());
+            if (! self::walkable($rule)) {
+                return null;
+            }
             $valid = $this->rules->validate($rule, $allDay);
             $iterator = self::resolve(self::ITERATOR);
             try {
@@ -146,6 +166,7 @@ final class IcsFeedParser
             } catch (Throwable) {
                 $instances = null; // too many instances to walk: keep the rule and let review decide
             }
+            $last = $instances === null ? null : self::lastStart($instances, $rule);
             if ($valid->isValid()) {
                 $recurrence = ['rrule' => (string) $valid->normalizedRule];
             } elseif ($instances === null) {
@@ -217,9 +238,45 @@ final class IcsFeedParser
             $cancelled,
             $fields,
             $recurrence,
-            $next->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+            $last?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
             $notes
         );
+    }
+
+    /** Whether sabre may walk the rule: only the parts and frequencies a parish calendar uses. */
+    private static function walkable(string $rule): bool
+    {
+        foreach (explode(';', $rule) as $part) {
+            [$name, $value] = array_pad(explode('=', $part, 2), 2, '');
+            if (! in_array($name, self::WALKABLE_PARTS, true)
+                || ($name === 'FREQ' && ! in_array($value, ['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'], true))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Where the series ends, walking on from its next instance: its last instance when COUNT or UNTIL ends it within MAX_WALK instances,
+     * otherwise null (still running), so a vanished series asks for a cancellation until it has ended.
+     */
+    private static function lastStart(object $instances, string $rule): ?DateTimeImmutable
+    {
+        if (preg_match('/(?:^|;)(?:COUNT|UNTIL)=/', $rule) !== 1) {
+            return null;
+        }
+        $last = null;
+        try {
+            for ($walked = 0; $instances->valid() && $walked < self::MAX_WALK; ++$walked) {
+                $last = $instances->getDtStart();
+                $instances->next();
+            }
+
+            return $instances->valid() ? null : $last;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /** WKST only changes a WEEKLY rule with an INTERVAL above 1 and BYDAY; elsewhere it is dropped. */

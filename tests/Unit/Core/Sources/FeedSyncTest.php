@@ -44,6 +44,7 @@ final class FeedSyncTest extends TestCase
         self::assertSame([FeedSync::CREATE, 'cancellation'], FeedSync::decide(null, self::item('old', eventId: 9), true));
         self::assertSame([FeedSync::FORGET, 'cancellation'], FeedSync::decide(null, self::item('old', eventId: 9), false), 'a past event that drops off the feed stays as it was');
         self::assertSame([FeedSync::WITHDRAW, 'new'], FeedSync::decide(null, self::item('old', open: true), false));
+        self::assertSame([FeedSync::FORGET, 'cancellation'], FeedSync::decide($cancelled, self::item('old', eventId: 9), false), 'a past event marked cancelled is not put to review');
     }
 
     public function testTheContentHashIgnoresSequenceButSeesTheCancelledFlagAndFields(): void

@@ -14,6 +14,7 @@ final readonly class ConfirmationBatch
     /**
      * @param list<ConfirmationCandidate> $candidates
      * @param ?ConfirmationReason $emptyReason why there is nothing to send; only with no candidates
+     * @param bool $partial only some of the message's drafts (a resend or a reply's preview): no Confirm all link
      */
     public function __construct(
         public int $messageId,
@@ -28,7 +29,8 @@ final readonly class ConfirmationBatch
         public bool $automatedOrList,
         public ?string $originalMessageId,
         public array $candidates,
-        public ?ConfirmationReason $emptyReason = null
+        public ?ConfirmationReason $emptyReason = null,
+        public bool $partial = false
     ) {
         if ($messageId < 1 || $sourceId < 1) {
             throw new InvalidArgumentException('A confirmation preview needs valid inbound message and source IDs.');

@@ -131,7 +131,7 @@ final class SendersPage extends AdminScreen
                 <p><label for="sender-link-parish">Parish</label><br /><?php $this->renderParishSelect('sender-link-parish'); ?></p>
                 <p><label for="sender-link-name">Display name</label><br /><input id="sender-link-name" class="regular-text" name="display_name" type="text" maxlength="191" /></p>
                 <p><label for="sender-link-role">Role</label><br /><input id="sender-link-role" class="regular-text" name="role_label" type="text" maxlength="191" /></p>
-                <p><label><input name="receives_reminders" type="checkbox" value="1" checked /> Receives reminders</label></p>
+                <p><label><input name="receives_reminders" type="checkbox" value="1" /> Receives reminders (an explicit opt-in)</label></p>
                 <?php submit_button('Link sender', 'secondary'); ?>
             </form>
         </div>

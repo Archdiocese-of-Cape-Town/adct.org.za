@@ -22,7 +22,7 @@ The events page is only as good as what parishes send. Some parishes go quiet fo
 
 ## Consequences
 - An operator sees which parishes have gone quiet and can record what they did about it, with or without email reminders.
-- A message from someone who is not a linked contact (a new secretary, a forwarded bulletin) does not count until the address is linked on the parish. That is deliberate: an unknown address is not evidence that the parish sent it. A spoofed address that is a linked contact could reset the clock; the cost is one missed reminder, so DMARC is not checked here.
+- A message from someone who is not a linked contact (a new secretary, a forwarded bulletin) does not count until the address is linked on the parish. That is deliberate: an unknown address is not evidence that the parish sent it. A spoofed address that is a linked contact could reset the clock; the cost is one missed reminder, so DMARC is not checked here. The time recorded is the email's Date header, but never later than when it was processed, so a wrong clock or a forged date in the future cannot silence reminders for good (review fix).
 - A reply to a reminder is ordinary inbound mail: it is processed as a new notice and counts as hearing from the parish.
-- Reminders go only to addresses an operator opted in. Learned senders never get one (data model, `receives_reminders`).
+- Reminders go only to addresses an operator opted in. Learned senders never get one (data model, `receives_reminders`). The column defaults to 0 and both add-contact forms start unticked, so adding a contact is not an opt-in by itself (review fix).
 - Not built: reminders by channels other than email, editing or deleting a follow-up entry (the log is append-only), and a per-deanery view of the report.

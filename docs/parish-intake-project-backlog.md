@@ -98,6 +98,7 @@ Part B is done ([ADR 0029](decisions/0029-replies-follow-ups-and-portal-invitati
 - [x] Reply-with-changes: a reply to our confirmation (In-Reply-To/References → our own Message-ID) changes the draft's date, time or place and gets an updated preview to confirm
 - [x] One reminder and then expiry for unanswered confirmations (defaults 3 and 10 days, on Settings; **Expired** review-queue tab)
 - [x] Admin: invite a contact to My events, and log out everywhere, from the parish's Contacts table
+- [x] Review fixes: a one-event updated preview or resend has no **Confirm all**; at most 5 reply previews per confirmation, and a reply that changed nothing does not restart the clock; expiry at most 14 days after the reminder; editing a contact's address unlinks the old account, and My events counts only rows holding the account's own address; staff with a portal role keep the WordPress session length
 
 Still to build:
 - Approver notice emails for portal changes and cancellations (today only new events are emailed; changes reach the queue and reminders)
@@ -113,6 +114,7 @@ Done ([ADR 0030](decisions/0030-parish-monitoring-and-reminders.md); integration
 - [x] Overdue report against each parish's expected cadence (**Overdue parishes**, sortable, CSV export with the formula guard; cadence blank = site default 30 days, 0 = not monitored)
 - [x] Reminder emails to parishes, with global (off by default) and per-parish switches and frequency limits (one per cadence period and a minimum gap, default 14 days; low priority, daily `parish_reminders` job, 10 parishes a step)
 - [x] Follow-up log and outcomes (reminders and manual follow-ups on the parish's **Follow-ups** tab and in the report)
+- [x] Review fixes: **Receives reminders** defaults to off (schema and both add-contact forms); a future Date header counts as the time the email was processed
 
 ### E11 – Calendar and document inputs ([E11](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/15))
 Done ([ADR 0031](decisions/0031-calendar-and-pdf-sources.md); integration check `tests/Integration/FeedSourceCheck.php`).
@@ -120,10 +122,12 @@ Done ([ADR 0031](decisions/0031-calendar-and-pdf-sources.md); integration check 
 - [x] Monthly PDF URL source (download, extract, parse into candidates for review; unchanged files skipped, decided events not re-asked)
 - [x] `poll_sources` job with a per-run budget; failures recorded on the source and shown on Health; https only, bounded fetches, conditional GET
 - [x] **Trusted** sources (settings managers only, audited): a trusted parish calendar's changes follow the publication authority
+- [x] Review fixes ([ADR 0034](decisions/0034-bounded-calendar-feeds.md), [ADR 0035](decisions/0035-outbound-fetch-address-checks.md)): only simple recurrence rules are walked, a 20-second parse budget, a poll that dies blocks no other source, https checked on save (old http rows still load), "still ahead" measured from a series' last occurrence (schema 19), and every resolved address checked and pinned for feed fetches
 
 Still to build:
 - Match calendar and PDF candidates against events that came by email or My events (web feeds do this since E13; calendars still match only their own items)
 - A **Check now** button per source (today a source is fetched only once its poll interval has passed)
+- A poll killed by the server shows a note on the source but does not count as a failure (ADR 0034); count it if this happens in practice
 
 ### E12 – Optional AI and OCR ([E12](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/14))
 Phase 2 items done ([ADR 0032](decisions/0032-ai-provenance-re-review-and-usage-report.md); integration check `tests/Integration/AiProvenanceCheck.php`).

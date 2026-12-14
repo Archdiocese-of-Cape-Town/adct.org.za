@@ -23,7 +23,8 @@ final class SourcePollingJobTest extends TestCase
     public function testEachDueFeedIsPolledOnceAndItsHealthRecorded(): void
     {
         $database = new FeedDatabase();
-        $database->results['type IN'] = [self::row(12)];
+        $database->results['type IN'] = [['id' => '12']];
+        $database->rows['WHERE id = 12'] = self::row(12);
         $health = new SourcePollingHealth();
         $poller = new SourcePollingFakePoller(['12' => 3]);
         $job = new SourcePollingJob(new SourceRepository($database, new FeedClock()), $poller, new SourceHealthRecorder($health, new FeedClock()), new FeedClock());
@@ -42,7 +43,8 @@ final class SourcePollingJobTest extends TestCase
     public function testAFailingFeedIsRecordedWithoutStoppingTheJobAndTheRunEndsWhenNoneIsDue(): void
     {
         $database = new FeedDatabase();
-        $database->results['WHERE id > 0 AND type IN'] = [self::row(12)];
+        $database->results['WHERE id > 0 AND type IN'] = [['id' => '12']];
+        $database->rows['WHERE id = 12'] = self::row(12);
         $health = new SourcePollingHealth();
         $poller = new SourcePollingFakePoller(['12' => new RuntimeException('The server answered HTTP 404.')]);
         $job = new SourcePollingJob(new SourceRepository($database, new FeedClock()), $poller, new SourceHealthRecorder($health, new FeedClock()), new FeedClock());
@@ -62,7 +64,7 @@ final class SourcePollingJobTest extends TestCase
     public function testOnlyActiveOrUnreliableCalendarPdfAndWebFeedSourcesPastTheirIntervalAreDue(): void
     {
         $database = new FeedDatabase();
-        (new SourceRepository($database, new FeedClock()))->findDueFeeds(5, 1);
+        self::assertSame([], (new SourceRepository($database, new FeedClock()))->findDueFeedIds(5, 1));
         $read = $database->reads[0];
 
         foreach ([
@@ -72,6 +74,59 @@ final class SourcePollingJobTest extends TestCase
         ] as $fragment) {
             self::assertStringContainsString($fragment, $read);
         }
+    }
+
+    /** An older http:// feed still loads; its fetch fails and is recorded, and the job moves on to the next source. */
+    public function testAStoredHttpFeedLoadsAndItsFailureIsRecordedOnIt(): void
+    {
+        $source = (new SourceRepository(self::database(['identifier' => 'http://calendar.example.test/old.ics'])))->findSource(12);
+        self::assertSame('http://calendar.example.test/old.ics', $source?->identifier);
+
+        $database = self::database(['identifier' => 'http://calendar.example.test/old.ics']);
+        $health = new SourcePollingHealth();
+        $poller = new SourcePollingFakePoller(['12' => new RuntimeException('Only https addresses are fetched.')]);
+        $job = new SourcePollingJob(new SourceRepository($database, new FeedClock()), $poller, new SourceHealthRecorder($health, new FeedClock()), new FeedClock());
+
+        self::assertSame('12', $job->processNext(null)?->checkpoint());
+        self::assertSame('Only https addresses are fetched.', $health->states[12]->lastError);
+    }
+
+    /** A poll that kills the request leaves its source checked (no longer due) with a note, so it blocks nothing. */
+    public function testASourceIsMarkedCheckedWithANoteBeforeItIsPolled(): void
+    {
+        $health = new SourcePollingHealth();
+        $poller = new SourcePollingDyingPoller($health);
+        $job = new SourcePollingJob(new SourceRepository(self::database([]), new FeedClock()), $poller, new SourceHealthRecorder($health, new FeedClock()), new FeedClock());
+
+        $job->processNext(null);
+
+        self::assertSame(SourcePollingJob::UNFINISHED, $poller->seen?->lastError);
+        self::assertSame('2026-12-13 08:00:00', $poller->seen->lastCheckedAt);
+        self::assertSame(0, $poller->seen->consecutiveFailures);
+        self::assertNull($health->states[12]->lastError, 'a poll that finishes clears the note');
+    }
+
+    public function testARowThatNoLongerLoadsIsRecordedOnItsSourceAndSkipped(): void
+    {
+        $database = self::database(['type' => 'retired_type']);
+        $health = new SourcePollingHealth();
+        $poller = new SourcePollingFakePoller([]);
+        $job = new SourcePollingJob(new SourceRepository($database, new FeedClock()), $poller, new SourceHealthRecorder($health, new FeedClock()), new FeedClock());
+
+        self::assertSame('12', $job->processNext(null)?->checkpoint(), 'the checkpoint moves past the bad row');
+        self::assertSame([], $poller->polled);
+        self::assertSame('A stored source has invalid registry data.', $health->states[12]->lastError);
+        self::assertSame(1, $health->states[12]->consecutiveFailures);
+    }
+
+    /** @param array<string, string> $changes */
+    private static function database(array $changes): FeedDatabase
+    {
+        $database = new FeedDatabase();
+        $database->results['WHERE id > 0 AND type IN'] = [['id' => '12']];
+        $database->rows['WHERE id = 12'] = array_merge(self::row(12), $changes);
+
+        return $database;
     }
 
     /** @return array<string, mixed> */
@@ -101,6 +156,22 @@ final class SourcePollingFakePoller extends FeedPoller
         }
 
         return $outcome;
+    }
+}
+
+final class SourcePollingDyingPoller extends FeedPoller
+{
+    public ?SourceHealthState $seen = null;
+
+    public function __construct(private readonly SourcePollingHealth $health)
+    {
+    }
+
+    public function poll(Source $source): int
+    {
+        $this->seen = $this->health->states[$source->id];
+
+        return 0;
     }
 }
 

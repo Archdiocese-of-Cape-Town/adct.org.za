@@ -135,7 +135,9 @@ class FeedPoller
         }
         foreach ($todo as $key => $event) {
             $item = $items[$key] ?? null;
-            $upcoming = $item !== null && ($item['starts_at'] === null || $item['starts_at'] >= $nowUtc);
+            // Still ahead: the item's last occurrence (the feed's own when it still lists it) has not started yet.
+            $last = $event !== null ? $event->lastStartUtc : ($item['last_start_at'] ?? null);
+            $upcoming = $last === null || $last >= $nowUtc;
             [$action, $kind] = FeedSync::decide($event, $item, $upcoming);
             if ($action === FeedSync::TOUCH) {
                 continue;

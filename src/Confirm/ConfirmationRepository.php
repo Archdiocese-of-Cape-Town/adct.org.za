@@ -143,7 +143,7 @@ class ConfirmationRepository
             throw new DomainException('This event has no saved details to send yet.');
         }
 
-        return $this->batch($row, [$this->candidate(['id' => $row['candidate_id'] ?? null] + $row)]);
+        return $this->batch($row, [$this->candidate(['id' => $row['candidate_id'] ?? null] + $row)], partial: true);
     }
 
     /**
@@ -165,7 +165,7 @@ class ConfirmationRepository
         if ($rows === []) {
             return null;
         }
-        $batch = $this->batch((array) $message, array_map($this->candidate(...), $rows));
+        $batch = $this->batch((array) $message, array_map($this->candidate(...), $rows), partial: $candidateId !== null);
 
         return $threadTo === null ? $batch : new ConfirmationBatch(
             $batch->messageId,
@@ -179,7 +179,8 @@ class ConfirmationRepository
             $batch->replyToTrust,
             $batch->automatedOrList,
             $threadTo,
-            $batch->candidates
+            $batch->candidates,
+            partial: $batch->partial
         );
     }
 
@@ -194,7 +195,7 @@ class ConfirmationRepository
      * @param bool $required whether missing headers empty the batch (the automatic preview) or fail (a resend
      *        sends unthreaded when no file was kept, but refuses one it cannot read)
      */
-    private function batch(array $message, array $candidates, ?ConfirmationReason $empty = null, bool $required = false): ConfirmationBatch
+    private function batch(array $message, array $candidates, ?ConfirmationReason $empty = null, bool $required = false, bool $partial = false): ConfirmationBatch
     {
         $sender = $this->string($message['sender_email'] ?? null);
         $rawPath = $this->string($message['raw_path'] ?? null);
@@ -228,7 +229,8 @@ class ConfirmationRepository
             $automated || ($headers?->automatedAssessment->blocksConfirmation() ?? false),
             $headers?->messageId,
             $candidates,
-            $empty
+            $empty,
+            $partial
         );
     }
 

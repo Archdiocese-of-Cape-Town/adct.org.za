@@ -113,7 +113,8 @@ final class ConfirmationComposer
                 'edit' => $this->link(ActionTokenPurpose::EDIT, 'event_candidate', $candidate->id, $recipient),
             ];
         }
-        $all = $this->link(ActionTokenPurpose::CONFIRM, 'inbound_message', $batch->messageId, $recipient);
+        // Confirm all confirms every draft of the message, so only an email showing all of them offers it.
+        $all = $batch->partial ? null : $this->link(ActionTokenPurpose::CONFIRM, 'inbound_message', $batch->messageId, $recipient);
         $content = $this->renderer->render($batch, $links, $all, $notice, $subject);
 
         return new OutboundEmail(

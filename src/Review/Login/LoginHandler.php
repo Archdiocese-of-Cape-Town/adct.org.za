@@ -80,17 +80,27 @@ final class LoginHandler implements ActionTokenActionHandlerInterface
         if (! $user instanceof \WP_User || (int) $user->ID < 1 || ($userId !== null && (int) $user->ID !== $userId)
             || (int) $user->user_status !== 0
             || strtolower(trim((string) $user->user_email)) !== strtolower(trim($email))
-            || ! (self::isApprover($user) || in_array('parish_contact', (array) $user->roles, true))
+            || ! self::portalOnly($user)) {
+            return null;
+        }
+        return $user;
+    }
+
+    /** Only portal roles, no capability granted to the account itself, and no staff capability (also gates the long cookie). */
+    public static function portalOnly(\WP_User $user): bool
+    {
+        if (! (self::isApprover($user) || in_array('parish_contact', (array) $user->roles, true))
             || (array) $user->roles === [] || array_diff((array) $user->roles, self::PORTAL_ROLES) !== []
             // Any capability granted to the account itself, rather than through a portal role, is refused too.
             || array_diff(array_keys(array_filter((array) $user->caps)), self::PORTAL_ROLES) !== []) {
-            return null;
+            return false;
         }
         foreach (self::STAFF_CAPABILITIES as $capability) {
             if (user_can($user, $capability)) {
-                return null;
+                return false;
             }
         }
-        return $user;
+
+        return true;
     }
 }

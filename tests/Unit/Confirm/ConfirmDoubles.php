@@ -30,7 +30,8 @@ final class ConfirmDoubles
         string $replyToTrust = SenderTrust::UNKNOWN,
         bool $automatedOrList = false,
         ?string $originalMessageId = '<original-901@example.test>',
-        ?ConfirmationReason $emptyReason = null
+        ?ConfirmationReason $emptyReason = null,
+        bool $partial = false
     ): ConfirmationBatch {
         return new ConfirmationBatch(
             $messageId,
@@ -45,7 +46,8 @@ final class ConfirmDoubles
             $automatedOrList,
             $originalMessageId,
             $candidates ?? [self::candidate(101, 'Harvest lunch')],
-            $emptyReason
+            $emptyReason,
+            $partial
         );
     }
 

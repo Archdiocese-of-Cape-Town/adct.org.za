@@ -38,6 +38,8 @@ class ReplyWithChanges
     private const UNTRUSTED_FLAGS = ['masthead_fallback', 'masthead_subject', 'sender_fallback', 'unanchored_parish_match', 'no_date_context'];
     private const VENUE_DETAILS = ['venue_id', 'venue_address', 'venue_suburb', 'venue_latitude', 'venue_longitude', 'venue_match'];
     public const SUBJECT = 'Updated event preview — please check and confirm';
+    /** Updated previews per confirmation, so a responder that answers every email cannot loop with us. */
+    public const MAX_PREVIEWS = 5;
 
     public function __construct(
         private readonly DatabaseConnection $database,
@@ -90,7 +92,9 @@ class ReplyWithChanges
         }
 
         $changed = $candidate === null ? [] : $this->apply($candidate, $parsed, $sender, $replyMessageId, $messageId);
-        $this->restartClock($messageId);
+        if ($changed !== []) {
+            $this->restartClock($messageId); // a reply that changed nothing (an autoresponder, say) cannot keep it alive
+        }
         if ($candidate === null) {
             $this->audit->write($sender, AuditAction::SUBMITTER_REPLIED, 'event_candidate', (int) $drafts[0]['id'], [
                 'reply_message_id' => $replyMessageId, 'changed_fields' => [], 'reason' => 'which_event_unclear',
@@ -102,7 +106,11 @@ class ReplyWithChanges
             'Reply to the confirmation email for message #%d: %s. %s',
             $messageId,
             $changed === [] ? 'no change could be read from it' : 'changed ' . implode(', ', $changed) . ' on event #' . (int) $candidate['id'],
-            $sent ? 'An updated preview was sent to the sender.' : 'The updated preview was already queued.'
+            match ($sent) {
+                true => 'An updated preview was sent to the sender.',
+                false => 'The updated preview was already queued.',
+                null => 'No preview was sent: this confirmation has had ' . self::MAX_PREVIEWS . ' already.',
+            }
         );
     }
 
@@ -283,12 +291,22 @@ class ReplyWithChanges
         ));
     }
 
-    /** @param list<string> $changed */
-    private function sendPreview(int $messageId, ?int $candidateId, string $sender, int $replyMessageId, ?string $replyHeader, array $changed, bool $unclear): bool
+    /**
+     * @param list<string> $changed
+     * @return bool|null false when already queued, null when the confirmation has had MAX_PREVIEWS
+     */
+    private function sendPreview(int $messageId, ?int $candidateId, string $sender, int $replyMessageId, ?string $replyHeader, array $changed, bool $unclear): ?bool
     {
         $groupKey = 'confirmation-reply:' . $messageId . ':' . $replyMessageId;
         if ($this->queue->findAllByGroupKey($groupKey) !== []) {
             return false;
+        }
+        $previews = $this->row($this->database->prepare(
+            'SELECT COUNT(*) AS total FROM ' . $this->table('adct_pi_mail_queue') . ' WHERE group_key LIKE %s',
+            $this->database->escapeLike('confirmation-reply:' . $messageId . ':') . '%'
+        ));
+        if ((int) ($previews['total'] ?? 0) >= self::MAX_PREVIEWS) {
+            return null;
         }
         $batch = $this->confirmations->draftBatch($messageId, $candidateId, $replyHeader)
             ?? throw new RuntimeException('The event to preview is no longer waiting for confirmation.');

@@ -763,7 +763,7 @@ final class ParishesPage extends AdminScreen
             <p><label for="new-contact-email">Email address</label><br /><?php echo self::input('new-contact-email', 'email', '', 'class="regular-text" type="email" maxlength="191" required'); ?></p>
             <p><label for="new-contact-name">Display name</label><br /><?php echo self::input('new-contact-name', 'display_name', '', 'class="regular-text" type="text" maxlength="191"'); ?></p>
             <p><label for="new-contact-role">Role</label><br /><?php echo self::input('new-contact-role', 'role_label', '', 'class="regular-text" type="text" maxlength="191"'); ?></p>
-            <p><label><input name="receives_reminders" type="checkbox" value="1" checked /> Receives reminders</label></p>
+            <p><label><input name="receives_reminders" type="checkbox" value="1" /> Receives reminders (an explicit opt-in)</label></p>
             <?php submit_button('Add contact', 'secondary'); ?>
         </form>
         <?php

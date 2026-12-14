@@ -131,6 +131,16 @@ final class ContactServiceTest extends TestCase
         self::assertSame(0, $store->rows[1]['receives_reminders']);
     }
 
+    /** ADR 0030 (review finding): reminders are an explicit opt-in, so a link made without one is off. */
+    public function testALinkIsOptedOutOfRemindersUnlessAskedFor(): void
+    {
+        $store = new FakeParishContactStore();
+        (new ContactService($store, new FixedContactClock()))->link(11, 'secretary@example.test');
+
+        self::assertSame(0, $store->rows[1]['receives_reminders']);
+        self::assertStringContainsString('receives_reminders tinyint(1) NOT NULL DEFAULT 0,', \ADCT\ParishIntake\Core\Database\SchemaDefinitions::statements()['adct_pi_parish_contacts']);
+    }
+
     public function testNewLinksInheritTheAddressTrustAndOfficialImportsOnlyVerifyNewAddresses(): void
     {
         $store = new FakeParishContactStore();

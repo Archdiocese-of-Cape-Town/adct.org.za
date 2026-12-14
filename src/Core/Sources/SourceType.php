@@ -64,6 +64,17 @@ final class SourceType
         return $type;
     }
 
+    /**
+     * ADR 0031, 0033: a calendar, PDF or web feed address is saved https only. Checked when the address is saved,
+     * not when a row loads, so an older http row still loads (and its poll fails with a recorded error).
+     */
+    public static function assertHttpsFeed(string $type, string $identifier): void
+    {
+        if (in_array($type, [self::ICS, self::PDF_URL, self::RSS], true) && strtolower((string) parse_url(trim($identifier), PHP_URL_SCHEME)) !== 'https') {
+            throw new InvalidArgumentException('Calendar, PDF and web feed (RSS) sources need an https:// address.');
+        }
+    }
+
     public static function normalizeIdentifier(string $type, string $identifier): string
     {
         self::assertValid($type);
@@ -90,11 +101,6 @@ final class SourceType
                 || isset($parts['pass'])
             ) {
                 throw new InvalidArgumentException('This source type requires a valid HTTP or HTTPS URL without embedded credentials.');
-            }
-
-            // ADR 0031, 0033: the feeds the plugin fetches are fetched over https only.
-            if (in_array($type, [self::ICS, self::PDF_URL, self::RSS], true) && strtolower((string) $parts['scheme']) !== 'https') {
-                throw new InvalidArgumentException('Calendar, PDF and web feed (RSS) sources need an https:// address.');
             }
 
             return $identifier;

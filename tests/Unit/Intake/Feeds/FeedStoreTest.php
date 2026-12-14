@@ -32,12 +32,12 @@ final class FeedStoreTest extends TestCase
     public function testItemsJoinTheirCandidateAndOnlyALivePublishedEvent(): void
     {
         $this->database->results['FROM wp_adct_pi_source_items i'] = [
-            ['id' => '1', 'item_key' => 'k1', 'content_hash' => 'h', 'status' => 'active', 'candidate_id' => '7', 'starts_at' => '2027-01-01 10:00:00', 'event_id' => null, 'open' => '1', 'live_event' => null],
-            ['id' => '2', 'item_key' => 'k2', 'content_hash' => 'h', 'status' => 'gone', 'candidate_id' => null, 'starts_at' => null, 'event_id' => '40', 'open' => '0', 'live_event' => '40'],
+            ['id' => '1', 'item_key' => 'k1', 'content_hash' => 'h', 'status' => 'active', 'candidate_id' => '7', 'last_start_at' => '2027-01-01 10:00:00', 'event_id' => null, 'open' => '1', 'live_event' => null],
+            ['id' => '2', 'item_key' => 'k2', 'content_hash' => 'h', 'status' => 'gone', 'candidate_id' => null, 'last_start_at' => null, 'event_id' => '40', 'open' => '0', 'live_event' => '40'],
         ];
         $items = $this->store()->items(12);
 
-        self::assertSame(['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => null, 'open' => true, 'candidate_id' => 7, 'starts_at' => '2027-01-01 10:00:00'], $items['k1']);
+        self::assertSame(['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => null, 'open' => true, 'candidate_id' => 7, 'last_start_at' => '2027-01-01 10:00:00'], $items['k1']);
         self::assertSame(40, $items['k2']['event_id']);
         self::assertNull($items['k2']['candidate_id']);
     }
@@ -241,9 +241,9 @@ final class FeedStoreTest extends TestCase
         return new FeedEvent('key1', 'uid@example.test', 3, $cancelled, ['title' => 'Choir rehearsal', 'event_date' => '2027-01-14'], [], '2027-01-14 16:30:00');
     }
 
-    /** @return array{id: int, content_hash: string, status: string, event_id: int|null, open: bool, candidate_id: int|null, starts_at: string|null} */
+    /** @return array{id: int, content_hash: string, status: string, event_id: int|null, open: bool, candidate_id: int|null, last_start_at: string|null} */
     private static function item(?int $eventId = null, bool $open = false): array
     {
-        return ['id' => 3, 'content_hash' => 'old', 'status' => 'active', 'event_id' => $eventId, 'open' => $open, 'candidate_id' => 7, 'starts_at' => null];
+        return ['id' => 3, 'content_hash' => 'old', 'status' => 'active', 'event_id' => $eventId, 'open' => $open, 'candidate_id' => 7, 'last_start_at' => null];
     }
 }

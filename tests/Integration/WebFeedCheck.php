@@ -114,7 +114,7 @@ final class WebFeedCheck
             } catch (RuntimeException $failure) {
                 $check(str_contains($failure->getMessage(), 'not configured'), 'the Facebook source did not say it is not configured.');
             }
-            $due = array_map(static fn (Source $source): int => $source->id, $context->sources()->findDueFeeds($facebook->id - 1, 5));
+            $due = $context->sources()->findDueFeedIds($facebook->id - 1, 5);
             $check(! in_array($facebook->id, $due, true), 'the polling job would select a Facebook source.');
         } catch (Throwable $failure) {
             $check(false, 'stopped: ' . $failure->getMessage());

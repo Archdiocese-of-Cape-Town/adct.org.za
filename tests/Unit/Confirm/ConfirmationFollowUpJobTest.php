@@ -128,13 +128,15 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
         public function testSettingsKeepSaneBoundsAndFallBackWhenCorrupt(): void
         {
             self::assertSame([3, 10], [(new ConfirmationFollowUpSettings())->reminderDays, (new ConfirmationFollowUpSettings())->expiryDays]);
-            foreach ([[0, 10], [22, 28], [3, 1], [3, 29], [5, 5]] as [$reminder, $expiry]) {
+            // [3, 28]: the reminder's links would die on day 17 while the draft waited until day 28.
+            foreach ([[0, 10], [22, 28], [3, 1], [3, 29], [5, 5], [3, 28], [1, 16]] as [$reminder, $expiry]) {
                 try {
                     new ConfirmationFollowUpSettings($reminder, $expiry);
                     self::fail("{$reminder}/{$expiry} days should be refused.");
                 } catch (InvalidArgumentException) {
                 }
             }
+            self::assertSame(28, (new ConfirmationFollowUpSettings(14, 28))->expiryDays, 'the longest pair still within the links');
             $GLOBALS['adct_test_follow_up_options'] = [ConfirmationFollowUpSettings::REMINDER_DAYS_OPTION => '2', ConfirmationFollowUpSettings::EXPIRY_DAYS_OPTION => '5'];
             self::assertSame(5, ConfirmationFollowUpSettings::fromOptions()->expiryDays);
             $GLOBALS['adct_test_follow_up_options'][ConfirmationFollowUpSettings::EXPIRY_DAYS_OPTION] = 'soon';

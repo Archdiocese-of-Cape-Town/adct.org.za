@@ -77,6 +77,23 @@ final class ReplyWithChangesTest extends TestCase
         self::assertStringContainsString('We updated: date, time, end time. Your reply does not confirm the event', $email->textBody);
         self::assertSame('In-Reply-To: <reply-950@example.test>', $email->threadHeaders?->toHeaderLines()[0]);
         self::assertSame([[901, 101, '<reply-950@example.test>']], $this->confirmations->draftCalls);
+        // It shows one draft, so it must not carry a Confirm all link that would confirm the others too.
+        self::assertStringNotContainsString('Confirm all', $email->textBody);
+        self::assertNotContains('inbound_message', array_map(static fn ($record): string => $record->binding->subjectType, $this->tokens->records));
+    }
+
+    /** Review finding: a responder that answers every email cannot loop with us or keep the confirmation alive. */
+    public function testAReplyThatChangesNothingKeepsTheClockAndPreviewsStopAfterFive(): void
+    {
+        $this->handle('Looks good, thank you!');
+        self::assertSame([], $this->database->writesLike('UPDATE `wp_adct_pi_inbound_messages`'), 'the reminder and expiry clock keeps running');
+        self::assertStringContainsString("group_key LIKE 'confirmation-reply:901:%'", $this->database->read('COUNT(*)'));
+
+        $this->database->rows['COUNT(*)'] = ['total' => '5'];
+        $this->mailer->emails = [];
+        $note = $this->handle("Date: 14/03/2027\nTime: 18:00", replyId: 951);
+        self::assertStringContainsString('No preview was sent: this confirmation has had 5 already.', (string) $note);
+        self::assertSame([], $this->mailer->emails);
     }
 
     public function testANewPlaceReplacesTheOldVenueAndItsDirectoryDetails(): void
@@ -167,7 +184,7 @@ final class ReplyWithChangesTest extends TestCase
         self::assertStringContainsString('already queued', (string) $note);
     }
 
-    private function handle(string $body, string $inReplyTo = self::OURS): ?string
+    private function handle(string $body, string $inReplyTo = self::OURS, int $replyId = 950): ?string
     {
         $reply = new Message('email', '<reply-950@example.test>', self::SENDER, 'Parish', 'Re: Please review your event preview', $body, [], new DateTimeImmutable('2026-10-12 09:00:00'), [
             'Message-ID' => ['<reply-950@example.test>'],
@@ -191,6 +208,6 @@ final class ReplyWithChangesTest extends TestCase
             new \ADCT\ParishIntake\Infra\Tokens\ActionTokenService($this->tokens, $clock),
             $this->audit,
             $clock
-        ))->handle(950, $reply, (new PipelineFactory())->create()->parseAll($reply));
+        ))->handle($replyId, $reply, (new PipelineFactory())->create()->parseAll($reply));
     }
 }

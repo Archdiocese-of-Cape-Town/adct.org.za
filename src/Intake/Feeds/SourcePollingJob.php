@@ -15,12 +15,13 @@ use Throwable;
 /**
  * Job `poll_sources` (ADR 0031, 0033): one due calendar, PDF or web feed source per step, oldest ID first. A run stops
  * taking new sources after 30 seconds, so with one fetch (at most 15 s) and parse it stays well under 90 s.
- * A failing source is recorded on the source (and so on Health) and never stops the others.
+ * A failing source is recorded on the source (and so on Health) and never stops the others, even when it kills the request.
  */
 final class SourcePollingJob extends Job
 {
     public const ID = 'poll_sources';
     private const RUN_SECONDS = 30.0;
+    public const UNFINISHED = 'The last poll of this source did not finish (the server may have stopped it for taking too long).';
 
     private float $startedAt = 0.0;
 
@@ -44,19 +45,25 @@ final class SourcePollingJob extends Job
             return null; // the next run carries on from the checkpoint
         }
         $after = ctype_digit($checkpoint ?? '') ? (int) $checkpoint : 0;
-        $source = $this->sources->findDueFeeds($after, 1)[0] ?? null;
-        if ($source === null) {
+        $sourceId = $this->sources->findDueFeedIds($after, 1)[0] ?? null;
+        if ($sourceId === null) {
             return $after === 0 ? null : JobStepResult::completeAt(null);
         }
         try {
-            $changes = $this->poller->poll($source);
-            $this->health->recordSuccess($source->id, $changes > 0 ? $this->clock->now() : null);
+            // Marked checked first: if the request dies mid-poll the source is no longer due (so the sources
+            // after it still run) and this note stays as its last error. A row that no longer loads fails here.
+            $this->health->recordChecked($sourceId, self::UNFINISHED);
+            $source = $this->sources->findSource($sourceId);
+            if ($source !== null) {
+                $changes = $this->poller->poll($source);
+                $this->health->recordSuccess($sourceId, $changes > 0 ? $this->clock->now() : null);
+            }
         } catch (Throwable $failure) {
-            $this->health->recordFailure($source->id, $failure instanceof RuntimeException
+            $this->health->recordFailure($sourceId, $failure instanceof RuntimeException
                 ? $failure->getMessage()
                 : 'Unexpected ' . get_class($failure) . ' while reading the source.');
         }
 
-        return JobStepResult::continueAt((string) $source->id);
+        return JobStepResult::continueAt((string) $sourceId);
     }
 }

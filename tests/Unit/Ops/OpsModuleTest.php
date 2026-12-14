@@ -23,10 +23,21 @@ final class OpsModuleTest extends TestCase
             namespace {
                 class WP_User
                 {
-                    public function __construct(public int $ID = 0, public array $roles = []) {}
+                    public function __construct(public int $ID = 0, public array $roles = [], public array $caps = []) {}
                 }
                 define('DAY_IN_SECONDS', 86400);
                 function current_user_can(string $cap): bool { return in_array($cap, $GLOBALS['ops_caps'] ?? [], true); }
+                function user_can(\WP_User $user, string $cap): bool
+                {
+                    $byRole = ['deanery_approver' => ['adct_pi_approve_deanery'], 'editor' => ['edit_posts'], 'administrator' => ['edit_posts', 'manage_options']];
+                    foreach ($user->roles as $role) {
+                        if (in_array($cap, $byRole[$role] ?? [], true)) {
+                            return true;
+                        }
+                    }
+
+                    return isset($user->caps[$cap]);
+                }
             }
             namespace ADCT\ParishIntake\Ops {
                 function get_userdata(int $id): ?\WP_User { return $GLOBALS['ops_users'][$id] ?? null; }
@@ -51,6 +62,21 @@ final class OpsModuleTest extends TestCase
         self::assertSame(172800, $module->authCookieExpiration(172800, 99));
         // Approval power decides: a dean who is also a parish contact gets the shorter session.
         self::assertSame(30 * 86400, $module->authCookieExpiration(172800, 4));
+    }
+
+    /** Review finding: staff who also hold a portal role, or a direct capability, keep the WordPress default. */
+    public function testStaffWithAPortalRoleKeepTheWordPressDefault(): void
+    {
+        $GLOBALS['ops_users'] = [
+            1 => new \WP_User(1, ['administrator', 'parish_contact']),
+            2 => new \WP_User(2, ['editor', 'deanery_approver']),
+            3 => new \WP_User(3, ['parish_contact'], ['parish_contact' => true, 'edit_posts' => true]),
+        ];
+        $module = new OpsModule();
+
+        foreach ([1, 2, 3] as $userId) {
+            self::assertSame(172800, $module->authCookieExpiration(172800, $userId, true));
+        }
     }
 
     public function testAnInvalidLifetimeConstantFallsBackToTheDefaultAndIsLogged(): void

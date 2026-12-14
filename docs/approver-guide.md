@@ -194,7 +194,9 @@ A parish can reply to its preview email to correct the date, time or place
 before it confirms. The parish then confirms the updated preview, so what
 reaches you is what the parish last saw. The event's history on the candidate
 page shows a **Submitter replied with changes** entry listing the fields that
-changed. A reply never confirms or publishes anything on its own.
+changed. A reply never confirms or publishes anything on its own. An updated
+preview, like a preview a reviewer resends, shows one event and so has no
+**Confirm all** button; the parish's confirmation covers only what it saw.
 
 Events a parish never confirms are not sent to you. After a reminder they
 expire (10 days by default) and are listed, read-only, under **Expired** in the

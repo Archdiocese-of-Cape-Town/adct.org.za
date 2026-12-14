@@ -48,7 +48,8 @@ final class PortalRepositoryTest extends TestCase
         $sql = $this->database->queries[0];
         self::assertStringContainsString("c.trust = 'verified'", $sql);
         self::assertStringContainsString("p.status = 'active'", $sql);
-        self::assertStringContainsString("(c.wp_user_id = 7 OR (c.wp_user_id IS NULL AND c.email = 'office@example.test'))", $sql);
+        // Review finding: a row edited to another address must not keep granting the old account its parish.
+        self::assertStringContainsString("c.email = 'office@example.test' AND (c.wp_user_id IS NULL OR c.wp_user_id = 7)", $sql);
         self::assertSame([], $this->portal->parishesFor(0, 'office@example.test'), 'No account, no parishes.');
         self::assertCount(1, $this->database->queries);
     }

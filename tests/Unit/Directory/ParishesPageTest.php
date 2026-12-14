@@ -101,6 +101,8 @@ final class ParishesPageTest extends TestCase
         self::assertStringContainsString('<th scope="col">Last heard from</th>', $markup);
         self::assertStringContainsString('<td>2026-10-12</td>', $markup, 'Shown as the Johannesburg date.');
         self::assertStringContainsString('<td>Never</td>', $markup);
+        // ADR 0030: reminders are an explicit opt-in, so the add-contact box starts unticked.
+        self::assertStringContainsString('<input name="receives_reminders" type="checkbox" value="1" /> Receives reminders (an explicit opt-in)', $markup);
     }
 
     /** The tab reads every contact of this parish, so the panel shows this parish's activity and nobody else's. */

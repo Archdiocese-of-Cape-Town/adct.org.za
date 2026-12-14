@@ -170,10 +170,11 @@ class ParishContactRepository extends DirectoryRepository
             }
             self::assertLink($parishId, $trust);
 
+            // A new address drops the old person's My events account (set first: MySQL reads the old email here).
             return $this->changed($this->write($this->database->prepare(
-                'UPDATE ' . $this->tableName() . ' SET email = %s, display_name = %s, role_label = %s, trust = %s, verified_at = '
+                'UPDATE ' . $this->tableName() . ' SET wp_user_id = IF(email = %s, wp_user_id, NULL), email = %s, display_name = %s, role_label = %s, trust = %s, verified_at = '
                 . ($verifiedAt === null ? 'NULL' : '%s') . ', receives_reminders = %d, updated_at = %s WHERE id = %d AND parish_id = %d',
-                ...[$email, $displayName, $roleLabel, $trust, ...($verifiedAt === null ? [] : [$verifiedAt]),
+                ...[$email, $email, $displayName, $roleLabel, $trust, ...($verifiedAt === null ? [] : [$verifiedAt]),
                     $receivesReminders ? 1 : 0, $timestamp, $contactId, $parishId]
             ), 'update parish contact'));
         });

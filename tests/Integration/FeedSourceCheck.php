@@ -136,6 +136,19 @@ final class FeedSourceCheck
                 $health = (string) ob_get_clean();
             }
             $check(str_contains($health, 'The server answered HTTP 500.'), 'Health does not show the failing feed\'s error.');
+
+            // 6. ADR 0034: an older http:// row still loads; its poll fails on its own source and blocks nothing.
+            $wpdb->insert($base . 'sources', [
+                'parish_id' => null, 'type' => 'ics', 'identifier' => 'http://calendar.example.test/old-' . $suffix . '.ics', 'role' => 'monitored',
+                'status' => 'active', 'trusted' => 0, 'poll_interval_minutes' => 1440, 'consecutive_failures' => 0,
+                'created_at' => $stamp, 'updated_at' => $stamp,
+            ]);
+            $old = (int) $wpdb->insert_id;
+            $sources[] = $old;
+            $context->jobRunner()->run($context->jobScheduler()->findJob(SourcePollingJob::ID), true);
+            $loaded = $context->sources()->findSource($old);
+            $check($loaded !== null && $loaded->lastError === 'Only https addresses are fetched.' && $loaded->lastCheckedAt !== null,
+                'an older http:// source did not load, or its failure was not recorded on it.');
         } catch (Throwable $failure) {
             $check(false, 'stopped: ' . $failure->getMessage());
         } finally {

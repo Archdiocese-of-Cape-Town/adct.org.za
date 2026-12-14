@@ -31,12 +31,12 @@ class FeedStore
     /**
      * The source's items keyed by item_key, with whether their candidate is still open and their live event.
      *
-     * @return array<string, array{id: int, content_hash: string, status: string, event_id: int|null, open: bool, candidate_id: int|null, starts_at: string|null}>
+     * @return array<string, array{id: int, content_hash: string, status: string, event_id: int|null, open: bool, candidate_id: int|null, last_start_at: string|null}>
      */
     public function items(int $sourceId): array
     {
         $rows = $this->rows($this->database->prepare(
-            'SELECT i.id, i.item_key, i.content_hash, i.status, i.candidate_id, i.starts_at, i.event_id,'
+            'SELECT i.id, i.item_key, i.content_hash, i.status, i.candidate_id, i.last_start_at, i.event_id,'
             . ' c.status AS candidate_status, c.match_event_id AS candidate_event, (' . self::OPEN . ') AS open,'
             . ' p.ID AS live_event'
             . ' FROM ' . $this->table('adct_pi_source_items') . ' i'
@@ -55,7 +55,7 @@ class FeedStore
                 'event_id' => (int) ($row['live_event'] ?? 0) > 0 ? (int) $row['live_event'] : null,
                 'open' => (int) ($row['open'] ?? 0) === 1,
                 'candidate_id' => (int) ($row['candidate_id'] ?? 0) > 0 ? (int) $row['candidate_id'] : null,
-                'starts_at' => ($row['starts_at'] ?? '') === '' ? null : (string) $row['starts_at'],
+                'last_start_at' => ($row['last_start_at'] ?? '') === '' ? null : (string) $row['last_start_at'],
             ];
         }
 
@@ -66,7 +66,7 @@ class FeedStore
      * Applies one FeedSync decision. $event is null when the item vanished from the feed. $approve is the
      * publication authority's yes for a trusted feed's change; it never applies to a new event.
      *
-     * @param array{id: int, content_hash: string, status: string, event_id: int|null, open: bool, candidate_id: int|null, starts_at: string|null}|null $item
+     * @param array{id: int, content_hash: string, status: string, event_id: int|null, open: bool, candidate_id: int|null, last_start_at: string|null}|null $item
      * @return int|null the candidate created or revised, if any
      */
     public function apply(Source $source, string $key, ?FeedEvent $event, ?array $item, string $action, string $kind, string $now, bool $approve = false): ?int
@@ -390,13 +390,13 @@ class FeedStore
         $table = $this->table('adct_pi_source_items');
         $candidate = $candidateId === null ? 'NULL' : (string) $candidateId;
         $eventId = ($item['event_id'] ?? null) === null ? 'NULL' : (string) (int) $item['event_id'];
-        $starts = $event?->nextStartUtc === null ? 'NULL' : "'" . $event->nextStartUtc . "'";
+        $starts = $event?->lastStartUtc === null ? 'NULL' : "'" . $event->lastStartUtc . "'";
         if (preg_match("/\\A(NULL|'\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}')\\z/D", $starts) !== 1) {
             throw new RuntimeException('A feed item has an invalid start time.');
         }
         if ($item === null) {
             $this->execute($this->database->prepare(
-                "INSERT INTO {$table} (source_id, item_key, uid, content_hash, sequence, starts_at, status, candidate_id, event_id, last_seen_at, created_at, updated_at)"
+                "INSERT INTO {$table} (source_id, item_key, uid, content_hash, sequence, last_start_at, status, candidate_id, event_id, last_seen_at, created_at, updated_at)"
                 . " VALUES (%d, %s, %s, %s, %d, {$starts}, %s, {$candidate}, NULL, %s, %s, %s)",
                 $sourceId, $key, (string) $event?->uid, $hash, (int) $event?->sequence, $status, $now, $now, $now
             ));
@@ -405,7 +405,7 @@ class FeedStore
         }
         $this->execute($this->database->prepare(
             "UPDATE {$table} SET status = %s, candidate_id = {$candidate}, event_id = {$eventId}, last_seen_at = %s, updated_at = %s"
-            . ($event === null ? '' : ", content_hash = %s, sequence = %d, starts_at = {$starts}") . ' WHERE id = %d',
+            . ($event === null ? '' : ", content_hash = %s, sequence = %d, last_start_at = {$starts}") . ' WHERE id = %d',
             ...array_merge([$status, $now, $now], $event === null ? [] : [$hash, $event->sequence], [$item['id']])
         ));
     }

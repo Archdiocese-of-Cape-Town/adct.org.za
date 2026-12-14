@@ -137,6 +137,7 @@ final class ConfirmationRepositoryTest extends TestCase
         $batch = $this->repository(null)->claimResend(101, 7, 'dean@example.test', false, new DateTimeImmutable('2026-10-12 09:15:00'), 3600);
 
         self::assertSame([901, 'Corrected title', null], [$batch->messageId, $batch->candidates[0]->fields['title'], $batch->originalMessageId]);
+        self::assertTrue($batch->partial, 'a resend shows one draft, so it offers no Confirm all');
         $lock = $this->preparedLike('FOR UPDATE');
         self::assertStringContainsString('a.wp_user_id = %d', $lock[0]);
         self::assertSame(7, $lock[1][array_key_last($lock[1]) - 0]);

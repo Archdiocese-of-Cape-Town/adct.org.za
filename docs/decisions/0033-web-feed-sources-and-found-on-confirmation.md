@@ -1,6 +1,6 @@
 # ADR 0033: Web feed (RSS/Atom) sources, "found on X, publish?", cross-source linking, and disabled Facebook and WhatsApp adapters
 
-- Status: Accepted; implemented (E13, Phase 3). Takes ADR 0006's direction for web feeds; Facebook and WhatsApp stay as ADR 0006 describes until a channel is chosen.
+- Status: Accepted; implemented (E13, Phase 3). Takes ADR 0006's direction for web feeds; Facebook and WhatsApp stay as ADR 0006 describes until a channel is chosen. Fetching amended by 0035.
 - Date: 2026-12-14
 
 ## Context

@@ -72,7 +72,7 @@ final class FakeConfirmations extends ConfirmationRepository
         $this->draftCalls[] = [$messageId, $candidateId, $threadTo];
         $batch = $this->drafts[$messageId] ?? null;
 
-        return $batch === null ? null : ConfirmDoubles::batch($batch->candidates, $messageId, $batch->senderEmail, originalMessageId: $threadTo ?? $batch->originalMessageId);
+        return $batch === null ? null : ConfirmDoubles::batch($batch->candidates, $messageId, $batch->senderEmail, originalMessageId: $threadTo ?? $batch->originalMessageId, partial: $candidateId !== null);
     }
 
     public function lastResentAt(int $candidateId): ?DateTimeImmutable

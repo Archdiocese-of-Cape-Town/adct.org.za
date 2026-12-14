@@ -50,7 +50,7 @@ final class ParishPortalCheck
             ], $fail);
             $user = self::person('parish_contact', 'contact', $suffix, $users, $fail);
             $reviewer = self::person('adct_pi_intake_reviewer', 'reviewer', $suffix, $users, $fail);
-            self::insert($prefix . 'parish_contacts', [
+            $contactRow = self::insert($prefix . 'parish_contacts', [
                 'parish_id' => $parish, 'email' => $user->user_email, 'wp_user_id' => $user->ID, 'trust' => 'verified',
                 'verified_at' => $stamp, 'created_at' => $stamp, 'updated_at' => $stamp,
             ], $fail);
@@ -135,6 +135,17 @@ final class ParishPortalCheck
             $_GET = [];
             $_POST = [];
             $check(str_contains($portal->render(), 'Cancelled'), 'My events must show the event as cancelled.');
+
+            // 5. Review fixes: staff who also hold a portal role keep the WordPress session length, and a contact
+            // row edited to a new address no longer gives the old account the parish.
+            $reviewer->add_role('parish_contact');
+            $check((int) apply_filters('auth_cookie_expiration', 172800, $reviewer->ID, true) === 172800,
+                'a reviewer who is also a parish contact must keep the WordPress session length.');
+            $check((int) apply_filters('auth_cookie_expiration', 172800, $user->ID, true) === 365 * DAY_IN_SECONDS,
+                'a parish contact must keep the long session.');
+            $context->contactService()->updateLink($contactRow, $parish, 'portal-new-' . $suffix . '@example.test', '', '', false);
+            $check($context->portalRepository()->parishesFor($user->ID, $user->user_email) === [],
+                'the old account must lose the parish once its contact address is changed.');
         } finally {
             wp_set_current_user($originalUser);
             $_GET = [];

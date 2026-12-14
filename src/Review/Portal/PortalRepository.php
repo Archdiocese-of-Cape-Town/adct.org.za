@@ -34,8 +34,9 @@ class PortalRepository
     }
 
     /**
-     * Active parishes this account is a verified contact of: rows linked to the account, or rows of its own
-     * address that are linked to no account yet. A blocked address has no verified rows (trust is per address).
+     * Active parishes this account is a verified contact of: rows holding the account's own address, linked to
+     * this account or to none yet. A row whose address was changed to someone else's no longer counts, even while
+     * it still names the old account. A blocked address has no verified rows (trust is per address).
      *
      * @return array<int, string> parish ID => name
      */
@@ -48,10 +49,10 @@ class PortalRepository
         foreach ($this->rows($this->database->prepare(
             'SELECT DISTINCT p.id, p.name FROM ' . $this->table('adct_pi_parish_contacts') . ' c'
             . ' JOIN ' . $this->table('adct_pi_parishes') . " p ON p.id = c.parish_id AND p.status = 'active'"
-            . " WHERE c.trust = 'verified' AND (c.wp_user_id = %d OR (c.wp_user_id IS NULL AND c.email = %s))"
+            . " WHERE c.trust = 'verified' AND c.email = %s AND (c.wp_user_id IS NULL OR c.wp_user_id = %d)"
             . ' ORDER BY p.name ASC, p.id ASC',
-            $userId,
-            strtolower(trim($email))
+            strtolower(trim($email)),
+            $userId
         )) as $row) {
             $parishes[(int) $row['id']] = (string) $row['name'];
         }

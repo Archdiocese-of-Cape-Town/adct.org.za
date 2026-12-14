@@ -302,6 +302,17 @@ final class RepositoryTest extends TestCase
         );
     }
 
+    /** Review finding: editing a contact to a new address unlinks the old person's My events account. */
+    public function testChangingAContactAddressDropsItsLinkedAccount(): void
+    {
+        $database = new FakeDatabaseConnection();
+        (new ParishContactRepository($database))->updateLink(22, 12, 'bob@example.test', '', '', false, SenderTrust::VERIFIED, null, '2026-09-25 00:00:00');
+
+        $update = $database->preparedQueries[1];
+        self::assertStringContainsString('SET wp_user_id = IF(email = %s, wp_user_id, NULL), email = %s,', $update['query']);
+        self::assertSame(['bob@example.test', 'bob@example.test'], array_slice($update['arguments'], 0, 2));
+    }
+
     public function testVerifiedOfficeContactInsertIsIdempotentAndNeverUpdatesExistingTrust(): void
     {
         $database = new FakeDatabaseConnection();

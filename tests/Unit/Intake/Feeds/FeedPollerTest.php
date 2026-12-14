@@ -71,8 +71,8 @@ final class FeedPollerTest extends TestCase
     public function testAVanishedPublishedEventStillAheadAsksForCancellationAndAPastOneIsLeftAlone(): void
     {
         $this->store->items = [
-            'ahead' => ['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 40, 'open' => false, 'candidate_id' => 7, 'starts_at' => '2027-03-01 08:00:00'],
-            'past' => ['id' => 2, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 41, 'open' => false, 'candidate_id' => 8, 'starts_at' => '2026-11-01 08:00:00'],
+            'ahead' => ['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 40, 'open' => false, 'candidate_id' => 7, 'last_start_at' => '2027-03-01 08:00:00'],
+            'past' => ['id' => 2, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 41, 'open' => false, 'candidate_id' => 8, 'last_start_at' => '2026-11-01 08:00:00'],
         ];
         $this->poller(new FakeFeedHttp([new HttpResponse(200, self::fixture())]))->poll(self::source());
 
@@ -82,9 +82,23 @@ final class FeedPollerTest extends TestCase
         self::assertSame(FeedSync::FORGET, $byKey['past']['action']);
     }
 
+    /** Review finding: a published daily series (no end, so no last start) that drops off the feed asks for a cancellation. */
+    public function testAVanishedSeriesWithNoEndAsksForCancellationAndOneThatHasEndedDoesNot(): void
+    {
+        $this->store->items = [
+            'daily' => ['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 40, 'open' => false, 'candidate_id' => 7, 'last_start_at' => null],
+            'ended' => ['id' => 2, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 41, 'open' => false, 'candidate_id' => 8, 'last_start_at' => '2026-12-01 05:00:00'],
+        ];
+        $this->poller(new FakeFeedHttp([new HttpResponse(200, self::fixture())]))->poll(self::source());
+
+        $byKey = array_column($this->store->applied, null, 'key');
+        self::assertSame([FeedSync::CREATE, 'cancellation'], [$byKey['daily']['action'], $byKey['daily']['kind']]);
+        self::assertSame(FeedSync::FORGET, $byKey['ended']['action']);
+    }
+
     public function testACalendarThatSuddenlyListsNothingCancelsNothing(): void
     {
-        $this->store->items = ['a' => ['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 40, 'open' => false, 'candidate_id' => 7, 'starts_at' => null]];
+        $this->store->items = ['a' => ['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 40, 'open' => false, 'candidate_id' => 7, 'last_start_at' => null]];
 
         try {
             $this->poller(new FakeFeedHttp([new HttpResponse(200, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n")]))->poll(self::source());
@@ -99,7 +113,7 @@ final class FeedPollerTest extends TestCase
     public function testATrustedFeedsChangeIsPutToTheAuthorityAndPublishedOnlyWhenItSaysYes(): void
     {
         $changed = (new IcsFeedParser(new DateTimeZone('Africa/Johannesburg')))->parse(self::fixture(), (new FeedClock())->now(), 4)['events'][0];
-        $this->store->items = [$changed->key => ['id' => 1, 'content_hash' => 'older', 'status' => 'active', 'event_id' => 40, 'open' => false, 'candidate_id' => 7, 'starts_at' => null]];
+        $this->store->items = [$changed->key => ['id' => 1, 'content_hash' => 'older', 'status' => 'active', 'event_id' => 40, 'open' => false, 'candidate_id' => 7, 'last_start_at' => null]];
         $yes = new class implements PublicationAuthorityInterface {
             /** @var list<array{array<string, mixed>, SenderLookupResult}> */
             public array $asked = [];
