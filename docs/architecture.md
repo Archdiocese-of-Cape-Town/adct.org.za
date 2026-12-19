@@ -58,7 +58,7 @@ Special cases:
 - **Self-approval.** If the sender is an approver for that parish, their confirmation publishes directly.
 - **No dean.** A parish with no deanery, or a deanery with no active approver, goes to archdiocese reviewers only.
 - **Routine repeats.** An unchanged event seen again (for example in every weekly bulletin) is matched to the existing event and not sent out again (`Core\Matching\EventNoticeMatcher`).
-- **Changes by a verified contact.** The publisher asks an injected `Publish\PublicationAuthorityInterface` whether a verified contact's change may publish without review. The shipped policy, `ReviewRequiredPublicationAuthority`, says no, pending owner decision #200 ([ADR 0023](decisions/0023-injected-publication-authority-policy.md)).
+- **Changes by a verified contact.** The publisher asks an injected `Publish\PublicationAuthorityInterface` whether a verified contact's change may publish without review. The wired policy, `VerifiedContactPublicationAuthority`, says yes for a contact verified for that event's parish; approvers get a change notice with a revert link ([ADR 0023](decisions/0023-injected-publication-authority-policy.md), [ADR 0036](decisions/0036-verified-contacts-publish-changes-directly.md)). `ReviewRequiredPublicationAuthority` remains as the one-line way back.
 - **Unknown senders.** The address is recorded as a pending contact. Approvers see an "unknown sender" warning; a directory manager links the address to a parish or blocks it. Confirming does not make a sender trusted.
 - **Automated mail.** Auto-replies, bounces and list mail are flagged when polled and never get a confirmation email.
 

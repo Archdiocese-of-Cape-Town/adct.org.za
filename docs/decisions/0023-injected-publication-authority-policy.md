@@ -34,3 +34,5 @@ There is also a second, quieter reason to keep this pluggable. "Verified" is a l
 - **Closing #200 in the same pull request.** The question is the owner's and the answer belongs to the archdiocese, not to the implementer. This ADR records that a decision is pending and makes it cheap to answer; it does not answer it.
 
 Note (2026-12, lean rewrite): `Plugin::publisher()` is now `Context::candidatePublisher()`, and `ParishContactStoreInterface` was removed; `CandidatePublisher` takes `Directory\ParishContactRepository` directly. The decision is unchanged.
+
+Note (2026-12-19): the owner answered #200 with yes, so the wired policy is now `VerifiedContactPublicationAuthority`; see [ADR 0036](0036-verified-contacts-publish-changes-directly.md). The port and the live lookup are unchanged.

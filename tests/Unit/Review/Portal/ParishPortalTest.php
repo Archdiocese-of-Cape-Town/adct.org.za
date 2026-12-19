@@ -130,7 +130,7 @@ final class ParishPortalTest extends TestCase
         self::assertStringContainsString('Change this event', $edit);
         self::assertStringContainsString('value="Fixture retreat"', $edit);
         self::assertStringContainsString('name="event_id" value="5"', $edit);
-        self::assertStringContainsString('Send change for approval', $edit);
+        self::assertStringContainsString('Save change', $edit);
         self::assertStringNotContainsString('name="featured"', $edit, 'A contact cannot feature an event.');
 
         $_GET = [ParishPortal::VIEW => 'duplicate', 'event' => '5'];

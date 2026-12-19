@@ -99,42 +99,43 @@ final class ParishPortalCheck
             $check(str_contains($html, self::TITLE . $suffix) && str_contains($html, 'event=' . $eventId),
                 'the contact must see their parish event with its actions.');
 
-            // 3. Edit: a pending change in the approval queue, the event untouched until approved.
+            // 3. Edit (ADR 0036): a verified contact's change to a published event goes live at once, with a
+            // revision on the trail that notifies the approvers and lets them revert it.
             $event = $context->portalRepository()->event($eventId, [$parish]);
             $check($event !== null, 'the event must be readable in the contact\'s scope.');
             $_POST = ['event_id' => (string) $eventId, ParishPortal::NONCE => wp_create_nonce(ParishPortal::SUBMIT_ACTION)]
                 + self::form(CandidateFieldSet::fromFields($event['fields'] ?? [], $event['recurrence'] ?? [])->toInputs());
             $_POST['title'] = self::TITLE . $suffix . ' (changed)';
-            $check(str_contains(self::redirected(static fn () => $portal->handleSubmit(), $fail), 'adct_pi_portal_done=change'),
-                'an edit must be sent for approval.');
-            $check((string) get_post($eventId)?->post_title === self::TITLE . $suffix, 'an edit must not publish before approval.');
-            $change = self::queued($queue, $reviewer, $suffix, 'update', $eventId);
-            $check($change !== null, 'the change must reach the approval queue as a portal update of the event.');
-            $check(($change['confirmed_by'] ?? '') === $user->user_email, 'the submission must count as the contact\'s confirmation.');
-            $check((int) $wpdb->get_var($wpdb->prepare(
-                "SELECT COUNT(*) FROM {$prefix}audit_log WHERE subject_type = 'event_candidate' AND subject_id = %d AND action = 'submitter_confirmed'",
-                (int) ($change['id'] ?? 0)
-            )) === 1, 'the confirmation must be in the audit log.');
-            $check($queue->decide((int) ($change['id'] ?? 0), 'approve', $reviewer->ID, $reviewer->user_email, true) === 'decided'
-                && $context->candidatePublisher()->publish((int) $change['id']) === $eventId,
-                'an approver must be able to approve and publish the change.');
+            $check(str_contains(self::redirected(static fn () => $portal->handleSubmit(), $fail), 'adct_pi_portal_done=published'),
+                'a verified contact\'s edit must publish at once.');
             clean_post_cache($eventId);
-            $check((string) get_post($eventId)?->post_title === self::TITLE . $suffix . ' (changed)', 'the approved change must be live.');
+            $check((string) get_post($eventId)?->post_title === self::TITLE . $suffix . ' (changed)', 'the verified contact\'s edit must be live.');
+            $change = $wpdb->get_row($wpdb->prepare(
+                "SELECT c.approved_via, c.approved_by, c.status, ch.kind, ch.notified_at FROM {$prefix}event_candidates c "
+                . "INNER JOIN {$prefix}event_changes ch ON ch.candidate_id = c.id WHERE c.match_event_id = %d AND c.source = 'portal' "
+                . 'ORDER BY c.id DESC LIMIT 1',
+                $eventId
+            ), ARRAY_A);
+            $check(is_array($change) && $change['approved_via'] === 'contact_change' && $change['approved_by'] === $user->user_email
+                && $change['status'] === 'published' && $change['kind'] === 'update' && $change['notified_at'] === null,
+                'the instant change must be recorded as the contact\'s own, with a change row waiting to notify the approvers.');
+            $check(self::queued($queue, $reviewer, $suffix, 'update', $eventId) === null, 'a published contact change must not wait in the approval queue.');
 
-            // 4. Cancel likewise: requested here, decided in the queue, then shown as cancelled.
+            // 4. Cancel likewise: live at once, shown as cancelled.
             $_POST = ['event_id' => (string) $eventId, 'reason' => 'Fictional reason', ParishPortal::NONCE => wp_create_nonce(ParishPortal::CANCEL_ACTION)];
-            $check(str_contains(self::redirected(static fn () => $portal->handleCancel(), $fail), 'adct_pi_portal_done=cancel'),
-                'a cancellation must be sent for approval.');
-            $check(get_post_meta($eventId, 'status_flag', true) !== 'cancelled', 'a cancellation must wait for approval.');
-            $cancel = self::queued($queue, $reviewer, $suffix, 'cancellation', $eventId);
-            $check($cancel !== null, 'the cancellation must reach the approval queue.');
-            $check($queue->decide((int) ($cancel['id'] ?? 0), 'approve', $reviewer->ID, $reviewer->user_email, true) === 'decided'
-                && $context->candidatePublisher()->publish((int) $cancel['id']) === $eventId,
-                'an approver must be able to approve the cancellation.');
-            $check(get_post_meta($eventId, 'status_flag', true) === 'cancelled', 'an approved cancellation must mark the event cancelled.');
+            $check(str_contains(self::redirected(static fn () => $portal->handleCancel(), $fail), 'adct_pi_portal_done=published'),
+                'a verified contact\'s cancellation must publish at once.');
+            $check(get_post_meta($eventId, 'status_flag', true) === 'cancelled', 'the cancellation must mark the event cancelled.');
             $_GET = [];
             $_POST = [];
             $check(str_contains($portal->render(), 'Cancelled'), 'My events must show the event as cancelled.');
+
+            // 4b. Verification is read live: a contact whose trust is withdrawn has no parish here any more, so
+            // nothing they sent could publish (CandidatePublisher re-resolves the sender again at publication).
+            $wpdb->update($prefix . 'parish_contacts', ['trust' => 'pending'], ['id' => $contactRow]);
+            $check($context->portalRepository()->parishesFor($user->ID, $user->user_email) === [],
+                'a contact whose verification is withdrawn must lose the parish.');
+            $wpdb->update($prefix . 'parish_contacts', ['trust' => 'verified'], ['id' => $contactRow]);
 
             // 5. Review fixes: staff who also hold a portal role keep the WordPress session length, and a contact
             // row edited to a new address no longer gives the old account the parish.

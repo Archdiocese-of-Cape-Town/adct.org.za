@@ -105,7 +105,7 @@ final class ParishPortal
         }
     }
 
-    /** A new event, a duplicate, or (with event_id) a change to a published event; each waits for approval. */
+    /** A new event (waits for approval) or, with event_id, a change to a published event (live at once for a verified contact, ADR 0036). */
     public function handleSubmit(): void
     {
         [$user, $parishes] = $this->requireContact();
@@ -145,7 +145,7 @@ final class ParishPortal
         ]));
     }
 
-    /** Asks for a published event to be cancelled; an approver decides, and the event then shows as cancelled. */
+    /** Cancels a published event: at once for a verified contact (approvers are told and can revert), else an approver decides. */
     public function handleCancel(): void
     {
         [$user, $parishes] = $this->requireContact();
@@ -305,7 +305,7 @@ final class ParishPortal
         echo '<div class="adct-my-events"><h2>' . esc_html($eventId === null ? __('Submit an event', 'adct-parish-intake') : __('Change this event', 'adct-parish-intake')) . '</h2>'
             . '<p>' . esc_html($eventId === null
                 ? __('Your dean or an archdiocese reviewer approves new events before they appear on the events page.', 'adct-parish-intake')
-                : __('Your change is sent for approval; the event stays as it is until it is approved.', 'adct-parish-intake')) . '</p>';
+                : __('As a verified contact of the parish your change goes live straight away. Your dean and the reviewers are told and can undo it.', 'adct-parish-intake')) . '</p>';
         (new CandidateEditForm())->render(
             $inputs,
             $errors,
@@ -317,7 +317,7 @@ final class ParishPortal
             false,
             null,
             'Reject',
-            $eventId === null ? __('Send for approval', 'adct-parish-intake') : __('Send change for approval', 'adct-parish-intake')
+            $eventId === null ? __('Send for approval', 'adct-parish-intake') : __('Save change', 'adct-parish-intake')
         );
         echo '<p><a href="' . esc_url($this->url([])) . '">' . esc_html__('Back to My events', 'adct-parish-intake') . '</a></p></div>';
 

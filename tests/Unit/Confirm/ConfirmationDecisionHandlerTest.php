@@ -58,6 +58,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
 
         private bool $verifiedContact = true;
 
+        private ?\ADCT\ParishIntake\Publish\PublicationAuthorityInterface $authority = null;
+
         /** @var list<array<string, string>> */
         private array $queued = [['status' => 'queued', 'recipient' => self::SENDER, 'group_key' => 'confirmation:901']];
 
@@ -161,6 +163,73 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
             yield 'match still needs review' => [static function (self $test): void {
                 $test->candidate['fields'] = '{"title":"Harvest lunch","match_review_required":true}';
             }];
+        }
+
+        /** ADR 0036 (#200): a verified contact who is not an approver confirms a change to a published event. */
+        public function testAVerifiedContactsConfirmedChangeIsApprovedAndPublishedByTheAuthority(): void
+        {
+            $this->asContactChange();
+            $this->authority = new \ADCT\ParishIntake\Publish\VerifiedContactPublicationAuthority();
+
+            $outcome = $this->confirm();
+
+            self::assertSame([7], $this->published);
+            self::assertSame('Thank you. Your event has been approved and published.', $outcome->message);
+            self::assertStringContainsString('"contact_change"', $this->write('UPDATE'));
+            self::assertStringContainsString('\"approved_via\":\"contact_change\"', $this->write('INSERT'));
+        }
+
+        /** @return iterable<string, array{callable(self): void}> */
+        public static function notContactApproved(): iterable
+        {
+            yield 'the review-required policy' => [static function (self $test): void {
+                $test->authority = new \ADCT\ParishIntake\Publish\ReviewRequiredPublicationAuthority();
+            }];
+            yield 'no policy wired' => [static function (self $test): void {
+                $test->authority = null;
+            }];
+            yield 'sender not verified for the parish' => [static function (self $test): void {
+                $test->verifiedContact = false;
+            }];
+            yield 'reported DMARC failure' => [static function (self $test): void {
+                $test->message['auth_results'] = (new AuthenticationResults([new AuthenticationResult('dmarc', 'fail', 'mx.example.test', true)]))->toJson();
+            }];
+            yield 'a new event, not a change' => [static function (self $test): void {
+                $test->candidate['match_kind'] = 'new';
+                $test->candidate['match_event_id'] = null;
+            }];
+            yield 'match still needs review' => [static function (self $test): void {
+                $test->candidate['fields'] = '{"title":"Harvest lunch","event_date":"2027-03-07","parish_id":11,"match_review_required":true}';
+            }];
+            yield 'an AI-filled key field' => [static function (self $test): void {
+                $test->candidate['fields'] = '{"title":"Harvest lunch","event_date":"2027-03-07","parish_id":11,"venue":"Hall","ai_fields_filled":["venue"]}';
+            }];
+            yield 'no readable date' => [static function (self $test): void {
+                $test->candidate['fields'] = '{"title":"Harvest lunch","parish_id":11}';
+            }];
+        }
+
+        /** @param callable(self): void $arrange */
+        #[DataProvider('notContactApproved')]
+        public function testOtherChangesFromAContactStillWaitForAnApprover(callable $arrange): void
+        {
+            $this->asContactChange();
+            $this->authority = new \ADCT\ParishIntake\Publish\VerifiedContactPublicationAuthority();
+            $arrange($this);
+
+            $outcome = $this->confirm();
+
+            self::assertSame('Thank you, your dean or the archdiocese will approve it shortly.', $outcome->message);
+            self::assertSame([], $this->published);
+            self::assertStringContainsString('approved_by = NULL, approved_at = NULL, approved_via = NULL', $this->write('UPDATE'));
+        }
+
+        private function asContactChange(): void
+        {
+            // A parish contact, not an approver, sending a change to event 34.
+            $GLOBALS['adct_test_confirm_caps'] = [101 => []];
+            $this->candidate['match_kind'] = 'update';
+            $this->candidate['match_event_id'] = '34';
         }
 
         public function testAnUnknownSenderIsFlaggedForTheApprover(): void
@@ -453,7 +522,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
                 $database,
                 new ApprovalRouteResolver($routes),
                 new CandidatePublisher($store, new EventValidator(new DateTimeZone('Africa/Johannesburg'))),
-                ConfirmDoubles::clock('2026-10-12 09:15:00')
+                ConfirmDoubles::clock('2026-10-12 09:15:00'),
+                authority: $this->authority
             );
         }
     }

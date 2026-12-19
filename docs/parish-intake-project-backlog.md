@@ -55,7 +55,7 @@ The [December 2026 design review](reviews/2026-12-design-review.md) found the co
 
 - **Temporary staging check** ([E0.1](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/18), [ADR 0009](decisions/0009-preview-and-test-environments.md)): run the [pre-launch check](testing.md#pre-launch-check-on-a-temporary-staging-instance) on a temporary xneelo instance, then remove it. The create/remove steps are in [hosting environment](hosting-environment.md#temporary-staging-instance-create-then-remove).
 - **Owner actions (no code):** set up the external cron pinger ([ADR 0010](decisions/0010-scheduled-jobs-with-2-hour-cron-limit.md)); give the deans' addresses so they can be set up as approvers (until then reviewers approve everything); keep collecting anonymised samples ([fixture anonymisation](fixture-anonymisation.md)).
-- **Owner decision [#200](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/200):** may a verified contact's change publish without review? Until answered, it is reviewed ([ADR 0023](decisions/0023-injected-publication-authority-policy.md)). Phase 1 exit criterion 5 below depends on it.
+- **Owner decision #200 (answered 2026-12-19):** a verified contact's change to a published event publishes at once; approvers get a change notice with a revert link ([ADR 0036](decisions/0036-verified-contacts-publish-changes-directly.md)). New events still need approval.
 - **Owner decision:** what to do with the prototype table `wp_adct_parish_intake_items` (migrate or drop after confirmation; see [data model](data-model.md)).
 - **Pilot** with a few parishes after the staging check.
 
@@ -65,7 +65,7 @@ The [December 2026 design review](reviews/2026-12-design-review.md) found the co
 2. Within ~15 minutes she receives a confirmation email showing both events as they will appear. This assumes the external pinger is set up; without it, it can take up to 2 hours ([ADR 0010](decisions/0010-scheduled-jobs-with-2-hour-cron-limit.md)).
 3. She confirms both. The dean of her deanery and the archdiocese reviewers each get an approval email. The dean approves from the email.
 4. The events appear on the public events page (filterable by date, type, parish and near me) and in the ICS feed. The recurring event shows its upcoming dates.
-5. She emails a time change for the once-off event. If #200 allows it, a verified contact's change publishes immediately and the dean gets a change notice with a Revert link; otherwise it goes for approval.
+5. She emails a time change for the once-off event. Once she confirms the preview, a verified contact's change publishes immediately and the dean gets a change notice with a Revert link (ADR 0036).
 6. An email from an unknown address goes through the same confirm-then-approve steps. The approver sees an "unknown sender" warning and the address is linked to a parish.
 7. The health screen shows when the mailbox was last checked, the mail queue size, and any errors.
 8. Next week's bulletin repeats the "every first Friday" event unchanged. No new confirmation or approval email is sent.

@@ -382,7 +382,7 @@ final class Context
     }
 
     /** ADR 0023: issue #200 is open, so a verified contact's change still waits for review. One policy for the publisher and the portal. */
-    public function publicationAuthority(): Publish\PublicationAuthorityInterface { return $this->services[__FUNCTION__] ??= new Publish\ReviewRequiredPublicationAuthority(); }
+    public function publicationAuthority(): Publish\PublicationAuthorityInterface { return $this->services[__FUNCTION__] ??= new Publish\VerifiedContactPublicationAuthority(); }
 
     // Public: listing, single event page and the ICS feed.
     public function publicIcsFeed(): Public\IcsFeed { return $this->services[__FUNCTION__] ??= new Public\IcsFeed($this->clock(), $this->listingGeneration(), new Core\Events\IcsCalendar()); }
@@ -578,7 +578,7 @@ final class Context
         $handlers = new Infra\Tokens\ActionTokenHandlerRegistry();
         // handler registration begins
         foreach ([Infra\Tokens\ActionTokenPurpose::CONFIRM, Infra\Tokens\ActionTokenPurpose::DENY] as $purpose) {
-            $handlers->register(new Confirm\ConfirmationDecisionHandler($purpose, $database, $this->approvalRoutes(), $this->candidatePublisher(), $clock));
+            $handlers->register(new Confirm\ConfirmationDecisionHandler($purpose, $database, $this->approvalRoutes(), $this->candidatePublisher(), $clock, authority: $this->publicationAuthority()));
         }
         foreach ([Infra\Tokens\ActionTokenPurpose::APPROVE_EVENT, Infra\Tokens\ActionTokenPurpose::REJECT_EVENT] as $purpose) {
             $handlers->register(new Review\Approval\ApprovalDecisionHandler($purpose, $database, $recipients, $this->candidatePublisher(), $this->mailer(), $clock));

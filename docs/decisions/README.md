@@ -26,7 +26,7 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0020](0020-opt-in-geolocation-near-me-sort.md) | Opt-in geolocation "Near me" sort with a suburb fallback | Accepted |
 | [0021](0021-opt-in-server-side-queue-ocr.md) | Opt-in server-side queue OCR for image posters, with unconditional fallback | Accepted; implemented |
 | [0022](0022-surface-unparsed-date-time-in-the-notes-column.md) | Surface unparsed date/time in the notes column, with no schema change | Accepted; implemented |
-| [0023](0023-injected-publication-authority-policy.md) | Publication authority is an injected policy, defaulting to review | Accepted; implemented (#200 still open) |
+| [0023](0023-injected-publication-authority-policy.md) | Publication authority is an injected policy, defaulting to review | Accepted; default changed by [0036](0036-verified-contacts-publish-changes-directly.md) |
 | [0024](0024-runtime-resolution-of-prefixed-dependency-classes.md) | Resolve prefixed dependency classes by name at runtime; release checks must exercise behaviour | Accepted; implemented |
 | [0025](0025-promotion-is-explicit-and-the-media-library-copy-is-the-source-material.md) | Promotion is explicit and human; the media-library copy is the source material | Accepted; implemented |
 | [0026](0026-one-baseline-schema-before-first-release.md) | One baseline schema until the first release; no pre-release migration chain | Accepted |
@@ -39,6 +39,7 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0033](0033-web-feed-sources-and-found-on-confirmation.md) | Web feed (RSS/Atom) sources with "found on X, publish?", cross-source duplicate linking, and disabled Facebook and WhatsApp adapters | Accepted; implemented (E13) |
 | [0034](0034-bounded-calendar-feeds.md) | Bounded reading of untrusted calendar feeds: only simple rules walked, a parse time budget, a poll that dies blocks nothing, https checked on save, "still ahead" from the last occurrence | Accepted; implemented (review fixes) |
 | [0035](0035-outbound-fetch-address-checks.md) | Outbound feed fetches check every resolved A/AAAA address and pin cURL to it | Accepted; implemented (review fix) |
+| [0036](0036-verified-contacts-publish-changes-directly.md) | A verified contact's change to a published event goes live at once | Accepted; implemented (#200) |
 
 Template:
 

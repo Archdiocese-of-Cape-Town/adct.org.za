@@ -11,7 +11,10 @@ use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Sources\SourceType;
+use ADCT\ParishIntake\Core\Directory\SenderLookupResult;
+use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Publish\CandidatePublisher;
+use ADCT\ParishIntake\Publish\PublicationAuthorityInterface;
 use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenOutcome;
@@ -52,7 +55,8 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
         private readonly ApprovalRouteResolver $routes,
         private readonly CandidatePublisher $publisher,
         private readonly ClockInterface $clock,
-        private readonly ReviewQueuePolicy $policy = new ReviewQueuePolicy()
+        private readonly ReviewQueuePolicy $policy = new ReviewQueuePolicy(),
+        private readonly ?PublicationAuthorityInterface $authority = null
     ) {
         if (! in_array($action, [ActionTokenPurpose::CONFIRM, ActionTokenPurpose::DENY], true)) {
             throw new LogicException('Only confirmation and denial can use this handler.');
@@ -118,7 +122,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
         if ($this->action !== ActionTokenPurpose::CONFIRM || ! $this->supports($binding)) {
             throw new DomainException('There is no self-approval to complete.');
         }
-        $pending = array_filter($this->candidates($binding), static fn (array $row): bool => ($row['approved_via'] ?? null) === 'self'
+        $pending = array_filter($this->candidates($binding), static fn (array $row): bool => in_array($row['approved_via'] ?? null, ['self', 'contact_change'], true)
             && ($row['approved_by'] ?? null) === $binding->email
             && ($row['confirmed_by'] ?? null) === $binding->email
             && ($row['status'] ?? null) === 'awaiting_approval');
@@ -154,7 +158,10 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
             [$table, $audit] = [$this->table('adct_pi_event_candidates'), $this->table('adct_pi_audit_log')];
             foreach ($drafts as $index => $row) {
                 $id = (int) $row['id'];
-                ['unknown_sender' => $unknown, 'dmarc_fail' => $dmarc, 'self' => $self] = $facts[$index];
+                ['unknown_sender' => $unknown, 'dmarc_fail' => $dmarc, 'self' => $self, 'contact' => $contact] = $facts[$index];
+                // ADR 0036: a verified contact's confirmed change to a published event is approved by that
+                // authority; the publisher asks it again, live, before anything goes out.
+                $via = $self ? 'self' : ($contact ? 'contact_change' : null);
                 if ($deny) {
                     $query = $this->database->prepare(
                         "UPDATE {$table} SET status = %s, decided_by = %s, decided_at = %s, decision_note = %s, updated_at = %s"
@@ -171,12 +178,12 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
                             $notes[] = $flag;
                         }
                     }
-                    $approval = $self ? '%s' : 'NULL';
+                    $approval = $via !== null ? '%s' : 'NULL';
                     $query = $this->database->prepare(
                         "UPDATE {$table} SET status = %s, confirmed_by = %s, confirmed_at = %s, approved_by = {$approval},"
                         . " approved_at = {$approval}, approved_via = {$approval}, notes = %s, updated_at = %s WHERE id = %d AND status = %s",
                         'awaiting_approval', $binding->email, $now,
-                        ...[...($self ? [$binding->email, $now, 'self'] : []), json_encode($notes, JSON_THROW_ON_ERROR), $now, $id, 'draft']
+                        ...[...($via !== null ? [$binding->email, $now, $via] : []), json_encode($notes, JSON_THROW_ON_ERROR), $now, $id, 'draft']
                     );
                 }
                 if ($this->execute($query) !== 1) {
@@ -190,7 +197,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
                     'event_candidate',
                     $id,
                     json_encode([
-                        'approved_via' => $self ? 'self' : null,
+                        'approved_via' => $via,
                         'unknown_sender' => $unknown,
                         'dmarc_fail' => $dmarc,
                         'reason' => $deny ? $reason : null,
@@ -198,7 +205,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
                     $now,
                     $now
                 ));
-                if ($self) {
+                if ($via !== null) {
                     $selfApproved[] = $id;
                 }
             }
@@ -232,7 +239,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
      * review flags and whether this confirmation also approves it.
      *
      * @param array<string, mixed> $row
-     * @return array{unknown_sender: bool, dmarc_fail: bool, self: bool}
+     * @return array{unknown_sender: bool, dmarc_fail: bool, self: bool, contact: bool}
      */
     private function facts(array $row, ActionTokenBinding $binding): array
     {
@@ -288,6 +295,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
             'unknown_sender' => ! $verified,
             'dmarc_fail' => $dmarc,
             // Self-approval is only for a new event, from the original sender, with nothing left to review.
+            // (`contact` below is the change-to-a-published-event route for a verified contact.)
             'self' => $this->action === ActionTokenPurpose::CONFIRM
                 && ! $dmarc
                 && ($row['match_kind'] ?? null) === 'new'
@@ -295,6 +303,19 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
                 && strcasecmp($sender, $binding->email) === 0
                 && $this->readyToPublish($row, $fields)
                 && $this->isActiveApprover($parishId, $binding->email),
+            'contact' => $this->action === ActionTokenPurpose::CONFIRM
+                && ! $dmarc
+                && $verified
+                && in_array($row['match_kind'] ?? null, ['update', 'cancellation', 'postponement'], true)
+                && (int) ($row['match_event_id'] ?? 0) > 0
+                && empty($fields['match_review_required'])
+                && AiFilledFields::keyFields($fields) === []
+                && strcasecmp($sender, $binding->email) === 0
+                && $this->readyToPublish($row, $fields)
+                && $this->authority?->allowsContactChange(
+                    ['approved_by' => $binding->email, 'approved_via' => 'contact_change', 'parish_id' => $parishId, 'match_kind' => $row['match_kind'], 'match_event_id' => $row['match_event_id']],
+                    new SenderLookupResult(strtolower(trim($sender)), SenderTrust::VERIFIED, [$parishId])
+                ) === true,
         ];
     }
 
@@ -348,7 +369,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
      * (checked now) to whom a "found on" email for its source was deliverably queued; it never self-approves.
      *
      * @param array<string, mixed> $row
-     * @return array{unknown_sender: bool, dmarc_fail: bool, self: bool}
+     * @return array{unknown_sender: bool, dmarc_fail: bool, self: bool, contact: bool}
      */
     private function foundFacts(array $row, ActionTokenBinding $binding): array
     {
@@ -374,7 +395,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
             throw new DomainException('This event does not have a deliverable confirmation preview.');
         }
 
-        return ['unknown_sender' => false, 'dmarc_fail' => false, 'self' => false];
+        return ['unknown_sender' => false, 'dmarc_fail' => false, 'self' => false, 'contact' => false];
     }
 
     /** Resolved live: an unblocked, active account that reviews everything or approves this parish's deanery. */
