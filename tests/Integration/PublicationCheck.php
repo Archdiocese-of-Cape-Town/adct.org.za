@@ -265,7 +265,18 @@ final class PublicationCheck
                 || $count($changes, $eventId) !== $previousChanges
                 || $count($occurrences, $eventId) !== 1
             ) {
-                $fail('A failed revision insert left a partial cancellation.');
+                $fail('A failed revision insert left a partial cancellation: ' . wp_json_encode([
+                    'candidate' => $candidates->findById($failedHistory)['status'],
+                    'previous_source' => $candidates->findById($previousSource)['status'],
+                    'source_candidate_id' => get_post_meta($eventId, 'source_candidate_id', true),
+                    'expected_source' => $previousSource,
+                    'title' => get_post($eventId)?->post_title,
+                    'spiritual' => has_term('spiritual', 'adct_event_type', $eventId),
+                    'social' => has_term('social', 'adct_event_type', $eventId),
+                    'status_flag' => get_post_meta($eventId, 'status_flag', true),
+                    'changes' => [$count($changes, $eventId), $previousChanges],
+                    'occurrences' => $count($occurrences, $eventId),
+                ]));
             }
 
             $beforeGeneration = $generation->current();
