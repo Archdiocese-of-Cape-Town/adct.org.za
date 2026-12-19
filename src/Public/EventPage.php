@@ -122,7 +122,7 @@ final class EventPage
         $view = [
             'title' => wp_strip_all_tags((string) $post->post_title),
             'description_html' => wp_kses_post($description),
-            'description_text' => trim(wp_strip_all_tags($description)),
+            'description_text' => trim(html_entity_decode(wp_strip_all_tags($description), ENT_QUOTES | ENT_HTML5, 'UTF-8')),
             'date_iso' => $local->format('c'),
             'date_label' => $local->format('l j F Y'),
             'time_label' => $allDay ? 'All day'

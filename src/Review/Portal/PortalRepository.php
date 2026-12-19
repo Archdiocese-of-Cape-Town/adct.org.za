@@ -35,10 +35,11 @@ class PortalRepository
 
     /**
      * Active parishes this account is a verified contact of: rows linked to this account (wp_user_id, set only by
-     * PortalAccounts::invite / linkAccount, a staff action) that still hold the account's own address. A row that
-     * is not linked to the account never counts, whatever address the account carries, so changing an account's
-     * email can not take over another contact's parishes (portal-only accounts cannot change it at all, see
-     * OpsModule::keepPortalAccountEmail). A row whose address was changed loses its link
+     * PortalAccounts::invite / linkAccount, a staff action) that still hold the account's own address, and rows
+     * added later for an address that already has a row linked to this account (a second parish added after the
+     * invite). An address with no row linked to the account never counts, whatever address the account carries,
+     * so changing an account's email can not take over another contact's parishes (portal-only accounts cannot
+     * change it at all, see OpsModule::keepPortalAccountEmail). A row whose address was changed loses its link
      * (ParishContactRepository::save) and no longer counts. A blocked address has no verified rows.
      *
      * @return array<int, string> parish ID => name
@@ -52,10 +53,13 @@ class PortalRepository
         foreach ($this->rows($this->database->prepare(
             'SELECT DISTINCT p.id, p.name FROM ' . $this->table('adct_pi_parish_contacts') . ' c'
             . ' JOIN ' . $this->table('adct_pi_parishes') . " p ON p.id = c.parish_id AND p.status = 'active'"
-            . " WHERE c.trust = 'verified' AND c.wp_user_id = %d AND c.email = %s"
+            . " WHERE c.trust = 'verified' AND c.email = %s AND (c.wp_user_id = %d OR (c.wp_user_id IS NULL"
+            . ' AND EXISTS (SELECT 1 FROM ' . $this->table('adct_pi_parish_contacts') . ' linked'
+            . ' WHERE linked.email = c.email AND linked.wp_user_id = %d)))'
             . ' ORDER BY p.name ASC, p.id ASC',
+            strtolower(trim($email)),
             $userId,
-            strtolower(trim($email))
+            $userId
         )) as $row) {
             $parishes[(int) $row['id']] = (string) $row['name'];
         }

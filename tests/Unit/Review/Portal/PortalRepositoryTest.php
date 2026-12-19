@@ -49,9 +49,10 @@ final class PortalRepositoryTest extends TestCase
         self::assertStringContainsString("c.trust = 'verified'", $sql);
         self::assertStringContainsString("p.status = 'active'", $sql);
         // Review finding: scope is the account (wp_user_id), never a bare address match, so an account whose email
-        // was changed to a not-yet-linked contact's address gets nothing.
-        self::assertStringContainsString("c.wp_user_id = 7 AND c.email = 'office@example.test'", $sql);
-        self::assertStringNotContainsString('wp_user_id IS NULL', $sql);
+        // was changed to a not-yet-linked contact's address gets nothing. A row added later for an address that
+        // already has a row linked to this very account (a second parish) counts too.
+        self::assertStringContainsString("c.email = 'office@example.test' AND (c.wp_user_id = 7 OR (c.wp_user_id IS NULL", $sql);
+        self::assertStringContainsString('linked.email = c.email AND linked.wp_user_id = 7', $sql);
         self::assertSame([], $this->portal->parishesFor(0, 'office@example.test'), 'No account, no parishes.');
         self::assertCount(1, $this->database->queries);
     }

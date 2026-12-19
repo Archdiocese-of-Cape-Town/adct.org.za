@@ -182,7 +182,8 @@ final class IcsFeed
                 'id' => (int) $post->ID,
                 'uid_domain' => 'adct.org.za',
                 'title' => $text($post->post_title),
-                'description' => $text($post->post_excerpt),
+                // The plugin stores the description in post_content; an excerpt only fills in when there is none.
+                'description' => $text(trim((string) $post->post_content) !== '' ? (string) $post->post_content : (string) $post->post_excerpt),
                 'url' => esc_url_raw(get_permalink($post)),
                 'modified' => ($post->post_modified_gmt !== '0000-00-00 00:00:00' ? $post->post_modified_gmt : $post->post_date_gmt) . ' UTC',
                 'start' => $start,

@@ -26,6 +26,7 @@ final class PublicTestDoubles
         return (object) [
             'ID' => $id,
             'post_title' => $title,
+            'post_content' => '',
             'post_excerpt' => '',
             'post_status' => 'publish',
             'post_type' => 'adct_event',

@@ -167,7 +167,7 @@ final class EventCandidateRepository extends AbstractRepository
                         }
                         if ($eventId !== null && (
                             ($row['live_title'] ?? null) !== ($fields['title'] ?? null)
-                            || ($row['live_description'] ?? null) !== ($fields['description'] ?? '')
+                            || ! self::sameDescription($row['live_description'] ?? null, (string) ($fields['description'] ?? ''))
                             || ($row['live_start'] ?? null) !==
                                 (($fields['event_date'] ?? '') . 'T' . ($fields['event_time'] ?? '00:00'))
                             || ($row['live_rule'] ?? null) !== ($recurrence['rrule'] ?? '')
@@ -300,6 +300,19 @@ final class EventCandidateRepository extends AbstractRepository
         $values['match_kind'] = $match['kind'];
         $values['status'] = $match['kind'] === 'duplicate' ? 'duplicate' : 'draft';
         return $values;
+    }
+
+    /**
+     * The live post holds the description as it was sanitised on publish (wp_kses_post, which among other things
+     * writes a bare & as &amp;), so a published candidate still matches its event when it equals either form.
+     */
+    private static function sameDescription(?string $live, string $candidate): bool
+    {
+        if ($live === null) {
+            return false;
+        }
+
+        return $live === $candidate || $live === wp_kses_post($candidate);
     }
 
     private function executeTransactionQuery(string $query): void

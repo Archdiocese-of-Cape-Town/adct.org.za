@@ -2,7 +2,17 @@
 
 declare(strict_types=1);
 
-namespace ADCT\ParishIntake\Tests\Unit\Intake;
+namespace ADCT\ParishIntake\Intake {
+    if (! function_exists(__NAMESPACE__ . '\wp_kses_post')) {
+        /** Stand-in for WordPress's allow-list filter, which writes a bare & as &amp; (the case under test). */
+        function wp_kses_post(string $text): string
+        {
+            return str_replace('&', '&amp;', str_replace('&amp;', '&', $text));
+        }
+    }
+}
+
+namespace ADCT\ParishIntake\Tests\Unit\Intake {
 
 use ADCT\ParishIntake\Core\Parsing\ParseOutcome;
 use ADCT\ParishIntake\Core\Parsing\ParseResult;
@@ -226,6 +236,28 @@ final class EventCandidateRepositoryTest extends TestCase
         self::assertNotContains(17, $insert['arguments']);
     }
 
+    public function testAPublishedEventStillMatchesWhenItsDescriptionWasSanitisedOnPublish(): void
+    {
+        $description = 'Tea & cake after Mass.';
+        $stored = [
+            'id' => '12', 'parish_id' => '7', 'recurrence' => null, 'match_event_id' => '17', 'status' => 'published',
+            'fields' => json_encode(['title' => 'Parish market', 'event_date' => '2026-10-10', 'event_time' => '09:00', 'description' => $description], JSON_THROW_ON_ERROR),
+            'live_title' => 'Parish market', 'live_description' => 'Tea &amp; cake after Mass.',
+            'live_start' => '2026-10-10T09:00', 'live_rule' => '',
+        ];
+        $database = new EventCandidateRepositoryDatabase();
+        $database->matchRows = [$stored];
+        $candidate = $this->candidate(0, 'Parish market');
+        $candidate['parish_id'] = 7;
+        $candidate['fields'] = json_encode(['title' => 'Parish market', 'event_date' => '2026-10-10', 'event_time' => '09:00', 'description' => $description], JSON_THROW_ON_ERROR);
+
+        (new EventCandidateRepository($database))->replaceDraftCandidatesForMessage(42, [$candidate], '2026-10-01 09:00:00');
+
+        $insert = array_values(array_filter($database->prepared, static fn (array $query): bool => str_contains($query['query'], 'INSERT INTO')));
+        self::assertNotSame([], $insert, 'The candidate was stored.');
+        self::assertContains(17, $insert[0]['arguments'], 'The sanitised live description still matches, so the notice is matched to event 17.');
+    }
+
     public function testUnresolvedPublishedChangeDoesNotPersistAnAutomaticEventMatch(): void
     {
         $database = new EventCandidateRepositoryDatabase();
@@ -381,4 +413,5 @@ final class EventCandidateRepositoryDatabase extends DatabaseConnection
     {
         return '';
     }
+}
 }

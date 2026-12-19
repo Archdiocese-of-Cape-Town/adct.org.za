@@ -97,6 +97,19 @@ final class IcsFeedTest extends TestCase
         self::assertSame('CANCELLED', (string) $allDay->STATUS);
     }
 
+    public function testThePluginsOwnDescriptionInPostContentReachesTheCalendar(): void
+    {
+        // Published events keep their description in post_content (the excerpt is empty); kses writes & as &amp;.
+        $post = $GLOBALS['adct_public_posts'][101];
+        $post->post_excerpt = '';
+        $post->post_content = 'Tea &amp; cake after Mass.';
+        $this->wpdb->rows = [['event_id' => '101']];
+
+        $events = $this->parse($this->feed()->response()['body'])->select('VEVENT');
+
+        self::assertSame('Tea & cake after Mass.', $events[0]->DESCRIPTION->getValue());
+    }
+
     public function testTheWireFormatIsCrlfFoldedAt75OctetsAndEscaped(): void
     {
         $GLOBALS['adct_public_posts'][101]->post_title = str_repeat('Ünïcödé, ', 20);
