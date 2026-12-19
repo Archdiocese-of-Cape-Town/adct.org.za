@@ -9,6 +9,8 @@ use ADCT\ParishIntake\Core\Directory\SenderLookupResult;
 use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Events\EventDetails;
 use ADCT\ParishIntake\Core\Events\EventValidator;
+use ADCT\ParishIntake\Core\Events\NoticeOverlay;
+use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Matching\MatchReviewPolicy;
 use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Directory\ParishContactRepository;
@@ -40,11 +42,16 @@ final class CandidatePublisher
             throw new \InvalidArgumentException('A candidate ID must be positive.');
         }
 
-        return $this->store->publish($candidateId, fn (array $row): Publication => $this->prepare($candidateId, $row));
+        return $this->store->publish($candidateId, fn (array $row, ?array $live = null): Publication => $this->prepare($candidateId, $row, $live));
     }
 
-    /** @param array<string, mixed> $row */
-    private function prepare(int $id, array $row): Publication
+    /**
+     * @param array<string, mixed> $row
+     * @param array<string, mixed>|null $live the matched event's snapshot, read under its lock; the store
+     *        prepares once without it (to learn the target) and again with it, so a notice about a live
+     *        event overlays only what it stated (NoticeOverlay) instead of replacing the whole event.
+     */
+    private function prepare(int $id, array $row, ?array $live = null): Publication
     {
         if ((int) ($row['id'] ?? 0) !== $id) {
             throw new RuntimeException('The locked candidate does not match the requested ID.');
@@ -73,6 +80,16 @@ final class CandidatePublisher
         }
 
         $recurrence = $this->jsonObject($row['recurrence'] ?? null, 'recurrence');
+        // Portal changes already start from the live event (ADR 0028); every other source's notice may be partial.
+        if ($live !== null && $kind !== 'new' && ($row['source'] ?? null) !== 'portal') {
+            [$liveFields, $liveRecurrence] = CandidateFieldSet::fromEvent(
+                is_string($live['title'] ?? null) ? $live['title'] : '',
+                is_string($live['content'] ?? null) ? $live['content'] : '',
+                is_array($live['meta'] ?? null) ? $live['meta'] : [],
+                null
+            );
+            [$fields, $recurrence] = NoticeOverlay::apply($kind, $liveFields, $liveRecurrence, $fields, $recurrence);
+        }
         $title = $fields['title'] ?? null;
         if (! is_string($title) || trim($title) === '') {
             throw new DomainException('The candidate needs a title before publication.');

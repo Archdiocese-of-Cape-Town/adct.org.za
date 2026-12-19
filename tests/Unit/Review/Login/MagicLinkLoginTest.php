@@ -397,11 +397,27 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Login {
             self::assertStringContainsString('wait an hour', $died['message']);
         }
 
-        public function testTheLimiterUsesTheCooldownAndTheIpLimitButNotTheHourlyAddressLimit(): void
+        /** Review finding: a flood of sign-in links must not use up the mail allowance that confirmations share. */
+        public function testWhenTheSiteWideSignInCeilingIsUsedUpNoLinkIsQueuedAndTheVisitorIsToldItIsBusy(): void
+        {
+            $this->allowed[ActionTokenRateLimiter::LOGIN_HOURLY_LIMIT] = false;
+
+            $died = $this->submit(self::DEAN);
+
+            self::assertSame(429, $died['status']);
+            self::assertStringContainsString('try again in a few minutes', $died['message']);
+            self::assertSame([], $this->mail);
+        }
+
+        public function testTheLimiterUsesTheDeviceLimitTheCooldownAndTheSiteWideCeilingInThatOrder(): void
         {
             $this->submit(self::DEAN);
 
-            self::assertSame([ActionTokenRateLimiter::IP_REQUEST_LIMIT, 1], array_column($this->consumed, 'limit'), 'The device is checked before the address.');
+            self::assertSame(
+                [ActionTokenRateLimiter::IP_REQUEST_LIMIT, 1, ActionTokenRateLimiter::LOGIN_HOURLY_LIMIT],
+                array_column($this->consumed, 'limit'),
+                'The device is checked before the address, the address before the shared ceiling.'
+            );
         }
 
         // --- Block and notices ---

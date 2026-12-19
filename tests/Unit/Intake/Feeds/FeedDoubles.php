@@ -157,8 +157,13 @@ final class RecordingFeedStore extends FeedStore
     {
     }
 
-    public function items(int $sourceId): array
+    /** @var list<array{keys: list<string>, includeLive: bool}> */
+    public array $lookups = [];
+
+    public function items(int $sourceId, array $keys = [], bool $includeLive = false): array
     {
+        $this->lookups[] = ['keys' => $keys, 'includeLive' => $includeLive];
+
         return $this->items;
     }
 

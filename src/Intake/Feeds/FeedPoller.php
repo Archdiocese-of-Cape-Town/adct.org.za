@@ -117,7 +117,7 @@ class FeedPoller
     {
         $now = $this->clock->now();
         $parsed = $this->ics->parse($body, $now, $source->parishId);
-        $items = $this->store->items($source->id);
+        $items = $this->store->items($source->id, $parsed['keys'], true);
         $live = array_filter($items, static fn (array $item): bool => $item['status'] !== 'gone');
         // A feed that suddenly lists nothing is far more likely broken than empty, so nothing is cancelled.
         if ($parsed['keys'] === [] && $live !== []) {
@@ -126,6 +126,7 @@ class FeedPoller
         $nowUtc = $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         $changes = 0;
         $writes = 0;
+        $complete = true;
         $todo = [];
         foreach ($parsed['events'] as $event) {
             $todo[$event->key] = $event;
@@ -135,11 +136,16 @@ class FeedPoller
         }
         foreach ($todo as $key => $event) {
             $item = $items[$key] ?? null;
-            // Still ahead: the item's last occurrence (the feed's own when it still lists it) has not started yet.
-            $last = $event !== null ? $event->lastStartUtc : ($item['last_start_at'] ?? null);
+            // Still ahead: the item's last occurrence (the feed's own when it still lists it) is not over yet, so an
+            // all-day or running event cancelled on its own day still asks for a cancellation.
+            $last = $event !== null ? $event->lastEndUtc : ($item['last_start_at'] ?? null);
             $upcoming = $last === null || $last >= $nowUtc;
             [$action, $kind] = FeedSync::decide($event, $item, $upcoming);
             if ($action === FeedSync::TOUCH) {
+                continue;
+            }
+            if ($action === FeedSync::HOLD) {
+                $complete = false; // waits for its approved candidate to publish; the next poll looks again
                 continue;
             }
             if ($writes >= self::MAX_CHANGES) {
@@ -159,7 +165,7 @@ class FeedPoller
             }
         }
 
-        return [$changes, true];
+        return [$changes, $complete];
     }
 
     /** ADR 0023: the shipped authority says no, so a trusted feed's changes are still reviewed. */

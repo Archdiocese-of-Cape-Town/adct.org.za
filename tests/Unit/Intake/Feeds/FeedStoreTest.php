@@ -35,11 +35,56 @@ final class FeedStoreTest extends TestCase
             ['id' => '1', 'item_key' => 'k1', 'content_hash' => 'h', 'status' => 'active', 'candidate_id' => '7', 'last_start_at' => '2027-01-01 10:00:00', 'event_id' => null, 'open' => '1', 'live_event' => null],
             ['id' => '2', 'item_key' => 'k2', 'content_hash' => 'h', 'status' => 'gone', 'candidate_id' => null, 'last_start_at' => null, 'event_id' => '40', 'open' => '0', 'live_event' => '40'],
         ];
-        $items = $this->store()->items(12);
+        $items = $this->store()->items(12, ['k1', 'k2']);
 
-        self::assertSame(['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => null, 'open' => true, 'candidate_id' => 7, 'last_start_at' => '2027-01-01 10:00:00'], $items['k1']);
+        self::assertSame(['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => null, 'open' => true, 'pending' => false, 'candidate_id' => 7, 'last_start_at' => '2027-01-01 10:00:00'], $items['k1']);
         self::assertSame(40, $items['k2']['event_id']);
         self::assertNull($items['k2']['candidate_id']);
+    }
+
+    /** Review finding: the oldest 10000 rows were loaded, so a source past that count lost its newest items and failed on a duplicate key. */
+    public function testItemsAreLookedUpByTheKeysInTheFeedNotByAnOldestFirstCap(): void
+    {
+        $this->database->results['FROM wp_adct_pi_source_items i'] = [
+            ['id' => '90000', 'item_key' => 'newest', 'content_hash' => 'h', 'status' => 'active', 'candidate_id' => null, 'last_start_at' => null, 'event_id' => null, 'open' => '0', 'live_event' => null],
+        ];
+        $items = $this->store()->items(12, ['newest', 'older']);
+
+        self::assertArrayHasKey('newest', $items);
+        $query = $this->database->reads[0];
+        self::assertStringContainsString("i.item_key IN ('newest', 'older')", $query);
+        self::assertStringNotContainsString('LIMIT', $query);
+        self::assertCount(1, $this->database->reads, 'only the feed keys were asked for');
+
+        $this->database->reads = [];
+        $this->store()->items(12, ['newest'], true);
+        self::assertCount(2, $this->database->reads);
+        self::assertStringContainsString("i.status <> 'gone'", $this->database->reads[1], 'items that left the feed are found by their status, however old');
+
+        $this->database->reads = [];
+        self::assertSame([], $this->store()->items(12));
+        self::assertSame([], $this->database->reads, 'nothing to look up');
+
+        $this->store()->items(12, array_map(static fn (int $i): string => 'k' . $i, range(1, 1200)));
+        self::assertCount(3, $this->database->reads, 'long calendars are read in chunks');
+    }
+
+    /** Review finding: an approved candidate whose publish failed is reported as pending, so its item is not given a second candidate. */
+    public function testAnApprovedButUnpublishedCandidateIsReportedAsPending(): void
+    {
+        $this->database->results['FROM wp_adct_pi_source_items i'] = [
+            ['id' => '1', 'item_key' => 'k1', 'content_hash' => 'h', 'status' => 'active', 'candidate_id' => '7', 'last_start_at' => null, 'event_id' => null, 'open' => '0', 'pending' => '1', 'live_event' => null],
+        ];
+
+        self::assertTrue($this->store()->items(12, ['k1'])['k1']['pending']);
+        self::assertStringContainsString("c.status = 'awaiting_approval' AND (c.approved_by IS NOT NULL OR c.decided_at IS NOT NULL)", $this->database->reads[0]);
+        self::assertStringContainsString("c.status IN ('approved', 'failed')", $this->database->reads[0]);
+    }
+
+    public function testAHeldItemWritesNothing(): void
+    {
+        self::assertNull($this->store()->apply(self::source(), 'key1', self::event(), self::item(), FeedSync::HOLD, 'update', self::NOW));
+        self::assertSame([], $this->database->writes);
     }
 
     public function testANewItemQueuesAnAwaitingApprovalCandidateWithItsItemAndAuditRow(): void

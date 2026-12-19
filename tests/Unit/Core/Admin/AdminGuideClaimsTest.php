@@ -738,6 +738,16 @@ final class AdminGuideClaimsTest extends TestCase
     self::guide(self::OPERATOR_GUIDE),
     'The operator guide no longer states the sign-in limits the code enforces.'
     );
+    self::assertLessThan(
+    \ADCT\ParishIntake\Infra\Mail\MailQueue::DEFAULT_HOURLY_CAP,
+    ActionTokenRateLimiter::LOGIN_HOURLY_LIMIT,
+    'All sign-in links together must stay under the default mail cap that confirmations and approval notices share.'
+    );
+    self::assertStringContainsString(
+    'All sign-in links together are limited to ' . ActionTokenRateLimiter::LOGIN_HOURLY_LIMIT . ' an hour',
+    self::guide(self::OPERATOR_GUIDE),
+    'The operator guide no longer states the site-wide sign-in ceiling the code enforces.'
+    );
     self::assertStringContainsString(
     "define('ADCT_PI_TRUSTED_PROXIES'",
     self::guide(self::OPERATOR_GUIDE),
@@ -893,11 +903,9 @@ final class AdminGuideClaimsTest extends TestCase
     /**
     * The dean's front-end queue asks for a revert rather than performing one.
     *
-    * The wording matters: a guide that says the button "emails the revert
-    * link" describes a step the plugin does not take. Nothing in src mints a
-    * REVERT_CHANGE token (issue #71 owns that), so this test fails the day
-    * somebody wires it up, and the guide gets updated then rather than
-    * claiming a confirmation email that is not sent.
+    * The wording matters: the button emails a confirmation link and never reverts by itself, and the page may
+    * say the email is on its way only when it was queued (review finding: the button once claimed an email it
+    * never sent).
     */
     public function testTheRevertButtonAsksRatherThanReverting(): void
     {
@@ -909,23 +917,24 @@ final class AdminGuideClaimsTest extends TestCase
     'The revert button was renamed.'
     );
     self::assertStringContainsString(
-    "'We have asked for a confirmation email before reverting that change.'",
+    "'We have emailed you a confirmation link. Open it to revert that change.'",
     $queue,
     'The front-end revert confirmation wording changed.'
+    );
+    self::assertStringContainsString(
+    "'The confirmation email could not be sent, so nothing was changed. Please try again shortly.'",
+    $queue,
+    'The front-end revert failure wording changed.'
     );
     self::assertSame('adct_pi_front_queue_revert', FrontEndApprovalQueue::REVERT_ACTION);
     }
 
     /**
-    * The revert handler validates the nonce, confirms the change is in the
-    * signed-in person's own scope, and then redirects. It does nothing else:
-    * no token minted, no mail queued, no row written. Each of those three
-    * absences is what makes the guide's "pressing it never changes an event"
-    * honest, and each is asserted separately so wiring up any one of them
-    * fails here rather than leaving the guide describing an email that is
-    * never sent.
+    * The revert handler validates the nonce, confirms the change is in the signed-in person's own scope, and
+    * queues the confirmation email through RevertRequest. It reports success only when that returned true, and
+    * it never writes a row or reverts an event itself: the revert happens when the emailed link is used.
     */
-    public function testTheRevertRequestValidatesThenOnlyRedirects(): void
+    public function testTheRevertRequestQueuesTheEmailAndOnlyClaimsWhatHappened(): void
     {
     $body = self::methodBody(
     'src/Review/FrontEndApprovalQueue.php',
@@ -943,23 +952,28 @@ final class AdminGuideClaimsTest extends TestCase
     'The revert handler no longer re-checks that the change belongs to the person pressing it.'
     );
     self::assertStringContainsString(
-    "\$this->redirect(['revert_requested' => \$changeId]);",
+    '$this->reverts?->send($changeId, $parishId, $userId, $email) ?? false',
     $body,
-    'The revert handler no longer ends in a redirect carrying the change id.'
+    'The revert handler no longer queues the confirmation email.'
+    );
+    self::assertStringContainsString(
+    "\$this->redirect([\$sent ? 'revert_requested' : 'revert_failed' => \$changeId]);",
+    $body,
+    'The revert handler no longer reports whether the email was queued.'
     );
 
-    foreach (['ActionTokenPurpose', '$this->database->write', 'MailQueue', 'wp_mail'] as $sideEffect) {
+    foreach (['$this->database->write', 'wp_mail'] as $sideEffect) {
     self::assertStringNotContainsString(
     $sideEffect,
     $body,
-    'The revert handler now uses ' . $sideEffect . ', so it no longer just asks:'
-    . ' the guides must be rewritten because a confirmation email really is sent.'
+    'The revert handler now uses ' . $sideEffect . ': reverting must happen only from the emailed link.'
     );
     }
     }
 
     /**
-    * Exactly one place mints a revert token: the change notice (#71).
+    * Exactly two places mint a revert token: the change notice (#71) and the signed-in dean's own "Ask to
+    * revert" request (RevertRequest, bound to the address the dean is an approver at, scope-checked first).
     *
     * This replaced a guard that asserted nothing in `src` minted one, which
     * was true only while revert had no way in. Now the notice job mints one
@@ -976,7 +990,7 @@ final class AdminGuideClaimsTest extends TestCase
     continue;
     }
 
-    if (basename($file) === 'ChangeNoticeJob.php') {
+    if (in_array(basename($file), ['ChangeNoticeJob.php', 'RevertRequest.php'], true)) {
     continue;
     }
 
@@ -988,11 +1002,16 @@ final class AdminGuideClaimsTest extends TestCase
     self::assertSame(
     [],
     $offenders,
-    "A second file now mints a revert token, so only the change notice"
-    . " offers the undo route and anything else is a second, unaudited one:\n- "
+    "A further file now mints a revert token, so only the change notice and the"
+    . " dean's own revert request offer the undo route and anything else is an unaudited one:\n- "
     . implode("\n- ", $offenders)
     );
 
+    self::assertStringContainsString(
+    'ActionTokenPurpose::REVERT_CHANGE',
+    self::source('src/Review/RevertRequest.php'),
+    'The front-end Ask to revert button no longer mints a revert link.'
+    );
     self::assertStringContainsString(
     'ActionTokenPurpose::REVERT_CHANGE',
     self::source('src/Publish/ChangeNoticeJob.php'),
@@ -1019,6 +1038,11 @@ final class AdminGuideClaimsTest extends TestCase
     'RevertChangeHandler',
     self::source('src/Context.php'),
     'RevertChangeHandler is no longer registered, so a minted token would act on nothing.'
+    );
+    self::assertStringContainsString(
+    'ActionTokenPurpose::REVERT_CHANGE',
+    self::source('src/Review/RevertRequest.php'),
+    'The front-end Ask to revert button no longer mints a revert link.'
     );
     self::assertStringContainsString(
     'ActionTokenPurpose::REVERT_CHANGE',

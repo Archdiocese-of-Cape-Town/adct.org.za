@@ -46,7 +46,7 @@ final class IcsFeedParserTest extends TestCase
             'source_snippet' => 'Fictional choir rehearsal for the Chrism Mass · 14 Jan 2027 18:30 · Fictional Cathedral Hall, 1 Example Street',
         ], $event->fields);
         self::assertSame([], $event->recurrence);
-        self::assertSame('2027-01-14 16:30:00', $event->lastStartUtc);
+        self::assertSame('2027-01-14 18:00:00', $event->lastEndUtc, 'the end of the 18:30 to 20:00 event');
         self::assertSame(FeedEvent::keyOf('chrism-rehearsal-2027@example.test', ''), $event->key);
         self::assertFalse($event->cancelled);
     }
@@ -117,7 +117,7 @@ final class IcsFeedParserTest extends TestCase
         $fields = $parsed['events'][0]->fields;
         self::assertSame(['Floating', '2027-01-10', '10:00'], [$fields['title'], $fields['event_date'], $fields['event_time']]);
         self::assertArrayNotHasKey('parish_id', $fields);
-        self::assertSame('2027-01-10 08:00:00', $parsed['events'][0]->lastStartUtc);
+        self::assertSame('2027-01-10 08:00:00', $parsed['events'][0]->lastEndUtc);
     }
 
     /** A series with no end has no last start (always still ahead); a COUNT or UNTIL series reports its last instance. */
@@ -130,10 +130,51 @@ final class IcsFeedParserTest extends TestCase
         ), self::now(), null);
 
         self::assertCount(2, $parsed['events']);
-        self::assertNull($parsed['events'][0]->lastStartUtc);
-        self::assertSame('2027-01-09 05:00:00', $parsed['events'][1]->lastStartUtc, 'day 40 of a daily series from 1 December');
+        self::assertNull($parsed['events'][0]->lastEndUtc);
+        self::assertSame('2027-01-09 05:00:00', $parsed['events'][1]->lastEndUtc, 'day 40 of a daily series from 1 December');
         self::assertSame('2024-01-05', $parsed['events'][0]->fields['event_date'], 'the series keeps its first date; occurrences expand from it');
         self::assertCount(3, $parsed['keys']);
+    }
+
+    /**
+     * Review finding: "still ahead" compared the start, so an all-day event on its own day, or a running or
+     * multi-day one, counted as over. It is over at the end of its last day (site time) or at its end time.
+     */
+    public function testAnItemIsOverAtTheEndOfItsLastDayNotAtItsStart(): void
+    {
+        $parsed = self::parser()->parse(self::calendar(
+            "BEGIN:VEVENT\r\nUID:fete@example.test\r\nDTSTART;VALUE=DATE:20261213\r\nDTEND;VALUE=DATE:20261214\r\nSUMMARY:Fete\r\nEND:VEVENT\r\n"
+            . "BEGIN:VEVENT\r\nUID:retreat@example.test\r\nDTSTART;VALUE=DATE:20261212\r\nDTEND;VALUE=DATE:20261215\r\nSUMMARY:Retreat\r\nEND:VEVENT\r\n"
+            . "BEGIN:VEVENT\r\nUID:open-ended@example.test\r\nDTSTART;VALUE=DATE:20261213\r\nSUMMARY:No end\r\nEND:VEVENT\r\n"
+            . "BEGIN:VEVENT\r\nUID:running@example.test\r\nDTSTART;TZID=Africa/Johannesburg:20261213T090000\r\nDTEND;TZID=Africa/Johannesburg:20261213T120000\r\nSUMMARY:Running\r\nEND:VEVENT\r\n"
+            . "BEGIN:VEVENT\r\nUID:daily-days@example.test\r\nDTSTART;VALUE=DATE:20261201\r\nRRULE:FREQ=DAILY;COUNT=14\r\nSUMMARY:Novena\r\nEND:VEVENT\r\n"
+        ), self::now(), null);
+        $end = [];
+        foreach ($parsed['events'] as $event) {
+            $end[$event->uid] = $event->lastEndUtc;
+        }
+
+        // Johannesburg is UTC+2, so local midnight is 22:00 UTC the day before.
+        self::assertSame('2026-12-13 22:00:00', $end['fete@example.test'], 'all day on 13 December: over at the end of the 13th, after the 10:00 poll');
+        self::assertSame('2026-12-14 22:00:00', $end['retreat@example.test'], 'a three-day retreat is over after its third day');
+        self::assertSame('2026-12-13 22:00:00', $end['open-ended@example.test'], 'an all-day event with no end lasts its day');
+        self::assertSame('2026-12-13 10:00:00', $end['running@example.test'], 'a timed event ends at its end time');
+        self::assertSame('2026-12-14 22:00:00', $end['daily-days@example.test'], 'a series ends with its last day');
+    }
+
+    /** Review finding: one unreadable RECURRENCE-ID threw out of parse() and failed the whole calendar. */
+    public function testAnUnreadableRecurrenceIdSkipsOnlyThatEvent(): void
+    {
+        $parsed = self::parser()->parse(self::calendar(
+            "BEGIN:VEVENT\r\nUID:good@example.test\r\nDTSTART:20270110T100000Z\r\nSUMMARY:Good\r\nEND:VEVENT\r\n"
+            . "BEGIN:VEVENT\r\nUID:series@example.test\r\nDTSTART:20270111T100000Z\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Series\r\nEND:VEVENT\r\n"
+            . "BEGIN:VEVENT\r\nUID:series@example.test\r\nRECURRENCE-ID:2026-05-03\r\nDTSTART:20270118T100000Z\r\nSUMMARY:Broken override\r\nEND:VEVENT\r\n"
+        ), self::now(), null);
+
+        self::assertSame(['good@example.test', 'series@example.test'], array_map(static fn (FeedEvent $event): string => $event->uid, $parsed['events']));
+        self::assertSame(1, $parsed['skipped']);
+        self::assertCount(3, $parsed['keys'], 'the unreadable event is still listed, so it does not look vanished');
+        self::assertSame(3, count(array_unique($parsed['keys'])));
     }
 
     /** sabre loops for ever on some rules (found by review), so a rule with parts no parish calendar uses is skipped unread. */

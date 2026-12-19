@@ -89,12 +89,19 @@ final class ApprovalPreview
         )));
     }
 
-    /** @return array<string, string> Approve, Reject and Edit links for one approver */
-    public static function links(ActionTokenService $tokens, int $candidateId, string $email): array
+    /**
+     * @param bool $newEvent false for a match to a published event (a change, cancellation or duplicate): the
+     *        Approve and Edit handlers refuse those, so only Reject is offered
+     * @return array<string, string> Approve, Reject and Edit links for one approver
+     */
+    public static function links(ActionTokenService $tokens, int $candidateId, string $email, bool $newEvent = true): array
     {
         $links = [];
         foreach (['Approve' => ActionTokenPurpose::APPROVE_EVENT, 'Reject' => ActionTokenPurpose::REJECT_EVENT,
             'Edit' => ActionTokenPurpose::EDIT] as $label => $purpose) {
+            if (! $newEvent && $purpose !== ActionTokenPurpose::REJECT_EVENT) {
+                continue;
+            }
             $links[$label] = ActionTokenEndpoint::urlForToken(
                 $tokens->issue(new ActionTokenBinding($purpose, 'event_candidate', $candidateId, $email))->token()
             );

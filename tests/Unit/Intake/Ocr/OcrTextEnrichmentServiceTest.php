@@ -490,6 +490,41 @@ final class OcrTextEnrichmentServiceTest extends TestCase
         self::assertLessThanOrEqual(20, strlen(OcrExtractionResult::STATUS_SKIPPED_RATE_LIMIT));
     }
 
+    public function testARetryAfterAReadReusesTheStoredPosterTextWithoutAnotherPaidCall(): void
+    {
+        $store = new InMemoryImageExtractionStore([], false, [['filename' => 'Fete.jpg', 'text' => 'Parish Fete, Saturday 12 May']]);
+        $provider = new StubOcrProvider([]);
+
+        $result = $this->service($store, $provider)->enrich(self::MESSAGE_ID, $this->message());
+
+        self::assertTrue($result->enriched);
+        self::assertStringContainsString(OcrTextEnrichmentService::SECTION_HEADING, $result->message->getBody());
+        self::assertStringContainsString("Fete.jpg\nParish Fete, Saturday 12 May", $result->message->getBody());
+        self::assertSame([], $provider->requestedPaths, 'No file is sent to the OCR service again.');
+        self::assertSame([], $store->recorded);
+    }
+
+    public function testStoredPosterTextSurvivesOptingOutOfOcrAfterwards(): void
+    {
+        $store = new InMemoryImageExtractionStore([$this->storedImage(2, 'New.jpg')], false, [['filename' => 'Fete.jpg', 'text' => 'Parish Fete']]);
+
+        $result = $this->service($store, new StubOcrProvider([]), false)->enrich(self::MESSAGE_ID, $this->message());
+
+        self::assertStringContainsString('Parish Fete', $result->message->getBody());
+        self::assertSame([], $store->recorded, 'Opted out: the new poster is neither read nor recorded.');
+    }
+
+    public function testStoredTextComesBeforeAPosterReadNowUnderOneHeading(): void
+    {
+        $store = new InMemoryImageExtractionStore([$this->storedImage(2, 'Second.jpg')], false, [['filename' => 'First.jpg', 'text' => 'Confirmation Day']]);
+        $provider = new StubOcrProvider([$this->storedName(2) => OcrExtractionResult::extracted('Choir Rehearsal')]);
+
+        $body = $this->service($store, $provider)->enrich(self::MESSAGE_ID, $this->message())->message->getBody();
+
+        self::assertSame(1, substr_count($body, OcrTextEnrichmentService::SECTION_HEADING));
+        self::assertStringContainsString("First.jpg\nConfirmation Day\n\nSecond.jpg\nChoir Rehearsal", $body);
+    }
+
     /** @param bool|\Closure(): bool $enabled the opt-in, as Context resolves it: off means no provider at all */
     private function service(ImageExtractionStore $store, OcrSpaceProvider $provider, bool|\Closure $enabled = true): OcrTextEnrichmentService
     {
@@ -555,12 +590,18 @@ final class InMemoryImageExtractionStore extends ImageExtractionStore
     public function __construct(
         private readonly array $attachments,
         private readonly bool $recordThrows = false,
+        private readonly array $storedText = [],
     ) {
     }
 
     public function findPendingImagesForMessage(int $messageId): array
     {
         return $this->attachments;
+    }
+
+    public function findExtractedTextForMessage(int $messageId): array
+    {
+        return $this->storedText;
     }
 
     public function recordResult(int $attachmentId, OcrExtractionResult $result): void

@@ -54,6 +54,23 @@ final class ApprovalRecipients
         return $this->forParish($parishId)[strtolower($email)]['role'] ?? null;
     }
 
+    /**
+     * The address a signed-in approver is mailed at for this parish, which links acting for them must be bound
+     * to (a dean's notice address can differ from their account email), or null when they are no longer one.
+     */
+    public function addressFor(?int $parishId, int $userId, string $accountEmail): ?string
+    {
+        $recipients = $this->forParish($parishId);
+        foreach ($parishId !== null && $parishId > 0 ? $this->routes->forParish($parishId)->approvers : [] as $approver) {
+            if ($approver->wpUserId === $userId && isset($recipients[$approver->email])) {
+                return $approver->email;
+            }
+        }
+        $account = strtolower(trim($accountEmail));
+
+        return isset($recipients[$account]) && $recipients[$account]['role'] === 'reviewer' ? $account : null;
+    }
+
     public static function remindersOn(mixed $meta): bool
     {
         return ! in_array($meta, ['0', 'off', 'false', 'no'], true);

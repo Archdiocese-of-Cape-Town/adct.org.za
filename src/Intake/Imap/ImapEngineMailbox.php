@@ -175,10 +175,6 @@ final class ImapEngineMailbox implements MailboxInterface
             true
         );
 
-        if ($message['size'] > $max) {
-            throw new MessageTooLarge($message['size'], $max);
-        }
-
         $raw = $message['raw'];
 
         if ($raw === null) {
@@ -191,9 +187,8 @@ final class ImapEngineMailbox implements MailboxInterface
             throw new MessageTooLarge($actualSize, $max);
         }
 
-        if ($actualSize !== $message['size']) {
-            throw new ProtocolError('The mail server returned an inconsistent email size.');
-        }
+        // RFC822.SIZE is only the pre-check above: some servers (Exchange, Office 365) report an estimate that
+        // differs from BODY[], so the limit is enforced on the length actually received and a mismatch is not an error.
 
         return new RawMailMessage(
             uid: $uid,

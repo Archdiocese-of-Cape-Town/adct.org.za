@@ -47,6 +47,30 @@ class AttachmentExtractionStore
         return $pending;
     }
 
+    /**
+     * The PDF text already extracted for this message (a retry reuses it).
+     *
+     * @return list<array{filename: string, text: string}>
+     */
+    public function findExtractedTextForMessage(int $messageId): array
+    {
+        if ($messageId < 1) {
+            throw new InvalidArgumentException('A message ID must be positive.');
+        }
+
+        $texts = [];
+
+        foreach ($this->attachments->findExtractedTextByMessageIdAndMimeTypes($messageId, [PdfExtractionResult::MIME_TYPE]) as $row) {
+            $text = (string) ($row['extracted_text'] ?? '');
+
+            if ($text !== '') {
+                $texts[] = ['filename' => (string) ($row['filename'] ?? ''), 'text' => $text];
+            }
+        }
+
+        return $texts;
+    }
+
     public function recordResult(int $attachmentId, PdfExtractionResult $result): void
     {
         $this->attachments->update($attachmentId, [

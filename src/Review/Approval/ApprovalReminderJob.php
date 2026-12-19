@@ -90,7 +90,7 @@ final class ApprovalReminderJob extends Job
     private function remind(int $candidateId, ?int $parishId, int $days): void
     {
         $event = $this->rows($this->database->prepare(
-            'SELECT c.id, c.fields, c.notes, c.message_id, c.matched_candidate_id,'
+            'SELECT c.id, c.fields, c.notes, c.message_id, c.matched_candidate_id, c.match_kind,'
             . ' COALESCE(m.sender_email, c.confirmed_by) AS sender_email, m.sender_name, p.name AS parish_name'
             . ' FROM ' . $this->table('adct_pi_event_candidates') . ' c'
             . ' LEFT JOIN ' . $this->table('adct_pi_inbound_messages') . ' m ON m.id = c.message_id'
@@ -113,15 +113,22 @@ final class ApprovalReminderJob extends Job
         $summary = ApprovalPreview::lines($fields, $event['parish_name'] ?? null, ['event_date', 'event_time', 'venue']);
         $summary[] = 'Submitted by: ' . (string) ($event['sender_email'] ?? 'Unknown');
         $intro = 'This event has been waiting for a decision for ' . $days . ' days.';
+        // Approve and Edit only work for a new event (ApprovalDecisionHandler, ApprovalEditHandler); a change to a
+        // published event is decided from the approval queue, so the email offers only what its links can do.
+        $newEvent = ($event['match_kind'] ?? null) === 'new';
+        if (! $newEvent) {
+            $intro .= ' It changes or duplicates an event that is already published, so to approve or edit it, open the approval queue.';
+        }
 
         // Always sent straight away: a reminder is about one item, so there is no digest to fold it into.
         foreach ($this->recipients->forParish($parishId) as $email => $recipient) {
-            $key = 'approval-reminder:' . $candidateId . ':' . substr(hash('sha256', $email), 0, 24);
+            // This mail row is what makes the links valid (ApprovalSql::entitled), so the key must match it.
+            $key = self::reminderGroupKey($candidateId, $email);
             if (! $recipient['reminders'] || $this->queue->findByRecipientAndGroupKey($email, $key) !== null) {
                 continue;
             }
             [$text, $html] = ApprovalPreview::section(
-                $title, [implode("\n", $summary)], ApprovalPreview::links($this->tokens, $candidateId, $email)
+                $title, [implode("\n", $summary)], ApprovalPreview::links($this->tokens, $candidateId, $email, $newEvent)
             );
             $this->mailer->enqueue(new OutboundEmail(
                 $email, 'Still waiting for your approval: ' . $title,

@@ -51,7 +51,8 @@ class RssSync
         $now = $this->clock->now();
         $nowUtc = $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         $today = $now->setTimezone($this->timezone)->format('Y-m-d');
-        $batch = FoundItems::batch($this->reader->read($body, $source->identifier), $this->store->items($source->id), $now->getTimestamp(), self::PER_POLL);
+        $feedItems = $this->reader->read($body, $source->identifier);
+        $batch = FoundItems::batch($feedItems, $this->store->items($source->id, array_column($feedItems, 'key')), $now->getTimestamp(), self::PER_POLL);
         foreach ($batch['skip'] as $item) {
             $this->store->addFoundItem($source, $item, [], [], $nowUtc);
         }

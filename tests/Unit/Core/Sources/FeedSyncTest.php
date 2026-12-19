@@ -47,6 +47,18 @@ final class FeedSyncTest extends TestCase
         self::assertSame([FeedSync::FORGET, 'cancellation'], FeedSync::decide($cancelled, self::item('old', eventId: 9), false), 'a past event marked cancelled is not put to review');
     }
 
+    /** Review finding: an approved candidate whose publish failed must not be given a second candidate when the feed changes. */
+    public function testAChangeWaitsForAnApprovedCandidateThatIsNotPublishedYet(): void
+    {
+        $changed = self::event('Later title');
+        self::assertSame([FeedSync::HOLD, ''], FeedSync::decide($changed, self::item('old', pending: true)));
+        self::assertSame([FeedSync::HOLD, ''], FeedSync::decide($changed, self::item('old', eventId: 9, pending: true)));
+        self::assertSame([FeedSync::HOLD, ''], FeedSync::decide(null, self::item('old', pending: true)), 'a removal waits too, so the event that goes live is still withdrawn');
+        self::assertSame([FeedSync::HOLD, ''], FeedSync::decide(self::event(cancelled: true), self::item('old', pending: true)));
+        $event = self::event();
+        self::assertSame([FeedSync::TOUCH, ''], FeedSync::decide($event, self::item($event->contentHash(), pending: true)), 'nothing changed, nothing to hold');
+    }
+
     public function testTheContentHashIgnoresSequenceButSeesTheCancelledFlagAndFields(): void
     {
         $base = self::event();
@@ -69,10 +81,10 @@ final class FeedSyncTest extends TestCase
         return new FeedEvent('key', 'uid@example.test', 0, $cancelled, ['title' => $title, 'event_date' => '2027-01-14'], [], '2027-01-14 16:30:00');
     }
 
-    /** @return array{content_hash: string, status: string, event_id: int|null, open: bool} */
-    private static function item(string $hash, string $status = 'active', ?int $eventId = null, bool $open = false): array
+    /** @return array{content_hash: string, status: string, event_id: int|null, open: bool, pending: bool} */
+    private static function item(string $hash, string $status = 'active', ?int $eventId = null, bool $open = false, bool $pending = false): array
     {
-        return ['content_hash' => $hash, 'status' => $status, 'event_id' => $eventId, 'open' => $open];
+        return ['content_hash' => $hash, 'status' => $status, 'event_id' => $eventId, 'open' => $open, 'pending' => $pending];
     }
 
     public function testAPdfFingerprintIgnoresCaseAndSpacingButNotDateOrTime(): void

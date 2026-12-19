@@ -23,40 +23,61 @@ class FeedStore
 {
     /** Undecided: still in the review queue and nobody has approved it. */
     private const OPEN = "c.status = 'awaiting_approval' AND c.decided_at IS NULL AND c.approved_by IS NULL";
+    /**
+     * Approved by a person (or a trusted feed) but not published: the publish failed or has not run. The review
+     * queue files it under "failed" and a retry publishes it, so its item must not queue a second candidate.
+     */
+    private const PENDING_PUBLISH = "c.status IN ('approved', 'failed') OR (c.status = 'awaiting_approval' AND (c.approved_by IS NOT NULL OR c.decided_at IS NOT NULL))";
+    /** Keys per query, so a calendar of thousands of events does not send one enormous statement. */
+    private const KEY_CHUNK = 500;
 
     public function __construct(private readonly DatabaseConnection $database, private readonly AuditLogRepository $audit)
     {
     }
 
     /**
-     * The source's items keyed by item_key, with whether their candidate is still open and their live event.
+     * The source's items keyed by item_key, with whether their candidate is still open, whether it was approved
+     * but is not published yet, and their live event. Items are looked up by the keys of the document being
+     * synced, so a source with any number of old items still finds the ones in its feed; $includeLive adds every
+     * item not yet gone, so one that vanished from the feed is found too.
      *
-     * @return array<string, array{id: int, content_hash: string, status: string, event_id: int|null, open: bool, candidate_id: int|null, last_start_at: string|null}>
+     * @param list<string> $keys item keys present in the feed document just read
+     * @return array<string, array{id: int, content_hash: string, status: string, event_id: int|null, open: bool, pending: bool, candidate_id: int|null, last_start_at: string|null}>
      */
-    public function items(int $sourceId): array
+    public function items(int $sourceId, array $keys = [], bool $includeLive = false): array
     {
-        $rows = $this->rows($this->database->prepare(
-            'SELECT i.id, i.item_key, i.content_hash, i.status, i.candidate_id, i.last_start_at, i.event_id,'
-            . ' c.status AS candidate_status, c.match_event_id AS candidate_event, (' . self::OPEN . ') AS open,'
-            . ' p.ID AS live_event'
-            . ' FROM ' . $this->table('adct_pi_source_items') . ' i'
-            . ' LEFT JOIN ' . $this->table('adct_pi_event_candidates') . ' c ON c.id = i.candidate_id'
-            . ' LEFT JOIN ' . $this->table('posts') . " p ON p.ID = COALESCE(i.event_id, IF(c.status = 'published', c.match_event_id, NULL))"
-            . " AND p.post_type = 'adct_event' AND p.post_status = 'publish'"
-            . ' WHERE i.source_id = %d ORDER BY i.id ASC LIMIT 10000',
-            $sourceId
-        ));
+        $conditions = [];
+        foreach (array_chunk(array_values(array_unique($keys)), self::KEY_CHUNK) as $chunk) {
+            $conditions[] = [' AND i.item_key IN (' . implode(', ', array_fill(0, count($chunk), '%s')) . ')', $chunk];
+        }
+        if ($includeLive) {
+            $conditions[] = [" AND i.status <> 'gone'", []];
+        }
         $items = [];
-        foreach ($rows as $row) {
-            $items[(string) $row['item_key']] = [
-                'id' => (int) $row['id'],
-                'content_hash' => (string) $row['content_hash'],
-                'status' => (string) $row['status'],
-                'event_id' => (int) ($row['live_event'] ?? 0) > 0 ? (int) $row['live_event'] : null,
-                'open' => (int) ($row['open'] ?? 0) === 1,
-                'candidate_id' => (int) ($row['candidate_id'] ?? 0) > 0 ? (int) $row['candidate_id'] : null,
-                'last_start_at' => ($row['last_start_at'] ?? '') === '' ? null : (string) $row['last_start_at'],
-            ];
+        foreach ($conditions as [$where, $arguments]) {
+            foreach ($this->rows($this->database->prepare(
+                'SELECT i.id, i.item_key, i.content_hash, i.status, i.candidate_id, i.last_start_at, i.event_id,'
+                . ' c.status AS candidate_status, c.match_event_id AS candidate_event, (' . self::OPEN . ') AS open,'
+                . ' (' . self::PENDING_PUBLISH . ') AS pending, p.ID AS live_event'
+                . ' FROM ' . $this->table('adct_pi_source_items') . ' i'
+                . ' LEFT JOIN ' . $this->table('adct_pi_event_candidates') . ' c ON c.id = i.candidate_id'
+                . ' LEFT JOIN ' . $this->table('posts') . " p ON p.ID = COALESCE(i.event_id, IF(c.status = 'published', c.match_event_id, NULL))"
+                . " AND p.post_type = 'adct_event' AND p.post_status = 'publish'"
+                . ' WHERE i.source_id = %d' . $where . ' ORDER BY i.id ASC',
+                $sourceId,
+                ...$arguments
+            )) as $row) {
+                $items[(string) $row['item_key']] = [
+                    'id' => (int) $row['id'],
+                    'content_hash' => (string) $row['content_hash'],
+                    'status' => (string) $row['status'],
+                    'event_id' => (int) ($row['live_event'] ?? 0) > 0 ? (int) $row['live_event'] : null,
+                    'open' => (int) ($row['open'] ?? 0) === 1,
+                    'pending' => (int) ($row['pending'] ?? 0) === 1,
+                    'candidate_id' => (int) ($row['candidate_id'] ?? 0) > 0 ? (int) $row['candidate_id'] : null,
+                    'last_start_at' => ($row['last_start_at'] ?? '') === '' ? null : (string) $row['last_start_at'],
+                ];
+            }
         }
 
         return $items;
@@ -66,12 +87,12 @@ class FeedStore
      * Applies one FeedSync decision. $event is null when the item vanished from the feed. $approve is the
      * publication authority's yes for a trusted feed's change; it never applies to a new event.
      *
-     * @param array{id: int, content_hash: string, status: string, event_id: int|null, open: bool, candidate_id: int|null, last_start_at: string|null}|null $item
+     * @param array{id: int, content_hash: string, status: string, event_id: int|null, open: bool, pending?: bool, candidate_id: int|null, last_start_at: string|null}|null $item
      * @return int|null the candidate created or revised, if any
      */
     public function apply(Source $source, string $key, ?FeedEvent $event, ?array $item, string $action, string $kind, string $now, bool $approve = false): ?int
     {
-        if ($action === FeedSync::TOUCH) {
+        if ($action === FeedSync::TOUCH || $action === FeedSync::HOLD) {
             return null;
         }
         $this->execute('START TRANSACTION');
@@ -390,7 +411,7 @@ class FeedStore
         $table = $this->table('adct_pi_source_items');
         $candidate = $candidateId === null ? 'NULL' : (string) $candidateId;
         $eventId = ($item['event_id'] ?? null) === null ? 'NULL' : (string) (int) $item['event_id'];
-        $starts = $event?->lastStartUtc === null ? 'NULL' : "'" . $event->lastStartUtc . "'";
+        $starts = $event?->lastEndUtc === null ? 'NULL' : "'" . $event->lastEndUtc . "'";
         if (preg_match("/\\A(NULL|'\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}')\\z/D", $starts) !== 1) {
             throw new RuntimeException('A feed item has an invalid start time.');
         }

@@ -42,7 +42,8 @@ final class FrontEndApprovalQueue
         private readonly ReviewQueueRepository $queue,
         CandidatePublisher $publisher,
         ReviewQueuePolicy $policy = new ReviewQueuePolicy(),
-        ?CandidateEditValidator $validator = null
+        ?CandidateEditValidator $validator = null,
+        private readonly ?RevertRequest $reverts = null
     ) {
         $this->review = new CandidateReview($queue, $publisher, $policy, $validator ?? new CandidateEditValidator());
     }
@@ -102,8 +103,9 @@ final class FrontEndApprovalQueue
     }
 
     /**
-     * Asks for the emailed revert link for one listed change. The revert itself happens over email,
-     * because it notifies the parish, so this POST never changes an event.
+     * Mails the dean the revert link for one listed change. The revert itself happens over email,
+     * because it notifies the parish, so this POST never changes an event. The page says the email is on its
+     * way only when it was queued.
      */
     public function handleRevertRequest(): void
     {
@@ -120,7 +122,9 @@ final class FrontEndApprovalQueue
         if ($scoped['reverted_at'] !== null && $scoped['reverted_at'] !== '') {
             CandidateReview::fail('That change has already been reverted.', 409);
         }
-        $this->redirect(['revert_requested' => $changeId]);
+        $parishId = (int) ($scoped['parish_id'] ?? 0) ?: null;
+        $sent = $this->reverts?->send($changeId, $parishId, $userId, $email) ?? false;
+        $this->redirect([$sent ? 'revert_requested' : 'revert_failed' => $changeId]);
     }
 
     /**
@@ -345,7 +349,7 @@ final class FrontEndApprovalQueue
         $referer = wp_get_referer();
 
         return is_string($referer) && $referer !== ''
-            ? remove_query_arg(['adct_pi_edit', 'changed', 'skipped', 'manual', 'saved', 'decision'], $referer)
+            ? remove_query_arg(['adct_pi_edit', 'changed', 'skipped', 'manual', 'saved', 'decision', 'revert_requested', 'revert_failed'], $referer)
             : home_url('/');
     }
 
@@ -360,7 +364,10 @@ final class FrontEndApprovalQueue
             );
         }
         if (isset($_GET['revert_requested'])) {
-            $notices[] = __('We have asked for a confirmation email before reverting that change.', 'adct-parish-intake');
+            $notices[] = __('We have emailed you a confirmation link. Open it to revert that change.', 'adct-parish-intake');
+        }
+        if (isset($_GET['revert_failed'])) {
+            $notices[] = __('The confirmation email could not be sent, so nothing was changed. Please try again shortly.', 'adct-parish-intake');
         }
         if (isset($_GET['saved'])) {
             $notices[] = __('Your changes were saved.', 'adct-parish-intake');

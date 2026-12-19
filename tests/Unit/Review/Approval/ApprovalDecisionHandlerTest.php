@@ -434,6 +434,27 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
         }
 
         /**
+         * Review finding: a reminder reaches approvers the original notice never did (a reviewer appointed later,
+         * a candidate whose notice mail was pruned), so its own queued mail row entitles its links.
+         */
+        public function testAnApproverWhoOnlyReceivedTheReminderMayDecide(): void
+        {
+            $tokens = new ActionTokenService(new DecisionTokenStore(), new DecisionClock());
+            $binding = $this->approvalBinding();
+            $database = $this->database();
+            $handler = $this->approve(approvalDatabase: $database);
+
+            $database->mailStatus[self::DEAN] = 'failed'; // the notice never went out
+            self::assertNull($handler->preview($binding), 'Without a notice or a reminder there is no action.');
+
+            $database->reminders[self::DEAN] = ['approval-reminder:' . self::CANDIDATE_ID . ':' . substr(hash('sha256', self::DEAN), 0, 24)];
+            self::assertNotNull($handler->preview($binding), 'A queued reminder carries valid links.');
+
+            $database->reminders[self::DEAN] = ['approval-reminder:' . (self::CANDIDATE_ID + 1) . ':' . substr(hash('sha256', self::DEAN), 0, 24)];
+            self::assertNull($handler->preview($binding), 'A reminder for another candidate does not.');
+        }
+
+        /**
          * A deanery approver is only a legitimate recipient if their notice
          * actually reached the mail queue. A valid token for someone who was
          * never notified is not a decision they were asked to make.
@@ -1034,6 +1055,13 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
         public array $mailStatus = [];
 
         /**
+         * Recipient => group keys of reminder mails that went out for them.
+         *
+         * @var array<string, list<string>>
+         */
+        public array $reminders = [];
+
+        /**
          * @param array<string, mixed> $candidate
          */
         public function __construct(array $candidate)
@@ -1208,12 +1236,22 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
                 $recipient = (string) ($arguments[1] ?? '');
 
                 foreach ($this->notices as $notice) {
-                    if ($notice['recipient'] === $recipient) {
-                        return ['status' => $this->mailStatus[$recipient] ?? $notice['status']];
+                    // The query keeps only notices whose mail is queued, sending or sent.
+                    if ($notice['recipient'] === $recipient
+                        && in_array($this->mailStatus[$recipient] ?? $notice['status'], ['queued', 'sending', 'sent'], true)) {
+                        return ['id' => 1];
                     }
                 }
 
                 return null;
+            }
+
+            // The reminder's own mail row, found by its group key alone (ApprovalSql::entitled).
+            if (str_contains($query, 'adct_pi_mail_queue')) {
+                $arguments = self::argumentsOf($query);
+
+                return in_array($arguments[1] ?? null, $this->reminders[(string) ($arguments[0] ?? '')] ?? [], true)
+                    ? ['id' => 2] : null;
             }
 
             return null;

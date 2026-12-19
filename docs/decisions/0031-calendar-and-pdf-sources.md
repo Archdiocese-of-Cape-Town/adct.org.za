@@ -14,7 +14,7 @@ Reading iCalendar well is not small: line folding, `TZID` and floating times, al
 - **Calendar sync by item.** One `source_items` row per `UID` (plus `RECURRENCE-ID` for a moved instance), with a content hash of the mapped fields. DTSTAMP and SEQUENCE are not in the hash: Google rewrites DTSTAMP on every export, and a SEQUENCE bump with the same content changes nothing a visitor sees. The rule is pure (`Core\Sources\FeedSync`):
   - new item → a `new` candidate, `awaiting_approval`, for review;
   - changed item → its candidate is revised in place while still undecided, otherwise an `update` candidate for the published event;
-  - `STATUS:CANCELLED` or vanished → the undecided candidate expires, or a `cancellation` candidate for the published event while it is still ahead;
+  - `STATUS:CANCELLED` or vanished → the undecided candidate expires, or a `cancellation` candidate for the published event until it is over (ADR 0034);
   - a feed that suddenly lists nothing is treated as broken: an error, and nothing is cancelled.
 - **Recurrence.** A rule our recurrence model accepts (`RRuleValidator`) is kept as `RRULE`, with `EXDATE`/`RDATE` and moved instances excluded. Any other rule (for example `FREQ=HOURLY`) is expanded into single dates for 120 days, at most 60 dates, with a note asking the reviewer to check them. The window starts on the 1st of the current month, so the dates (and so the hash) change monthly, not on every daily poll.
 - **Time zones.** `TZID` is honoured, `Z` is UTC, and floating times use the site zone (Africa/Johannesburg). All-day `DTEND` is exclusive in iCalendar and inclusive in our model.

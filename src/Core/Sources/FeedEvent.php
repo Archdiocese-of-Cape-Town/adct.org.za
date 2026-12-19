@@ -14,7 +14,7 @@ final class FeedEvent
      * @param array<string, mixed> $fields candidate fields (title, event_date, ...)
      * @param array<string, mixed> $recurrence ['rrule' => ...] or []
      * @param list<string> $notes shown to the reviewer
-     * @param string|null $lastStartUtc the start of its last occurrence ('Y-m-d H:i:s' UTC), or null for a series with no end in sight
+     * @param string|null $lastEndUtc when its last occurrence is over ('Y-m-d H:i:s' UTC; for an all-day event the end of its last day in the site's time zone), or null for a series with no end in sight
      */
     public function __construct(
         public readonly string $key,
@@ -23,7 +23,7 @@ final class FeedEvent
         public readonly bool $cancelled,
         public readonly array $fields,
         public readonly array $recurrence,
-        public readonly ?string $lastStartUtc,
+        public readonly ?string $lastEndUtc,
         public readonly array $notes = []
     ) {
     }

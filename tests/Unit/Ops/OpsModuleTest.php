@@ -23,6 +23,7 @@ final class OpsModuleTest extends TestCase
             namespace {
                 class WP_User
                 {
+                    public string $user_email = '';
                     public function __construct(public int $ID = 0, public array $roles = [], public array $caps = []) {}
                 }
                 define('DAY_IN_SECONDS', 86400);
@@ -42,6 +43,7 @@ final class OpsModuleTest extends TestCase
             namespace ADCT\ParishIntake\Ops {
                 function get_userdata(int $id): ?\WP_User { return $GLOBALS['ops_users'][$id] ?? null; }
                 function wp_get_current_user(): \WP_User { return $GLOBALS['ops_current'] ?? new \WP_User(); }
+                function get_current_user_id(): int { return (int) (($GLOBALS['ops_current'] ?? null)?->ID ?? 0); }
             }
             PHP);
     }
@@ -100,6 +102,33 @@ final class OpsModuleTest extends TestCase
 
         self::assertSame(90 * 86400, (new OpsModule())->authCookieExpiration(60, 1));
         self::assertSame(7 * 86400, (new OpsModule())->authCookieExpiration(60, 2));
+    }
+
+    /** Review finding: an account's email is its scope key, so a portal-only account may not change it for itself. */
+    public function testAPortalOnlyAccountCanNotChangeItsOwnEmailButAnAdministratorCan(): void
+    {
+        $contact = new \WP_User(1, ['parish_contact']);
+        $contact->user_email = 'office@example.test';
+        $staff = new \WP_User(2, ['editor', 'parish_contact']);
+        $staff->user_email = 'staff@example.test';
+        $admin = new \WP_User(9, ['administrator']);
+        $GLOBALS['ops_users'] = [1 => $contact, 2 => $staff, 9 => $admin];
+        $module = new OpsModule();
+        $change = ['user_email' => 'office@parish-y.test', 'display_name' => 'New name'];
+
+        $GLOBALS['ops_current'] = $contact;
+        $own = $module->keepPortalAccountEmail($change, true, 1);
+        self::assertSame('office@example.test', $own['user_email'], 'The stored address is kept.');
+        self::assertSame('New name', $own['display_name'], 'Other fields still save.');
+
+        $GLOBALS['ops_current'] = $admin;
+        self::assertSame($change, $module->keepPortalAccountEmail($change, true, 1), 'An administrator may edit a contact.');
+
+        $GLOBALS['ops_current'] = $staff;
+        self::assertSame(['user_email' => 'x@example.test'], $module->keepPortalAccountEmail(['user_email' => 'x@example.test'], true, 2), 'Staff keep their own rights.');
+
+        $GLOBALS['ops_current'] = $contact;
+        self::assertSame($change, $module->keepPortalAccountEmail($change, false, null), 'Creating an account is not a change.');
     }
 
     public function testTheAdminBarIsHiddenOnlyForPortalUsersWithoutEditingRights(): void

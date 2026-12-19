@@ -34,11 +34,14 @@ final class RetentionCleanupJob extends Job
     private Closure $settings;
     private Closure $passwordResolver;
     private Closure $mailboxFactory;
+    private ?Closure $failureRecorder;
 
     /**
      * @param callable(): RetentionSettings $settings
      * @param callable(MailboxSettings): string $passwordResolver
      * @param callable(MailboxSettings, string): MailboxInterface $mailboxFactory
+     * @param (callable(MailboxSettings, string): void)|null $failureRecorder told when one mailbox's cleanup fails, so the
+     *        failure can be shown on that mailbox (not wired yet: today it is only logged)
      */
     public function __construct(
         private RetentionStore $store,
@@ -48,7 +51,8 @@ final class RetentionCleanupJob extends Job
         callable $passwordResolver,
         callable $mailboxFactory,
         private ClockInterface $clock,
-        private int $batchSize = 25
+        private int $batchSize = 25,
+        ?callable $failureRecorder = null
     ) {
         if ($batchSize < 1) {
             throw new InvalidArgumentException('The retention cleanup batch size must be positive.');
@@ -58,6 +62,7 @@ final class RetentionCleanupJob extends Job
         $this->settings = Closure::fromCallable($settings);
         $this->passwordResolver = Closure::fromCallable($passwordResolver);
         $this->mailboxFactory = Closure::fromCallable($mailboxFactory);
+        $this->failureRecorder = $failureRecorder === null ? null : Closure::fromCallable($failureRecorder);
     }
 
     public function isDue(DateTimeImmutable $now, JobState $state): bool
@@ -130,18 +135,37 @@ final class RetentionCleanupJob extends Job
         return count($ids) === $this->batchSize ? max($ids) : null;
     }
 
-    /** Deletes one batch of receipt-owned mail from one mailbox; the cursor is the source id to work on next. */
+    /**
+     * Deletes one batch of receipt-owned mail from one mailbox; the cursor is the source id to work on next. A mailbox
+     * that fails (no password, unreachable, unreadable folder) is recorded and passed over, so the mailboxes after it are
+     * still pruned; it is tried again from the start on the next daily run.
+     */
     private function pruneProcessedFolder(RetentionSettings $settings, int $sourceId): ?int
     {
         $mailboxes = $this->mailboxes->findActiveMailboxes();
         usort($mailboxes, static fn (MailboxSettings $a, MailboxSettings $b): int => $a->sourceId <=> $b->sourceId);
         $candidates = array_values(array_filter($mailboxes, static fn (MailboxSettings $m): bool => $m->sourceId >= $sourceId));
 
-        if ($candidates === []) {
-            return null;
+        foreach ($candidates as $index => $candidate) {
+            try {
+                if ($this->pruneMailbox($candidate, $settings) === $this->batchSize) {
+                    return $candidate->sourceId; // more may be left in this mailbox
+                }
+            } catch (Throwable $failure) {
+                $this->recordMailboxFailure($candidate, $failure);
+            }
+
+            if (isset($candidates[$index + 1])) {
+                return $candidates[$index + 1]->sourceId;
+            }
         }
 
-        $settingsForMailbox = $candidates[0];
+        return null;
+    }
+
+    /** @return int how many messages this batch found to delete */
+    private function pruneMailbox(MailboxSettings $settingsForMailbox, RetentionSettings $settings): int
+    {
         $password = ($this->passwordResolver)($settingsForMailbox);
 
         if (! is_string($password) || trim($password) === '') {
@@ -183,11 +207,23 @@ final class RetentionCleanupJob extends Job
             $mailbox->close();
         }
 
-        if (count($uids) === $this->batchSize) {
-            return $settingsForMailbox->sourceId;
+        return count($uids);
+    }
+
+    private function recordMailboxFailure(MailboxSettings $mailbox, Throwable $failure): void
+    {
+        $message = 'Processed-folder cleanup failed: ' . ($failure instanceof RuntimeException ? $failure->getMessage() : get_class($failure));
+        error_log('[ADCT Parish Intake] Retention cleanup skipped mailbox source ' . $mailbox->sourceId . ' (' . get_class($failure) . ').');
+
+        if ($this->failureRecorder === null) {
+            return;
         }
 
-        return isset($candidates[1]) ? $candidates[1]->sourceId : null;
+        try {
+            ($this->failureRecorder)($mailbox, $message);
+        } catch (Throwable) {
+            // Recording is best effort; it must not stop the other mailboxes.
+        }
     }
 
     private function enabled(string $phase, RetentionSettings $settings): bool

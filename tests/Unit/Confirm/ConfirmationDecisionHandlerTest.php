@@ -67,12 +67,21 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
         /** @var list<int> */
         private array $published = [];
 
+        /** @var list<int> every publish attempted, including those that failed */
+        private array $attempted = [];
+
+        /** @var list<int> candidate ids whose publication throws */
+        private array $failing = [];
+
+        /** @var list<array<string, mixed>> further drafts of the same message */
+        private array $otherDrafts = [];
+
         private MemoryTokenStore $tokens;
 
         protected function setUp(): void
         {
             $this->tokens = new MemoryTokenStore();
-            $this->candidate = ['id' => '7', 'message_id' => '901', 'parish_id' => '11', 'status' => 'draft', 'match_kind' => 'new', 'fields' => '{"title":"Harvest lunch","parish_id":11}', 'notes' => '[]'];
+            $this->candidate = ['id' => '7', 'message_id' => '901', 'parish_id' => '11', 'status' => 'draft', 'match_kind' => 'new', 'fields' => '{"title":"Harvest lunch","event_date":"2027-03-07","parish_id":11}', 'notes' => '[]'];
             $this->message = ['confirmation_status' => 'queued', 'sender_email' => self::SENDER, 'auth_results' => null];
             $GLOBALS['adct_test_confirm_users'] = [self::SENDER => new \WP_User(101, self::SENDER)];
             $GLOBALS['adct_test_confirm_caps'] = [101 => [Capabilities::APPROVE_DEANERY]];
@@ -139,6 +148,16 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
             yield 'a change, not a new event' => [static function (self $test): void {
                 $test->candidate['match_kind'] = 'update';
             }];
+            // Review finding 13: a self-approval commits before publishing, so it must be able to publish.
+            yield 'no readable date' => [static function (self $test): void {
+                $test->candidate['fields'] = '{"title":"Harvest lunch","parish_id":11}';
+            }];
+            yield 'a date that could not be read' => [static function (self $test): void {
+                $test->candidate['notes'] = '["unparsed_date_candidate:next Sunday week"]';
+            }];
+            yield 'no title' => [static function (self $test): void {
+                $test->candidate['fields'] = '{"event_date":"2027-03-07","parish_id":11}';
+            }];
             yield 'match still needs review' => [static function (self $test): void {
                 $test->candidate['fields'] = '{"title":"Harvest lunch","match_review_required":true}';
             }];
@@ -191,6 +210,94 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
             foreach ($this->tokens->records as $record) {
                 self::assertNull($record->usedAt);
             }
+        }
+
+        /**
+         * Review findings 4 and 14: the Confirm and Deny links of a reviewer's Resend work even though the original
+         * preview was never delivered (suppressed, failed or pruned), which is the usual reason to resend.
+         */
+        public function testALinkFromAResendWorksWhenTheOriginalPreviewWasNeverDelivered(): void
+        {
+            foreach (['failed', 'suppressed', null] as $status) {
+                $this->setUp();
+                $this->message['confirmation_status'] = $status;
+                $this->queued = [
+                    ['status' => 'failed', 'recipient' => self::SENDER, 'group_key' => 'confirmation:901'],
+                    ['status' => 'queued', 'recipient' => self::SENDER, 'group_key' => 'confirmation-resend:7:20261012091500'],
+                ];
+                $this->writes = [];
+
+                $this->confirm();
+
+                self::assertStringContainsString('"awaiting_approval"', $this->write('UPDATE'), (string) $status);
+            }
+            $this->setUp();
+            $this->message['confirmation_status'] = 'failed';
+            $this->queued = [['status' => 'sent', 'recipient' => self::SENDER, 'group_key' => 'confirmation-resend:7:20261012091500']];
+            $outcome = $this->handler(ActionTokenPurpose::DENY)->performAtomic($this->binding(ActionTokenPurpose::DENY), $this->token(ActionTokenPurpose::DENY), $this->service(), 'Wrong date');
+            self::assertSame('Your decision has been recorded. Thank you.', $outcome->message);
+        }
+
+        /** The resend stands in for the original only for its own candidate, address and delivery. */
+        public function testAResendDoesNotVouchForAnotherCandidateAddressOrAFailedMail(): void
+        {
+            $failedOriginal = ['status' => 'failed', 'recipient' => self::SENDER, 'group_key' => 'confirmation:901'];
+            foreach ([
+                'another candidate' => ['status' => 'queued', 'recipient' => self::SENDER, 'group_key' => 'confirmation-resend:8:20261012091500'],
+                'a prefix of another id' => ['status' => 'queued', 'recipient' => self::SENDER, 'group_key' => 'confirmation-resend:70:20261012091500'],
+                'another address' => ['status' => 'queued', 'recipient' => 'other@example.test', 'group_key' => 'confirmation-resend:7:20261012091500'],
+                'a failed resend' => ['status' => 'failed', 'recipient' => self::SENDER, 'group_key' => 'confirmation-resend:7:20261012091500'],
+                'a suppressed resend' => ['status' => 'suppressed', 'recipient' => self::SENDER, 'group_key' => 'confirmation-resend:7:20261012091500'],
+            ] as $case => $resend) {
+                $this->setUp();
+                $this->message['confirmation_status'] = 'failed';
+                $this->queued = [$failedOriginal, $resend];
+                $this->writes = [];
+                try {
+                    $this->confirm();
+                    self::fail('Accepted: ' . $case);
+                } catch (DomainException $refusal) {
+                    self::assertSame('This event does not have a deliverable confirmation preview.', $refusal->getMessage(), $case);
+                }
+                self::assertSame(['START TRANSACTION', 'ROLLBACK'], $this->writes, $case);
+            }
+        }
+
+        /**
+         * Review finding 13: a Confirm-all of several self-approved drafts publishes every draft that can, and
+         * replaying the link finishes whatever is left.
+         */
+        public function testOneDraftThatCannotPublishDoesNotStopTheOthersOfAConfirmAll(): void
+        {
+            $this->otherDrafts = [['id' => '8', 'status' => 'draft'] + $this->candidate, ['id' => '9', 'status' => 'draft'] + $this->candidate];
+            $this->failing = [7];
+            $previousLog = ini_set('error_log', '/dev/null');
+            $binding = new ActionTokenBinding(ActionTokenPurpose::CONFIRM, 'inbound_message', 901, self::SENDER);
+            $token = $this->service()->issue($binding)->token();
+
+            try {
+                $this->handler(ActionTokenPurpose::CONFIRM)->performAtomic($binding, $token, $this->service(), '');
+                self::fail('The failed publication was not reported.');
+            } catch (DomainException $failure) {
+                self::assertStringContainsString('The candidate event is invalid', $failure->getMessage());
+            }
+
+            self::assertSame([7, 8, 9], $this->attempted);
+            self::assertSame([8, 9], $this->published);
+            self::assertSame('COMMIT', $this->writes[array_key_last($this->writes)], 'the confirmations themselves are committed');
+
+            $this->attempted = $this->published = [];
+            $stranded = fn (string $id): array => ['id' => $id, 'status' => 'awaiting_approval', 'approved_by' => self::SENDER, 'confirmed_by' => self::SENDER, 'approved_via' => 'self'] + $this->candidate;
+            $this->candidate = $stranded('7');
+            $this->otherDrafts = [$stranded('8')];
+            try {
+                $this->handler(ActionTokenPurpose::CONFIRM)->recover($binding);
+                self::fail('The failed publication was not reported on recovery.');
+            } catch (DomainException) {
+            }
+            self::assertSame([7, 8], $this->attempted);
+            self::assertSame([8], $this->published);
+            ini_set('error_log', (string) $previousLog);
         }
 
         /** ADR 0029: a fresh preview after a reply from another verified contact may be confirmed by that contact. */
@@ -313,7 +420,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
             $database->method('prefix')->willReturn('wp_');
             $database->method('prepare')->willReturnCallback(static fn (string $sql, mixed ...$args): string => $sql . ' ' . json_encode($args));
             $database->method('lastError')->willReturn('');
-            $database->method('getResults')->willReturnCallback(fn (string $sql): array => str_contains($sql, 'mail_queue') ? $this->queued : [$this->candidate]);
+            $database->method('getResults')->willReturnCallback(fn (string $sql): array => str_contains($sql, 'mail_queue') ? $this->queued : [$this->candidate, ...$this->otherDrafts]);
             $database->method('getRow')->willReturnCallback(fn (string $sql): ?array => match (true) {
                 str_contains($sql, 'inbound_messages') => $this->message,
                 str_contains($sql, 'parish_id = %d') => $this->verifiedContact ? ['id' => 1] : null,
@@ -332,6 +439,10 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
             ));
             $store = $this->createStub(PublicationStore::class);
             $store->method('publish')->willReturnCallback(function (int $id): int {
+                $this->attempted[] = $id;
+                if (in_array($id, $this->failing, true)) {
+                    throw new DomainException('The candidate event is invalid: test');
+                }
                 $this->published[] = $id;
 
                 return 34;

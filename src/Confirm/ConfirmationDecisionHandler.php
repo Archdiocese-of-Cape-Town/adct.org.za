@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Confirm;
 
 use ADCT\ParishIntake\Core\Review\AiFilledFields;
+use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
@@ -50,7 +51,8 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
         private readonly DatabaseConnection $database,
         private readonly ApprovalRouteResolver $routes,
         private readonly CandidatePublisher $publisher,
-        private readonly ClockInterface $clock
+        private readonly ClockInterface $clock,
+        private readonly ReviewQueuePolicy $policy = new ReviewQueuePolicy()
     ) {
         if (! in_array($action, [ActionTokenPurpose::CONFIRM, ActionTokenPurpose::DENY], true)) {
             throw new LogicException('Only confirmation and denial can use this handler.');
@@ -254,11 +256,15 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
         $original = array_values(array_filter($mails, static fn (array $mail): bool => ($mail['group_key'] ?? null) === 'confirmation:' . $messageId));
         $toRecipient = array_filter($mails, static fn (array $mail): bool => $deliverable($mail)
             && strcasecmp((string) ($mail['recipient'] ?? ''), $binding->email) === 0);
+        // #176: a reviewer's Resend is a fresh preview of this one candidate. When it is deliverably queued to
+        // the link's own address it stands in for the original, which is usually why it was resent.
+        $resent = $this->deliverableResend((int) ($row['id'] ?? 0), $binding->email, $deliverable);
+        $originalDelivered = in_array($message['confirmation_status'] ?? null, ['queued', 'sent'], true)
+            && count($original) === 1
+            && $deliverable($original[0]);
         if (
-            ! in_array($message['confirmation_status'] ?? null, ['queued', 'sent'], true)
-            || count($original) !== 1
-            || ! $deliverable($original[0])
-            || $toRecipient === []
+            ! ($originalDelivered || $resent)
+            || ($toRecipient === [] && ! $resent)
             || ! in_array($row['match_kind'] ?? null, ['new', 'update', 'cancellation', 'postponement'], true)
         ) {
             throw new DomainException('This event does not have a deliverable confirmation preview.');
@@ -287,8 +293,54 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
                 && ($row['match_kind'] ?? null) === 'new'
                 && empty($fields['match_review_required'])
                 && strcasecmp($sender, $binding->email) === 0
+                && $this->readyToPublish($row, $fields)
                 && $this->isActiveApprover($parishId, $binding->email),
         ];
+    }
+
+    /**
+     * Whether a resend of exactly this candidate's confirmation is deliverably queued to this address.
+     *
+     * @param callable(array<string, mixed>): bool $deliverable
+     */
+    private function deliverableResend(int $candidateId, string $email, callable $deliverable): bool
+    {
+        if ($candidateId < 1) {
+            return false;
+        }
+        $prefix = 'confirmation-resend:' . $candidateId . ':';
+        foreach ($this->rows($this->database->prepare(
+            'SELECT status, recipient, group_key FROM ' . $this->table('adct_pi_mail_queue')
+            . ' WHERE group_key LIKE %s AND recipient = %s ORDER BY id DESC LIMIT 20',
+            $prefix . '%',
+            strtolower($email)
+        )) as $mail) {
+            if (str_starts_with((string) ($mail['group_key'] ?? ''), $prefix) && $deliverable($mail)
+                && strcasecmp((string) ($mail['recipient'] ?? ''), $email) === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A self-approval commits before publishing, so it is offered only when the event could publish now: a
+     * title and a readable date (the publisher refuses an event without both). Otherwise the confirmation goes
+     * to a reviewer like any other, who can edit it or acknowledge the unread date.
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $fields
+     */
+    private function readyToPublish(array $row, array $fields): bool
+    {
+        foreach (['title', 'event_date'] as $key) {
+            if (! is_string($fields[$key] ?? null) || trim($fields[$key]) === '') {
+                return false;
+            }
+        }
+
+        return ! $this->policy->hasUnresolvedDate($row);
     }
 
     /**
@@ -360,11 +412,24 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
      */
     private function publish(array $ids): array
     {
-        return array_map(function (int $id): string {
-            $url = get_permalink($this->publisher->publish($id));
+        $urls = [];
+        $failure = null;
+        foreach ($ids as $id) {
+            // One draft that cannot publish must not keep the others of a Confirm-all from publishing.
+            try {
+                $url = get_permalink($this->publisher->publish($id));
+                $urls[] = is_string($url) && $url !== '' ? $url : throw new RuntimeException('The published event permalink is unavailable.');
+            } catch (Throwable $error) {
+                error_log('[ADCT Parish Intake] Self-approved candidate ' . $id . ' was not published (' . get_class($error) . ').');
+                $failure ??= $error;
+            }
+        }
+        if ($failure !== null) {
+            // The rest are published; replaying the link runs recover() for whatever is left.
+            throw $failure;
+        }
 
-            return is_string($url) && $url !== '' ? $url : throw new RuntimeException('The published event permalink is unavailable.');
-        }, array_values($ids));
+        return $urls;
     }
 
     /** @return list<array<string, mixed>> */

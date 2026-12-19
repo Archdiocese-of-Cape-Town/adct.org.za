@@ -258,6 +258,51 @@ final class ImapEngineMailboxTest extends TestCase
         );
     }
 
+    /** @return array<string, array{int}> The advertised RFC822.SIZE, as an estimate that is off by some bytes. */
+    public static function inexactAdvertisedSizes(): array
+    {
+        return ['estimate too small' => [-7], 'estimate too large' => [9]];
+    }
+
+    #[DataProvider('inexactAdvertisedSizes')]
+    public function testFetchAcceptsABodyWhoseLengthDiffersFromTheAdvertisedSize(int $difference): void
+    {
+        $raw = "From: notices@example.test\r\nSubject: Exchange mail\r\n\r\nA raw body.\r\n";
+        $advertised = strlen($raw) + $difference;
+        $transport = $this->scripted(
+            $this->successfulHandshake()
+            . "A0003 OK SELECT completed\r\n"
+            . sprintf('* 1 FETCH (UID 42 RFC822.SIZE %d INTERNALDATE "07-Oct-2026 09:30:00 +0200" FLAGS ())', $advertised)
+            . "\r\nA0004 OK FETCH metadata completed\r\n"
+            . sprintf('* 1 FETCH (UID 42 RFC822.SIZE %d INTERNALDATE "07-Oct-2026 09:30:00 +0200" FLAGS () BODY[] {%d}', $advertised, strlen($raw))
+            . "\r\n" . $raw . ")\r\nA0005 OK FETCH body completed\r\n"
+        );
+        $mailbox = $this->open($this->config(), $transport);
+
+        $message = $mailbox->fetch(42);
+
+        self::assertSame($raw, $message->raw);
+        self::assertSame(strlen($raw), $message->size, 'The size is the length actually received.');
+    }
+
+    public function testTheLimitIsEnforcedOnTheReceivedLengthWhenTheAdvertisedSizeUnderstatesIt(): void
+    {
+        $raw = str_repeat('x', 30);
+        $transport = $this->scripted(
+            $this->successfulHandshake()
+            . "A0003 OK SELECT completed\r\n"
+            . "* 1 FETCH (UID 45 RFC822.SIZE 10 INTERNALDATE \"07-Oct-2026 09:30:00 +0200\" FLAGS ())\r\n"
+            . "A0004 OK FETCH metadata completed\r\n"
+            . "* 1 FETCH (UID 45 RFC822.SIZE 10 INTERNALDATE \"07-Oct-2026 09:30:00 +0200\" FLAGS () BODY[] {30}\r\n"
+            . $raw
+            . ")\r\nA0005 OK FETCH body completed\r\n"
+        );
+        $mailbox = $this->open($this->config(maxMessageSizeBytes: 20), $transport);
+
+        $this->expectException(MessageTooLarge::class);
+        $mailbox->fetch(45);
+    }
+
     public function testOversizedMessageIsRejectedBeforeItsBodyIsFetched(): void
     {
         $transport = $this->scripted(

@@ -109,6 +109,22 @@ final class RetentionCleanupJobTest extends TestCase
         self::assertSame('body 2', $this->database->messages[2]['body_text']);
     }
 
+    /**
+     * Review finding: only four statuses counted as live, so a candidate waiting for a reviewer's duplicate decision (or a
+     * failed one awaiting retry) lost its raw message and poster image. A duplicate nobody can decide does not hold files.
+     */
+    public function testRawCleanupKeepsFilesForEveryCandidateAPersonCanStillDecideOrRetry(): void
+    {
+        foreach ([1, 2, 3, 4, 5] as $id) {
+            $this->database->message($id, 'parsed');
+        }
+        $this->database->candidates = [1 => ['duplicate'], 2 => ['failed'], 3 => ['duplicate_unlisted'], 4 => ['published', 'rejected', 'expired', 'superseded'], 5 => ['approved']];
+
+        self::assertTrue($this->job(RetentionSettings::fromValues('1', '30', '0', '30'))->processNext(null)?->isComplete());
+
+        self::assertSame([3, 4], $this->database->cleared());
+    }
+
     public function testRawCleanupBatchesAndResumesFromItsCheckpoint(): void
     {
         foreach ([1, 2, 3] as $id) {
@@ -266,6 +282,69 @@ final class RetentionCleanupJobTest extends TestCase
         self::assertSame([50, 300], $this->mailbox->uidsByFolder['Processed']);
         self::assertSame([300], $this->processed->discardedUids);
         self::assertSame([], $this->processed->records);
+    }
+
+    /**
+     * Review finding: the lowest-numbered mailbox was always worked on first, and an exception from it (no password,
+     * unreachable server) ended the whole job with the checkpoint unchanged, so no later mailbox was ever pruned.
+     */
+    public function testAMailboxThatFailsIsRecordedAndTheOthersAreStillPruned(): void
+    {
+        $broken = new MailboxSettings('No password', 'imap.example.test', 993, MailboxEncryption::SSL, 'a@example.test', 'INBOX', 'Processed', 30 * 1024 * 1024, true, 1, 1);
+        $down = new MailboxSettings('Unreachable', 'imap2.example.test', 993, MailboxEncryption::SSL, 'b@example.test', 'INBOX', 'Processed', 30 * 1024 * 1024, true, 2, 2);
+        $good = new MailboxSettings('Working', 'imap3.example.test', 993, MailboxEncryption::SSL, 'c@example.test', 'INBOX', 'Processed', 30 * 1024 * 1024, true, 3, 3);
+        $this->mailboxes = [$good, $broken, $down];
+        $this->mailbox = new RetentionMailbox(['Processed' => [150]]);
+        $this->processed->add($good, 17, 150, new DateTimeImmutable('2026-08-01T00:00:00+00:00'));
+        $failures = [];
+        $job = new RetentionCleanupJob(
+            $this->store(),
+            $this->processed,
+            new RetentionMailboxSettingsStore($this->mailboxes),
+            static fn (): RetentionSettings => RetentionSettings::fromValues('0', '30', '1', '30'),
+            static fn (MailboxSettings $mailbox): string => $mailbox->sourceId === 1 ? '' : 'password',
+            function (MailboxSettings $mailbox): MailboxInterface {
+                if ($mailbox->sourceId === 2) {
+                    throw new RuntimeException('Connection refused.');
+                }
+
+                return $this->mailbox;
+            },
+            new RetentionTestClock(),
+            25,
+            static function (MailboxSettings $mailbox, string $message) use (&$failures): void {
+                $failures[$mailbox->sourceId] = $message;
+            }
+        );
+
+        $result = $job->processNext(null);
+        while ($result !== null && ! $result->isComplete()) {
+            $result = $job->processNext($result->checkpoint());
+        }
+
+        self::assertTrue($result?->isComplete());
+        self::assertSame([150], $this->mailbox->deleted['Processed'], 'the working mailbox was pruned after the two that failed');
+        self::assertSame([
+            1 => 'Processed-folder cleanup failed: No mailbox password is configured.',
+            2 => 'Processed-folder cleanup failed: Connection refused.',
+        ], $failures);
+    }
+
+    public function testAFailingLastMailboxEndsThePhaseWithoutAnError(): void
+    {
+        $this->mailbox([150]);
+        $job = new RetentionCleanupJob(
+            $this->store(),
+            $this->processed,
+            new RetentionMailboxSettingsStore($this->mailboxes),
+            static fn (): RetentionSettings => RetentionSettings::fromValues('0', '30', '1', '30'),
+            static fn (MailboxSettings $mailbox): string => '',
+            fn (): MailboxInterface => $this->mailbox,
+            new RetentionTestClock()
+        );
+
+        self::assertTrue($job->processNext(null)?->isComplete(), 'recorded in the log, retried at the next daily run');
+        self::assertSame([], $this->mailbox->deleted);
     }
 
     public function testADoneCheckpointCompletesAndTheNextDailyRunDoesTheWork(): void
@@ -519,10 +598,14 @@ final class RetentionTestDatabase extends DatabaseConnection
         return $this->lastError;
     }
 
-    /** @param list<mixed> $arguments floor, received cutoff, raw-path pattern, three statuses, four candidate statuses */
+    /**
+     * @param list<mixed> $arguments floor, received cutoff, raw-path pattern, three statuses, five live candidate statuses,
+     *        then 'duplicate'. A candidate listed as 'duplicate' is one the review queue shows; 'duplicate_unlisted' is
+     *        an unchanged repeat nobody will decide (the store's JSON check), which never keeps files.
+     */
     private function expired(int $id, array $arguments): bool
     {
-        [$floor, $receivedCutoff, $pattern, $s1, $s2, $s3, $c1, $c2, $c3, $c4] = $arguments;
+        [$floor, $receivedCutoff, $pattern, $s1, $s2, $s3, $c1, $c2, $c3, $c4, $c5, $duplicate] = $arguments;
         $message = $this->messages[$id] ?? null;
 
         return $message !== null
@@ -531,7 +614,7 @@ final class RetentionTestDatabase extends DatabaseConnection
             && $message['raw_path'] !== null
             && preg_match('/' . $pattern . '/', $message['raw_path']) === 1
             && in_array($message['status'], [$s1, $s2, $s3], true)
-            && array_intersect($this->candidates[$id] ?? [], [$c1, $c2, $c3, $c4]) === [];
+            && array_intersect($this->candidates[$id] ?? [], [$c1, $c2, $c3, $c4, $c5, $duplicate]) === [];
     }
 
     private function fails(string $query): bool

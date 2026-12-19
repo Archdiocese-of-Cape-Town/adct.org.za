@@ -72,6 +72,7 @@ final class RevertChangeHandler extends ChangeRemedyHandler
     {
         $before = (array) $this->before($row);
         $replaced = $this->snapshot($eventId); // read first: afterwards both states look the same
+        $this->refuseIfEditedSince($row, $replaced);
         $this->savePost($eventId, [
             'post_status' => (string) ($before['status'] ?? 'publish'),
             'post_title' => (string) ($before['title'] ?? ''),
@@ -101,8 +102,83 @@ final class RevertChangeHandler extends ChangeRemedyHandler
         )) !== 1) {
             throw new DomainException('Someone else has already reverted this change.');
         }
+        $this->restoreCandidateStates($eventId, (int) ($row['candidate_id'] ?? 0), (int) ($before['meta']['source_candidate_id'] ?? 0), $now);
         $this->recordChange($eventId, (int) ($row['candidate_id'] ?? 0) ?: null, $binding->email, 'revert', $replaced, $this->snapshot($eventId), $now);
         $this->audit($binding->email, 'change_reverted', $binding->subjectId, ['role' => $role, 'event_id' => $eventId], $now);
+    }
+
+    /**
+     * wp-admin edits write no trail row, so the trail alone cannot say the event moved on. The event must
+     * still be exactly what this change left; otherwise restoring the old snapshot would silently throw the
+     * later edit away (the replaced state is kept only in the revert row, which has no undo link).
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $current
+     */
+    private function refuseIfEditedSince(array $row, array $current): void
+    {
+        $after = ChangeDiff::decode($row['after_payload'] ?? null);
+        if (! $after['ok']) {
+            throw new DomainException('This change did not record the state it left, so it cannot be checked that the event is unchanged since. Edit the event directly instead.');
+        }
+        if (self::canonical($after['snapshot']) === self::canonical($current)) {
+            return;
+        }
+        $fields = array_map(static fn (array $f): string => $f['label'], ChangeDiff::rows($after['snapshot'], $current));
+        throw new DomainException(
+            'The event has been edited since this change' . ($fields === [] ? '' : ' (' . implode(', ', $fields) . ')')
+            . ', so reverting would discard those edits. Nothing was reverted. Edit the event directly instead.'
+        );
+    }
+
+    /**
+     * Snapshot normalised for comparison: through JSON (as the trail stored it), keys sorted, event types as a set.
+     *
+     * @param array<string, mixed> $snapshot
+     */
+    private static function canonical(array $snapshot): string
+    {
+        $snapshot = json_decode((string) json_encode($snapshot, JSON_UNESCAPED_UNICODE), true);
+        $terms = $snapshot['event_type_term_ids'] ?? [];
+        if (is_array($terms)) {
+            $terms = array_map('intval', $terms);
+            sort($terms);
+            $snapshot['event_type_term_ids'] = $terms;
+        }
+        $sort = static function (mixed $value) use (&$sort): mixed {
+            if (! is_array($value)) {
+                return $value;
+            }
+            $value = array_map($sort, $value);
+            if (! array_is_list($value)) {
+                ksort($value);
+            }
+            return $value;
+        };
+
+        return (string) json_encode($sort($snapshot), JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Keep the candidate states consistent with the restored event: the candidate whose change was undone no
+     * longer describes the live event, and the one the event is restored to does again. Intake matching accepts a
+     * published candidate only while it is the event's source_candidate_id, so exactly one must be published.
+     */
+    private function restoreCandidateStates(int $eventId, int $revertedCandidateId, int $restoredCandidateId, string $now): void
+    {
+        $candidates = $this->table('adct_pi_event_candidates');
+        if ($revertedCandidateId > 0 && $revertedCandidateId !== $restoredCandidateId) {
+            $this->exec($this->database->prepare(
+                "UPDATE {$candidates} SET status = %s, updated_at = %s WHERE id = %d AND status = %s AND match_event_id = %d",
+                'superseded', $now, $revertedCandidateId, 'published', $eventId
+            ));
+        }
+        if ($restoredCandidateId > 0 && $restoredCandidateId !== $revertedCandidateId) {
+            $this->exec($this->database->prepare(
+                "UPDATE {$candidates} SET status = %s, updated_at = %s WHERE id = %d AND status = %s AND match_event_id = %d",
+                'published', $now, $restoredCandidateId, 'superseded', $eventId
+            ));
+        }
     }
 
     protected function wasRecoveredBy(array $row, ActionTokenBinding $binding): bool

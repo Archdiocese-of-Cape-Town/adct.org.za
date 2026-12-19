@@ -638,8 +638,12 @@ final class ReviewQueueRepository
     }
 
     /**
-     * Whether an approved-but-unpublished candidate may be retried by this caller: its approver, or a
-     * dean of the same deanery when a dean (or self-approval) approved it.
+     * Whether an approved-but-unpublished candidate may be retried by this caller: its approver, a dean of
+     * the same deanery when a dean (or self-approval) approved it, or anyone in scope for a portal contact
+     * change (its "approver" is the submitting contact, who has no queue; the publisher re-checks the
+     * authority live). It deliberately does not read `decided_at`: a self-approval and a contact change
+     * record `approved_*` but never `decided_*`, and a failed publication of either would otherwise be
+     * stranded with no screen able to retry it.
      *
      * @return array{string, list<int|string>}
      */
@@ -647,8 +651,8 @@ final class ReviewQueueRepository
     {
         return [
             "CASE WHEN c.status = 'awaiting_approval' AND c.approved_by IS NOT NULL "
-            . "AND TRIM(c.approved_by) <> '' AND c.decided_at IS NOT NULL "
-            . "AND (LOWER(c.approved_by) = LOWER(%s) "
+            . "AND TRIM(c.approved_by) <> '' "
+            . "AND (LOWER(c.approved_by) = LOWER(%s) OR c.approved_via = 'contact_change' "
             . "OR (c.approved_via IN ('dean', 'self') AND EXISTS ("
             . "SELECT 1 FROM {$this->parishes} retry_parish "
             . "INNER JOIN {$this->deaneries} retry_deanery "

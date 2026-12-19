@@ -454,8 +454,14 @@ final class MailboxPollingJob extends Job
                 static fn (PreparedEmailAttachment $attachment): string => $attachment->contentHash,
                 $preparedAttachments
             );
-            // The sender is part of the identity: another sender's identical message is still stored.
-            $contentHash = $this->contentHasher->hash($inspected->body, $attachmentHashes, $inspected->senderEmail ?? '');
+            // The sender and the subject are part of the identity: another sender's identical message, or the
+            // same poster and body under a new subject (a postponement), is still stored.
+            $contentHash = $this->contentHasher->hash(
+                $inspected->body,
+                $attachmentHashes,
+                $inspected->senderEmail ?? '',
+                $inspected->subject
+            );
             $externalId = MessageIdentifier::fromMessageId($inspected->messageId, $uidValidity, $uid);
         } catch (Throwable $parseFailure) {
             throw new UnreadableMessage($parseFailure);

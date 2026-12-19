@@ -92,8 +92,24 @@ final class ReplyWithChangesTest extends TestCase
         $this->database->rows['COUNT(*)'] = ['total' => '5'];
         $this->mailer->emails = [];
         $note = $this->handle("Date: 14/03/2027\nTime: 18:00", replyId: 951);
-        self::assertStringContainsString('No preview was sent: this confirmation has had 5 already.', (string) $note);
+        self::assertStringContainsString('not applied. This confirmation has had 5 previews already, so the existing links still work.', (string) $note);
         self::assertSame([], $this->mailer->emails);
+    }
+
+    /** Review finding 18: a real change over the cap used to revoke every link and send nothing in its place. */
+    public function testAChangeOverThePreviewLimitIsNotAppliedAndLeavesTheLinksWorking(): void
+    {
+        $this->database->rows['COUNT(*)'] = ['total' => '5'];
+
+        $note = $this->handle("Sorry, it moved.\n\nDate: 14/03/2027\nTime: 18:00", replyId: 951);
+
+        self::assertStringContainsString('not applied', (string) $note);
+        self::assertSame([], $this->database->writesLike('UPDATE `wp_adct_pi_event_candidates`'), 'the draft is untouched');
+        self::assertSame([], $this->database->writesLike('UPDATE `wp_adct_pi_inbound_messages`'), 'the reminder clock is untouched');
+        self::assertSame([], $this->tokens->revoked, 'the submitter keeps working links');
+        self::assertSame([], $this->mailer->emails);
+        self::assertSame('preview_limit_reached', $this->audit->writes[0][4]['reason']);
+        self::assertSame([], $this->audit->writes[0][4]['changed_fields']);
     }
 
     public function testANewPlaceReplacesTheOldVenueAndItsDirectoryDetails(): void

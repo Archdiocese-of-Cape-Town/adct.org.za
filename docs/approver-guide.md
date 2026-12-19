@@ -149,7 +149,9 @@ for an emailed preview. A line under the title says what is asked:
 - *Sent from My events by* the address of the person who sent it.
 
 Only new events get an email notice. Changes and cancellations from My events
-are in the queue and in the reminder email, so check the queue for them.
+are in the queue, and later in the reminder email, which for these offers only
+**Reject** (Approve and Edit work for new events only), so open the queue to
+approve or edit them.
 Approve, reject and **Edit before deciding** work as for any other event. An
 event can have only one change waiting at a time.
 
@@ -172,6 +174,9 @@ When the calendar later changes or cancels an event that is already live,
 that arrives in the queue as *A change to published event #N* or *A
 cancellation of published event #N*, like a change from My events. Approve
 it to update or cancel the live event; reject it to leave the event as it is.
+A change or cancellation only alters what it states: the live event's venue,
+contact, featured flag, description and the rest are kept. A cancellation
+changes nothing but the status, and a postponement only the date and time.
 A repeating event that the events page cannot store comes with its dates for
 the next few months listed, and a note asking you to check them.
 

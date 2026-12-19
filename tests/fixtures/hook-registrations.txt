@@ -130,3 +130,4 @@ action transition_post_status 10 3 eventOccurrenceHooks()->handleStatusTransitio
 action transition_post_status 30 3 publicEventListing()->invalidateOnStatus
 action updated_post_meta 10 2 publicEventListing()->invalidateMeta
 action wp_enqueue_scripts 10 1 publicEventListing()->styles
+filter wp_pre_insert_user_data 10 4 OpsModule::keepPortalAccountEmail

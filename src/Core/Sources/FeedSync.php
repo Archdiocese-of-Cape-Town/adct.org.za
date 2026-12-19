@@ -18,12 +18,18 @@ final class FeedSync
     public const REVISE = 'revise';
     /** The item's undecided new event was cancelled or removed in the feed, so its candidate expires. */
     public const WITHDRAW = 'withdraw';
+    /**
+     * The item's candidate was approved but is not published yet (the publish failed or is still to run). A change
+     * waits for it, so the item never queues a second candidate for an event that may go live later; the poll is
+     * left unfinished so the change is looked at again.
+     */
+    public const HOLD = 'hold';
     /** Gone or cancelled with nothing to do (never published, or already in the past). */
     public const FORGET = 'forget';
 
     /**
-     * @param array{content_hash: string, status: string, event_id: int|null, open: bool}|null $item the stored item
-     * @param bool $upcoming whether the item's last occurrence is still ahead (read when it vanished or was cancelled)
+     * @param array{content_hash: string, status: string, event_id: int|null, open: bool, pending?: bool}|null $item the stored item (pending: its candidate is approved but unpublished)
+     * @param bool $upcoming whether the item's last occurrence is still ahead (not over yet) (read when it vanished or was cancelled)
      * @return array{0: string, 1: string}
      */
     public static function decide(?FeedEvent $event, ?array $item, bool $upcoming = true): array
@@ -37,6 +43,9 @@ final class FeedSync
         }
         if ($event === null && $item['status'] === 'gone') {
             return [self::TOUCH, ''];
+        }
+        if ($item['pending'] ?? false) {
+            return [self::HOLD, ''];
         }
         $eventId = $item['event_id'];
         if ($eventId === null) {

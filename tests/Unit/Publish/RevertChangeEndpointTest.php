@@ -477,7 +477,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
                 'status' => 'publish',
                 'event_type_term_ids' => [43],
                 'featured_image_id' => 0,
-                'meta' => $this->amendedMeta(),
+                'meta' => array_diff_key($this->amendedMeta(), ['_thumbnail_id' => true]), // the trail holds SNAPSHOT_META only
             ];
 
             $database = new RevertDatabase();

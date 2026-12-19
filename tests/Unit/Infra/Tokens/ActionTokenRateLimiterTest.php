@@ -150,6 +150,44 @@ final class ActionTokenRateLimiterTest extends TestCase
         self::assertTrue($limiter->allowRequest('contact@example.test', '203.0.113.7'), 'The confirmation limits are untouched.');
     }
 
+    /** Review finding: one IPv6 /64 holds 2^64 addresses, so the device bucket is the /64, not the address. */
+    public function testAnIpv6ClientIsOneDevicePerSlash64(): void
+    {
+        $limiter = new ActionTokenRateLimiter(new InMemoryActionTokenRateLimitStore(), new RateLimitTestClock(), self::SECRET);
+
+        for ($index = 0; $index < ActionTokenRateLimiter::IP_REQUEST_LIMIT; ++$index) {
+            self::assertSame(0, $limiter->loginWait('dean' . $index . '@example.test', '2001:db8:1:2:' . dechex($index + 1) . '::' . dechex($index + 7)));
+        }
+        self::assertSame(
+            ActionTokenRateLimiter::WINDOW_SECONDS,
+            $limiter->loginWait('late@example.test', '2001:db8:1:2:ffff:ffff:ffff:ffff'),
+            'Rotating the low 64 bits buys no new bucket.'
+        );
+        self::assertSame(0, $limiter->loginWait('late@example.test', '2001:db8:1:3::1'), 'The next /64 is another device.');
+        self::assertSame(0, $limiter->loginWait('mapped@example.test', '::ffff:203.0.113.9'), 'An IPv4-mapped client is the IPv4 client, not the shared ::ffff:0:0/64.');
+        self::assertSame(ActionTokenRateLimiter::LOGIN_COOLDOWN_SECONDS, $limiter->loginWait('mapped@example.test', '203.0.113.9'));
+    }
+
+    /** Review finding: sign-in links may not use the hourly mail cap that confirmations and approval notices share. */
+    public function testSignInLinksHaveASiteWideHourlyCeilingBelowTheDefaultMailCap(): void
+    {
+        self::assertLessThan(\ADCT\ParishIntake\Infra\Mail\MailQueue::DEFAULT_HOURLY_CAP, ActionTokenRateLimiter::LOGIN_HOURLY_LIMIT);
+        $clock = new RateLimitTestClock();
+        $limiter = new ActionTokenRateLimiter(new InMemoryActionTokenRateLimitStore(), $clock, self::SECRET);
+
+        // A rotating attacker: every request from a fresh /64 for a different published address.
+        for ($index = 0; $index < ActionTokenRateLimiter::LOGIN_HOURLY_LIMIT; ++$index) {
+            self::assertSame(0, $limiter->loginWait('office' . $index . '@example.test', '2001:db8:' . dechex($index) . '::1'), 'link ' . $index);
+        }
+        self::assertSame(
+            ActionTokenRateLimiter::LOGIN_BUSY_WAIT_SECONDS,
+            $limiter->loginWait('dean@example.test', '2001:db8:ffff::1')
+        );
+
+        $clock->advance('+1 hour');
+        self::assertSame(0, $limiter->loginWait('dean@example.test', '2001:db8:ffff::1'), 'The ceiling is hourly.');
+    }
+
     /** An IP over its limit asking for a dean's address does not use up the dean's minute. */
     public function testARefusedDeviceDoesNotSpendTheAddressCooldown(): void
     {

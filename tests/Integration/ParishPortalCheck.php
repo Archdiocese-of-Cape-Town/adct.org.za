@@ -143,6 +143,12 @@ final class ParishPortalCheck
                 'a reviewer who is also a parish contact must keep the WordPress session length.');
             $check((int) apply_filters('auth_cookie_expiration', 172800, $user->ID, true) === 365 * DAY_IN_SECONDS,
                 'a parish contact must keep the long session.');
+            // A portal-only account cannot move itself onto another contact's address (REST, profile.php, wp_update_user).
+            wp_set_current_user($user->ID);
+            wp_update_user(['ID' => $user->ID, 'user_email' => 'portal-taken-' . $suffix . '@example.test']);
+            clean_user_cache($user->ID);
+            $check(get_userdata($user->ID)?->user_email === $user->user_email,
+                'a portal-only account must not be able to change its own email address.');
             $context->contactService()->updateLink($contactRow, $parish, 'portal-new-' . $suffix . '@example.test', '', '', false);
             $check($context->portalRepository()->parishesFor($user->ID, $user->user_email) === [],
                 'the old account must lose the parish once its contact address is changed.');

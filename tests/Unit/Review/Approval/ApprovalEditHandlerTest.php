@@ -534,6 +534,21 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
                     self::assertSame([], $database->auditRows);
                 }
 
+        /** Review finding: a reminder's queued mail entitles its Edit link even where no notice was ever sent. */
+        public function testAnApproverWhoOnlyReceivedTheReminderMayCorrect(): void
+        {
+            $database = $this->database();
+            $database->mailStatus[self::REVIEWER] = 'failed';
+            $binding = $this->binding(self::REVIEWER);
+            self::assertNull($this->handler($database)->preview($binding));
+
+            $database->reminders[self::REVIEWER] = ['approval-reminder:' . self::CANDIDATE_ID . ':' . substr(hash('sha256', self::REVIEWER), 0, 24)];
+            $preview = $this->handler($database)->preview($binding);
+            self::assertNotNull($preview);
+            self::assertTrue($preview->actionable);
+            self::assertStringContainsString('Corrections saved', $this->save($database, $binding)->message);
+        }
+
         /**
          * A link for a candidate nobody was ever notified about is not ours to
          * honour, even for a dean who still holds the parish.
@@ -961,6 +976,13 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
         public array $mailStatus = [];
 
         /**
+         * Recipient => group keys of reminder mails that went out for them.
+         *
+         * @var array<string, list<string>>
+         */
+        public array $reminders = [];
+
+        /**
          * @param array<string, mixed> $candidate
          */
         public function __construct(array $candidate)
@@ -1117,12 +1139,22 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
                 $recipient = (string) ($arguments[1] ?? '');
 
                 foreach ($this->notices as $notice) {
-                    if ($notice['recipient'] === $recipient) {
-                        return ['status' => $this->mailStatus[$recipient] ?? $notice['status']];
+                    // The query keeps only notices whose mail is queued, sending or sent.
+                    if ($notice['recipient'] === $recipient
+                        && in_array($this->mailStatus[$recipient] ?? $notice['status'], ['queued', 'sending', 'sent'], true)) {
+                        return ['id' => 1];
                     }
                 }
 
                 return null;
+            }
+
+            // The reminder's own mail row, found by its group key alone (ApprovalSql::entitled).
+            if (str_contains($query, 'adct_pi_mail_queue')) {
+                $arguments = self::argumentsOf($query);
+
+                return in_array($arguments[1] ?? null, $this->reminders[(string) ($arguments[0] ?? '')] ?? [], true)
+                    ? ['id' => 2] : null;
             }
 
             return null;

@@ -34,9 +34,12 @@ class PortalRepository
     }
 
     /**
-     * Active parishes this account is a verified contact of: rows holding the account's own address, linked to
-     * this account or to none yet. A row whose address was changed to someone else's no longer counts, even while
-     * it still names the old account. A blocked address has no verified rows (trust is per address).
+     * Active parishes this account is a verified contact of: rows linked to this account (wp_user_id, set only by
+     * PortalAccounts::invite / linkAccount, a staff action) that still hold the account's own address. A row that
+     * is not linked to the account never counts, whatever address the account carries, so changing an account's
+     * email can not take over another contact's parishes (portal-only accounts cannot change it at all, see
+     * OpsModule::keepPortalAccountEmail). A row whose address was changed loses its link
+     * (ParishContactRepository::save) and no longer counts. A blocked address has no verified rows.
      *
      * @return array<int, string> parish ID => name
      */
@@ -49,10 +52,10 @@ class PortalRepository
         foreach ($this->rows($this->database->prepare(
             'SELECT DISTINCT p.id, p.name FROM ' . $this->table('adct_pi_parish_contacts') . ' c'
             . ' JOIN ' . $this->table('adct_pi_parishes') . " p ON p.id = c.parish_id AND p.status = 'active'"
-            . " WHERE c.trust = 'verified' AND c.email = %s AND (c.wp_user_id IS NULL OR c.wp_user_id = %d)"
+            . " WHERE c.trust = 'verified' AND c.wp_user_id = %d AND c.email = %s"
             . ' ORDER BY p.name ASC, p.id ASC',
-            strtolower(trim($email)),
-            $userId
+            $userId,
+            strtolower(trim($email))
         )) as $row) {
             $parishes[(int) $row['id']] = (string) $row['name'];
         }

@@ -17,6 +17,14 @@ final class ActionTokenRateLimiter
     public const IP_REQUEST_LIMIT = 20;
     public const WINDOW_SECONDS = 3600;
     public const LOGIN_COOLDOWN_SECONDS = 60;
+    /**
+     * All sign-in links together per hour, well under the mail queue's default cap of 100, so a flood of
+     * link requests (the form has no nonce by design) can never use the whole hourly mail allowance that
+     * confirmation previews and approval notices share. Real use is a handful an hour.
+     */
+    public const LOGIN_HOURLY_LIMIT = 40;
+    /** What loginWait() returns when LOGIN_HOURLY_LIMIT is used up, so the page can say the site is busy. */
+    public const LOGIN_BUSY_WAIT_SECONDS = 900;
     /** ADR 0028: portal submissions, edits and cancellations per signed-in user per hour. */
     public const PORTAL_SUBMISSION_LIMIT = 10;
 
@@ -40,8 +48,10 @@ final class ActionTokenRateLimiter
     }
 
     /**
-     * Sign-in links: the hourly per-IP limit, then one link per address per clock minute. A refused IP
-     * never touches the address's slot, so nobody can lock a dean out. Returns seconds to wait, 0 if allowed.
+     * Sign-in links: the hourly per-IP limit (an IPv6 client counts by its /64), then one link per address per
+     * clock minute, then the hourly ceiling on all sign-in links. A refused IP never touches the address's
+     * slot, so nobody can lock a dean out. Returns seconds to wait, 0 if allowed; WINDOW_SECONDS when the
+     * device is over its limit and LOGIN_BUSY_WAIT_SECONDS when the site-wide ceiling is.
      */
     public function loginWait(string $email, string $remoteAddress): int
     {
@@ -50,7 +60,11 @@ final class ActionTokenRateLimiter
             return self::WINDOW_SECONDS;
         }
 
-        return $this->consume('login-email:' . $address, self::LOGIN_COOLDOWN_SECONDS, 1) ? 0 : self::LOGIN_COOLDOWN_SECONDS;
+        if (! $this->consume('login-email:' . $address, self::LOGIN_COOLDOWN_SECONDS, 1)) {
+            return self::LOGIN_COOLDOWN_SECONDS;
+        }
+
+        return $this->consume('login-all', self::WINDOW_SECONDS, self::LOGIN_HOURLY_LIMIT) ? 0 : self::LOGIN_BUSY_WAIT_SECONDS;
     }
 
     /** One portal submission by this user, within the hourly cap. */
@@ -143,7 +157,17 @@ final class ActionTokenRateLimiter
     {
         $validated = filter_var(trim($remoteAddress), FILTER_VALIDATE_IP);
         $packed = is_string($validated) ? inet_pton($validated) : false;
+        if (! is_string($packed)) {
+            return 'unknown';
+        }
+        if (strlen($packed) === 16) {
+            // An IPv4-mapped address is the IPv4 client; any other IPv6 client owns its whole /64, so
+            // rotating the low 64 bits does not buy a fresh bucket.
+            $packed = str_starts_with($packed, str_repeat("\0", 10) . "\xff\xff")
+                ? substr($packed, 12)
+                : substr($packed, 0, 8) . str_repeat("\0", 8);
+        }
 
-        return is_string($packed) ? bin2hex($packed) : 'unknown';
+        return bin2hex($packed);
     }
 }

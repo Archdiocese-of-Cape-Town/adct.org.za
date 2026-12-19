@@ -21,11 +21,25 @@ final class RetentionStore
 {
     public const PENDING_OPTION = 'adct_pi_retention_pending_files';
     private const FILE_NAME = '/\A[a-f0-9]{64}\.(?:eml|pdf|jpg|png|webp|heic|heif)\z/D';
-    /** Bound to the %s placeholders after the two dates in expiredMessage(). */
+    /**
+     * Bound to the %s placeholders after the two dates in expiredMessage(): the raw-path pattern, the three
+     * terminal message statuses, the candidate statuses that are still live, then 'duplicate'.
+     *
+     * A candidate is live until it is published, rejected, expired or superseded. 'awaiting_approval' covers one
+     * approved whose publish failed (approved_by set, still awaiting_approval); 'failed' and 'approved' are the
+     * other retryable states. A 'duplicate' is live only while a reviewer can still see and decide it (see
+     * ReviewQueueRepository::where()): an unchanged repeat of a published event is never listed and would
+     * otherwise keep its message's files for ever.
+     */
     private const EXPIRED_MESSAGE_ARGUMENTS = [
         '^[a-f0-9]{64}\\.eml$', 'parsed', 'ignored', 'skipped',
-        'draft', 'awaiting_submitter', 'awaiting_approval', 'approved',
+        'draft', 'awaiting_submitter', 'awaiting_approval', 'approved', 'failed',
+        'duplicate',
     ];
+    /** A duplicate the review queue lists: it points at another candidate, or a person must resolve the match. */
+    private const REVIEWABLE_DUPLICATE = "c.status = %s AND c.approved_by IS NULL AND c.decided_at IS NULL AND CASE WHEN JSON_VALID(c.fields) THEN"
+        . " (JSON_EXTRACT(c.fields, '\$.matched_candidate_id') > 0 OR JSON_UNQUOTE(JSON_EXTRACT(c.fields, '\$.match_review_required')) = 'true')"
+        . ' ELSE 0 END';
 
     public function __construct(
         private DatabaseConnection $database,
@@ -189,7 +203,7 @@ final class RetentionStore
     {
         return 'm.retention_until <= %s AND m.received_at <= %s AND m.raw_path IS NOT NULL AND m.raw_path REGEXP %s'
             . ' AND m.status IN (%s, %s, %s) AND NOT EXISTS (SELECT 1 FROM ' . $this->table('event_candidates')
-            . ' c WHERE c.message_id = m.id AND c.status IN (%s, %s, %s, %s))';
+            . ' c WHERE c.message_id = m.id AND (c.status IN (%s, %s, %s, %s, %s) OR (' . self::REVIEWABLE_DUPLICATE . ')))';
     }
 
     /** @return list<int> */

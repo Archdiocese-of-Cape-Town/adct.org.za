@@ -47,6 +47,37 @@ class AttachmentRepository extends AbstractRepository
     }
 
     /**
+     * The text already extracted from a message's attachments of the given types, oldest first. Read when a
+     * message is processed again, so a retry parses the poster's text without reading (or paying for) it twice.
+     *
+     * @param list<string> $mimeTypes
+     * @return list<array<string, mixed>> Rows of `id`, `filename` and `extracted_text`.
+     */
+    public function findExtractedTextByMessageIdAndMimeTypes(int $messageId, array $mimeTypes): array
+    {
+        if ($messageId < 1) {
+            throw new InvalidArgumentException('A message ID must be positive.');
+        }
+
+        if ($mimeTypes === []) {
+            return [];
+        }
+
+        return $this->fetchRows($this->database->prepare(
+            'SELECT id, filename, extracted_text FROM ' . $this->tableName()
+            . ' WHERE message_id = %d AND status = %s'
+            . ' AND mime_type IN (' . implode(', ', array_fill(0, count($mimeTypes), '%s')) . ')'
+            . ' AND extracted_text IS NOT NULL AND extracted_text <> %s'
+            . ' ORDER BY id ASC',
+            ...array_merge(
+                [$messageId, PdfExtractionResult::STATUS_EXTRACTED],
+                array_values($mimeTypes),
+                ['']
+            )
+        ));
+    }
+
+    /**
      * One attachment by ID for the download handler, without `extracted_text`.
      *
      * @return array<string, mixed>|null

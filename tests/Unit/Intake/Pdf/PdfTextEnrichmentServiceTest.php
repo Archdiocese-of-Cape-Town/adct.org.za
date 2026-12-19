@@ -310,6 +310,56 @@ final class PdfTextEnrichmentServiceTest extends TestCase
         self::assertStringContainsString("First.pdf\nConfirmation Day\n\nSecond.pdf\nChoir Rehearsal", $body);
     }
 
+    public function testARetryAfterAnExtractionReusesTheStoredTextWithoutOpeningTheFileAgain(): void
+    {
+        // First attempt: the PDF is read and its text recorded; the message then fails and is reprocessed.
+        $store = new InMemoryExtractionStore([$this->storedPdf(1, 'Fete.pdf')]);
+        $extractor = new StubExtractor([
+            $this->storedName(1) => PdfExtractionResult::extracted('Parish Fete, Saturday 12 May', 1),
+        ]);
+        $this->service($store, $extractor)->enrich(self::MESSAGE_ID, $this->message());
+
+        // Retry: the row is no longer pending, so only the stored text is left to use.
+        $retryStore = new InMemoryExtractionStore([], false, [
+            ['filename' => 'Fete.pdf', 'text' => $store->recorded[1]->text],
+        ]);
+        $retryExtractor = new StubExtractor([]);
+
+        $result = $this->service($retryStore, $retryExtractor)->enrich(self::MESSAGE_ID, $this->message());
+
+        self::assertTrue($result->enriched);
+        self::assertStringContainsString(PdfTextEnrichmentService::SECTION_HEADING, $result->message->getBody());
+        self::assertStringContainsString("Fete.pdf\nParish Fete, Saturday 12 May", $result->message->getBody());
+        self::assertSame([], $retryStore->recorded, 'The stored text is not recorded again.');
+    }
+
+    public function testStoredTextComesBeforeTextFromAFileExtractedNow(): void
+    {
+        $store = new InMemoryExtractionStore(
+            [$this->storedPdf(2, 'Second.pdf')],
+            false,
+            [['filename' => 'First.pdf', 'text' => 'Confirmation Day']]
+        );
+        $extractor = new StubExtractor([
+            $this->storedName(2) => PdfExtractionResult::extracted('Choir Rehearsal', 1),
+        ]);
+
+        $body = $this->service($store, $extractor)->enrich(self::MESSAGE_ID, $this->message())->message->getBody();
+
+        self::assertSame(1, substr_count($body, PdfTextEnrichmentService::SECTION_HEADING));
+        self::assertStringContainsString("First.pdf\nConfirmation Day\n\nSecond.pdf\nChoir Rehearsal", $body);
+    }
+
+    public function testStoredTextIsStillUsedWhenThePendingListCannotBeRead(): void
+    {
+        $store = new InMemoryExtractionStore([], false, [['filename' => 'Fete.pdf', 'text' => 'Parish Fete']], true);
+
+        $result = $this->service($store, new StubExtractor([]))->enrich(self::MESSAGE_ID, $this->message());
+
+        self::assertTrue($result->enriched);
+        self::assertStringContainsString('Parish Fete', $result->message->getBody());
+    }
+
     private function service(
         AttachmentExtractionStore $store,
         PrinsFrankPdfTextExtractor $extractor
@@ -370,12 +420,23 @@ final class InMemoryExtractionStore extends AttachmentExtractionStore
     public function __construct(
         private readonly array $attachments,
         private readonly bool $recordThrows = false,
+        private readonly array $storedText = [],
+        private readonly bool $pendingThrows = false,
     ) {
     }
 
     public function findPendingPdfsForMessage(int $messageId): array
     {
+        if ($this->pendingThrows) {
+            throw new \RuntimeException('The database is unreachable.');
+        }
+
         return $this->attachments;
+    }
+
+    public function findExtractedTextForMessage(int $messageId): array
+    {
+        return $this->storedText;
     }
 
     public function recordResult(int $attachmentId, PdfExtractionResult $result): void

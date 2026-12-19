@@ -59,6 +59,8 @@ final class ApprovalReminderJobTest extends TestCase
 
     private DateTimeImmutable $now;
 
+    private string $matchKind = 'new';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -260,6 +262,38 @@ final class ApprovalReminderJobTest extends TestCase
         self::assertNotSame('', $this->enqueued[0]->textBody);
     }
 
+    /**
+     * Review finding: the Approve and Edit handlers refuse anything but a new event, so a reminder about a
+     * change to a published event must not offer them; Reject works for every kind.
+     */
+    public function testAReminderForAChangeToAPublishedEventOffersOnlyWhatItsLinksCanDo(): void
+    {
+        foreach (['update', 'cancellation', 'duplicate'] as $kind) {
+            $this->enqueued = [];
+            $this->matchKind = $kind;
+            $this->runJob(new ApprovalReminderSettings(true, 3));
+
+            self::assertNotSame([], $this->enqueued, $kind);
+            foreach ($this->enqueued as $email) {
+                self::assertStringContainsString('Reject', $email->htmlBody, $kind);
+                self::assertStringNotContainsString('>Approve<', $email->htmlBody, $kind);
+                self::assertStringNotContainsString('>Edit<', $email->htmlBody, $kind);
+                self::assertStringNotContainsString('Approve:', $email->textBody, $kind);
+                self::assertStringNotContainsString('Edit:', $email->textBody, $kind);
+                self::assertStringContainsString('open the approval queue', $email->htmlBody, $kind);
+            }
+        }
+    }
+
+    public function testAReminderForANewEventKeepsAllThreeLinks(): void
+    {
+        $this->runJob(new ApprovalReminderSettings(true, 3));
+
+        self::assertStringContainsString('>Approve<', $this->enqueued[0]->htmlBody);
+        self::assertStringContainsString('>Edit<', $this->enqueued[0]->htmlBody);
+        self::assertStringNotContainsString('open the approval queue', $this->enqueued[0]->htmlBody);
+    }
+
     public function testAReminderSaysHowLongTheItemHasBeenWaiting(): void
     {
         $this->runJob(new ApprovalReminderSettings(true, 5));
@@ -425,6 +459,7 @@ final class ApprovalReminderJobTest extends TestCase
                         'notes' => '[]',
                         'message_id' => null,
                         'matched_candidate_id' => null,
+                        'match_kind' => $this->matchKind,
                         'sender_email' => 'parish-office@example.test',
                         'sender_name' => '',
                         'parish_name' => 'St Anne',

@@ -184,18 +184,13 @@ final class Context
 
     public function mailboxPollingJob(): Intake\MailboxPollingJob
     {
-        $trustedAuthservIds = defined('ADCT_PI_TRUSTED_AUTHSERV_IDS') ? constant('ADCT_PI_TRUSTED_AUTHSERV_IDS') : [];
-        if (! is_array($trustedAuthservIds)) {
-            throw new \InvalidArgumentException('ADCT_PI_TRUSTED_AUTHSERV_IDS must be a list of authentication server IDs.');
-        }
-
         return $this->services[__FUNCTION__] ??= new Intake\MailboxPollingJob(
             $this->mailboxes(),
             $this->inboundMessageStore(),
             $this->processedMailboxMessages(),
             $this->storage(),
             $this->sourceHealth(),
-            new Core\Ingestion\RawMessageInspector(new Core\Ingestion\AuthenticationResultsParser($trustedAuthservIds)),
+            new Core\Ingestion\RawMessageInspector(self::authenticationResultsParser()),
             new Core\Ingestion\AttachmentStoragePolicy(),
             new Core\Ingestion\MessageContentHasher(),
             $this->clock(),
@@ -455,7 +450,13 @@ final class Context
     /** #72: the same repository and policy, so a dean is scoped like a reviewer. */
     public function frontEndApprovalQueue(): Review\FrontEndApprovalQueue
     {
-        return $this->services[__FUNCTION__] ??= new Review\FrontEndApprovalQueue($this->reviewQueue(), $this->candidatePublisher(), $this->reviewQueuePolicy(), $this->candidateEditValidator());
+        return $this->services[__FUNCTION__] ??= new Review\FrontEndApprovalQueue(
+            $this->reviewQueue(),
+            $this->candidatePublisher(),
+            $this->reviewQueuePolicy(),
+            $this->candidateEditValidator(),
+            new Review\RevertRequest($this->approvalRecipients(), $this->actionTokenService(), $this->mailer(), $this->mailQueueRepository(), $this->clock())
+        );
     }
 
     /** E9 / ADR 0028: My events for signed-in parish contacts. */
@@ -733,6 +734,28 @@ final class Context
         error_log(sprintf('[ADCT Parish Intake] Invalid %s; using %s.', $option, (string) $default));
 
         return $default;
+    }
+
+    /**
+     * The parser over the wp-config list of trusted authserv-ids. A malformed constant (a string, a non-list,
+     * an invalid id) is logged and means "trust nobody", the safe default, like the other wp-config constants:
+     * this is built at plugin load, so throwing would take the whole site down. Built once per request.
+     */
+    private static function authenticationResultsParser(): Core\Ingestion\AuthenticationResultsParser
+    {
+        try {
+            $ids = defined('ADCT_PI_TRUSTED_AUTHSERV_IDS') ? constant('ADCT_PI_TRUSTED_AUTHSERV_IDS') : [];
+            if (! is_array($ids)) {
+                throw new \InvalidArgumentException('It must be a list.');
+            }
+
+            return new Core\Ingestion\AuthenticationResultsParser($ids);
+        } catch (\InvalidArgumentException $failure) {
+            error_log('[ADCT Parish Intake] ADCT_PI_TRUSTED_AUTHSERV_IDS must be a list of valid authentication server IDs ('
+                . $failure->getMessage() . '); trusting none.');
+
+            return new Core\Ingestion\AuthenticationResultsParser([]);
+        }
     }
 
     private static function mailHourlyCap(): int

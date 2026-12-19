@@ -130,6 +130,19 @@ final class ImageExtractionStoreTest extends TestCase
         yield 'nothing readable' => [OcrExtractionResult::noTextFound()];
     }
 
+    public function testTheTextOfImagesAlreadyReadIsReturnedForARetry(): void
+    {
+        $database = new OcrStoreRecordingDatabase();
+        $database->results = [
+            ['id' => 11, 'filename' => 'fete.jpg', 'extracted_text' => 'Parish Fete, Saturday 12 May'],
+            ['id' => 12, 'filename' => 'blank.jpg', 'extracted_text' => ''],
+        ];
+
+        $texts = $this->store($database)->findExtractedTextForMessage(3);
+
+        self::assertSame([['filename' => 'fete.jpg', 'text' => 'Parish Fete, Saturday 12 May']], $texts);
+    }
+
     public function testAnImpossibleAttachmentIdIsRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);

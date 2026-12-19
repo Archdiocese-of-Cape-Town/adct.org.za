@@ -1,6 +1,6 @@
 # ADR 0034: Bounded reading of untrusted calendar feeds
 
-- Status: Accepted; implemented (review fixes to E11). Amends 0031.
+- Status: Accepted; implemented (review fixes to E11). Amends 0031. Amended (final review) below.
 - Date: 2026-12-14
 
 ## Context
@@ -24,3 +24,9 @@ A review of E11 (ADR 0031) found four problems:
 - An exotic rule (for example "the Monday of week 1") is no longer read at all. Before, it would have been offered as expanded dates. The parish can enter it by hand.
 - A published series with no end that disappears from the feed always asks for a cancellation; a reviewer rejects it if the series had in fact ended.
 - A poll killed by the server is not counted as a failure (only the note shows), so it does not mark the source Unreliable on its own.
+
+## Amendment: final whole-branch review
+- **"Still ahead" means "not over yet".** The stored value (still the column `source_items.last_start_at`, to avoid a schema change) is now when the item's last occurrence *ends*: the end time, or for an all-day event the end of its last day in the site's time zone; an event with no end ends when it starts. An all-day fete deleted on its own morning, or a three-day retreat cancelled on day two, still asks for a cancellation. Rows written before this change hold starts and are refreshed the next time their content changes.
+- **One unreadable `RECURRENCE-ID` skips one event.** Its conversions are inside the per-event handling. The event is counted as skipped and its key (made from the raw value) is listed, so it does not look vanished and the calendar still syncs.
+- **An approved but unpublished candidate owns its item.** If a person approved a feed candidate and the publish failed (it is in the review queue's "failed" tab), a later change to the item no longer queues a second candidate: `FeedSync` answers `hold`, the poll is left unfinished (the old hash is kept, so the next poll looks again) and the change is applied once the candidate is published or rejected. Otherwise a retry would have published two events for one item and the second would never be cancelled.
+- **Items are looked up by key, not capped.** `FeedStore::items()` loads the items whose keys are in the document just read, plus (for a calendar) every item not yet gone, instead of the oldest 10,000 rows. A source with more rows than that no longer fails on a duplicate key. Old rows are not pruned.

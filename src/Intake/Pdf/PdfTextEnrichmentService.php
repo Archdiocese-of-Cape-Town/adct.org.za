@@ -34,14 +34,14 @@ final class PdfTextEnrichmentService
 
     public function enrich(int $messageId, Message $message): PdfEnrichmentResult
     {
+        // Text read on an earlier attempt (operator Reprocess, a retaken stale claim) is used again, so the
+        // poster is not lost and the file is not opened twice.
+        $sections = $this->storedSections($messageId);
+
         try {
             $attachments = $this->store->findPendingPdfsForMessage($messageId);
         } catch (Throwable) {
-            return PdfEnrichmentResult::unchanged($message);
-        }
-
-        if ($attachments === []) {
-            return PdfEnrichmentResult::unchanged($message);
+            $attachments = [];
         }
 
         $limits = $this->limits ?? PdfExtractionLimits::defaults();
@@ -49,7 +49,6 @@ final class PdfTextEnrichmentService
         // One stopwatch for the whole message.
         $stopwatch = $this->stopwatch ?? new SystemStopwatch();
 
-        $sections = [];
         $notices = [];
 
         foreach (array_slice($attachments, 0, self::MAX_ATTACHMENTS_PER_MESSAGE) as $attachment) {
@@ -91,6 +90,22 @@ final class PdfTextEnrichmentService
             $message->withBody($this->appendSections($message->getBody(), $sections)),
             $notices
         );
+    }
+
+    /** @return list<string> */
+    private function storedSections(int $messageId): array
+    {
+        try {
+            $sections = [];
+
+            foreach ($this->store->findExtractedTextForMessage($messageId) as $stored) {
+                $sections[] = $stored['filename'] . "\n" . $stored['text'];
+            }
+
+            return $sections;
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     /** The smaller of the per-file ceiling and the time left (rounded down). */

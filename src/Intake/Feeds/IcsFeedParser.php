@@ -69,8 +69,13 @@ final class IcsFeedParser
         // A moved or cancelled instance is left out of its series, and a moved one becomes its own item.
         $moved = [];
         foreach ($components as $component) {
-            if (isset($component->{'RECURRENCE-ID'})) {
+            if (! isset($component->{'RECURRENCE-ID'})) {
+                continue;
+            }
+            try {
                 $moved[(string) $component->UID][] = $this->local($component->{'RECURRENCE-ID'}, ! $component->{'RECURRENCE-ID'}->hasTime());
+            } catch (Throwable) {
+                // Unreadable: the component is skipped (and counted) in the loop below; its series is left whole.
             }
         }
         $events = [];
@@ -82,9 +87,18 @@ final class IcsFeedParser
                 ++$skipped;
                 continue;
             }
-            $recurrenceId = isset($component->{'RECURRENCE-ID'})
-                ? $component->{'RECURRENCE-ID'}->getDateTime($this->zone)->setTimezone(new DateTimeZone('UTC'))->format('Ymd\THis\Z')
-                : '';
+            $recurrenceId = '';
+            if (isset($component->{'RECURRENCE-ID'})) {
+                try {
+                    $recurrenceId = $component->{'RECURRENCE-ID'}->getDateTime($this->zone)->setTimezone(new DateTimeZone('UTC'))->format('Ymd\THis\Z');
+                } catch (Throwable) {
+                    // One unreadable override must not fail the whole calendar: skip it, but keep a key (from its raw
+                    // value) so the item is not taken for one that vanished.
+                    $keys[] = FeedEvent::keyOf($uid, 'unreadable|' . mb_substr(trim((string) $component->{'RECURRENCE-ID'}), 0, 100));
+                    ++$skipped;
+                    continue;
+                }
+            }
             $key = FeedEvent::keyOf($uid, $recurrenceId);
             $keys[] = $key;
             if (count($events) >= self::MAX_EVENTS) {
@@ -131,6 +145,7 @@ final class IcsFeedParser
         if ($end !== null && $end <= $start && ! ($allDay && $end->format('Y-m-d') > $start->format('Y-m-d'))) {
             $end = null;
         }
+        $length = $end === null ? null : $start->diff($end);
         $notes = [];
         $recurrence = [];
         $rdates = [];
@@ -186,7 +201,6 @@ final class IcsFeedParser
                 if ($dates === []) {
                     return false;
                 }
-                $length = $end === null ? null : $start->diff($end);
                 $start = array_shift($dates);
                 $end = $length === null ? null : $start->add($length);
                 $rdates = array_map(fn (DateTimeImmutable $date): string => $this->format($date, $allDay), $dates);
@@ -238,9 +252,25 @@ final class IcsFeedParser
             $cancelled,
             $fields,
             $recurrence,
-            $last?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+            $last === null ? null : $this->endOfOccurrence($last, $length, $allDay)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
             $notes
         );
+    }
+
+    /**
+     * When the occurrence starting at $start is over: its start plus the event's length. An all-day occurrence lasts
+     * until the end of its last day in the site's time zone (so on its own day it is still ahead); an event with no
+     * end ends when it starts.
+     */
+    private function endOfOccurrence(DateTimeImmutable $start, ?DateInterval $length, bool $allDay): DateTimeImmutable
+    {
+        $start = $start->setTimezone($this->zone);
+        if ($allDay) {
+            // $length is from the first day to the inclusive last day, so the day after that is midnight local.
+            return $start->setTime(0, 0)->modify('+' . (($length?->days ?: 0) + 1) . ' days');
+        }
+
+        return $length === null ? $start : $start->add($length);
     }
 
     /** Whether sabre may walk the rule: only the parts and frequencies a parish calendar uses. */

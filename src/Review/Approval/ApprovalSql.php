@@ -74,10 +74,17 @@ trait ApprovalSql
         ));
     }
 
+    /** The mail queue group key of one reminder: unique per candidate and recipient, and what makes its links valid. */
+    private static function reminderGroupKey(int $candidateId, string $email): string
+    {
+        return 'approval-reminder:' . $candidateId . ':' . substr(hash('sha256', $email), 0, 24);
+    }
+
     /**
      * Whether the link's holder may still act: re-resolved live (ADR 0008), so an approver
-     * removed from the deanery since the email cannot use it, and only while their notice
-     * actually went out.
+     * removed from the deanery since the email cannot use it, and only while a mail that carried
+     * their links actually went out: the approval notice, or the reminder (which can reach
+     * recipients the notice never did, and candidates that never had a notice).
      *
      * @param array<string, mixed>|null $row
      */
@@ -86,14 +93,21 @@ trait ApprovalSql
         if ($row === null || $this->role($row, $binding) === null) {
             return false;
         }
+        $live = "('queued', 'sending', 'sent')";
+        $queue = $this->table('adct_pi_mail_queue');
         $notice = $this->row($this->database->prepare(
-            'SELECT q.status FROM ' . $this->table('adct_pi_approval_notices') . ' n'
-            . ' JOIN ' . $this->table('adct_pi_mail_queue') . ' q'
-            . ' ON q.group_key = n.group_key AND q.recipient = n.recipient'
-            . ' WHERE n.candidate_id = %d AND n.recipient = %s LIMIT 1',
+            'SELECT q.id FROM ' . $this->table('adct_pi_approval_notices') . ' n'
+            . " JOIN {$queue} q ON q.group_key = n.group_key AND q.recipient = n.recipient"
+            . " WHERE n.candidate_id = %d AND n.recipient = %s AND q.status IN {$live} LIMIT 1",
             $binding->subjectId, $binding->email
         ));
-        return $notice !== null && in_array($notice['status'], ['queued', 'sending', 'sent'], true);
+        if ($notice !== null) {
+            return true;
+        }
+        return $this->row($this->database->prepare(
+            "SELECT q.id FROM {$queue} q WHERE q.recipient = %s AND q.group_key = %s AND q.status IN {$live} LIMIT 1",
+            $binding->email, self::reminderGroupKey($binding->subjectId, $binding->email)
+        )) !== null;
     }
 
     /** @param array<string, mixed> $row */

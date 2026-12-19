@@ -43,16 +43,22 @@ final class OcrTextEnrichmentService
 
     public function enrich(int $messageId, Message $message): OcrEnrichmentResult
     {
+        // Text read on an earlier attempt (operator Reprocess, a retaken stale claim) is used again: the poster
+        // is not lost and no paid OCR call is repeated.
+        $stored = $this->storedSections($messageId);
+        $message = $this->withSections($message, $stored);
+        $storedOnly = new OcrEnrichmentResult($message, $stored !== []);
+
         try {
             $attachments = array_values(array_filter(
                 $this->store->findPendingImagesForMessage($messageId),
                 static fn (StoredImageAttachment $attachment): bool => $attachment->needsExtraction()
             ));
         } catch (Throwable) {
-            return new OcrEnrichmentResult($message);
+            return $storedOnly;
         }
         if ($attachments === []) {
-            return new OcrEnrichmentResult($message);
+            return $storedOnly;
         }
 
         try {
@@ -62,12 +68,12 @@ final class OcrTextEnrichmentService
         }
         // Opted out: nothing read, sent or recorded, so the poster can still be read once OCR is turned on.
         if ($provider === null) {
-            return new OcrEnrichmentResult($message);
+            return $storedOnly;
         }
         if ($provider === false || ! $provider->isAvailable()) {
             $result = OcrExtractionResult::notConfigured();
 
-            return new OcrEnrichmentResult($message, false, [
+            return new OcrEnrichmentResult($message, $stored !== [], [
                 new OcrExtractionNotice($attachments[0]->id, $attachments[0]->filename, $result->noticeKey(), (string) $result->reason),
             ]);
         }
@@ -95,12 +101,44 @@ final class OcrTextEnrichmentService
             }
         }
         if ($sections === []) {
-            return new OcrEnrichmentResult($message, false, $notices);
+            return new OcrEnrichmentResult($message, $stored !== [], $notices);
         }
 
-        $body = rtrim($message->getBody()) . "\n\n" . self::SECTION_HEADING . "\n\n" . implode("\n\n", $sections);
+        return new OcrEnrichmentResult($this->withSections($message, $sections, $stored !== []), true, $notices);
+    }
 
-        return new OcrEnrichmentResult($message->withBody($body), true, $notices);
+    /** @return list<string> */
+    private function storedSections(int $messageId): array
+    {
+        try {
+            $sections = [];
+            foreach ($this->store->findExtractedTextForMessage($messageId) as $stored) {
+                $sections[] = $stored['filename'] . "\n" . $stored['text'];
+            }
+
+            return $sections;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * @param list<string> $sections
+     * @param bool         $headingPresent The body already carries the OCR heading (stored sections were appended).
+     */
+    private function withSections(Message $message, array $sections, bool $headingPresent = false): Message
+    {
+        if ($sections === []) {
+            return $message;
+        }
+        $body = rtrim($message->getBody());
+        $joined = implode("\n\n", $sections);
+
+        return $message->withBody(
+            $headingPresent
+                ? $body . "\n\n" . $joined
+                : $body . "\n\n" . self::SECTION_HEADING . "\n\n" . $joined
+        );
     }
 
     private function read(OcrSpaceProvider $provider, StoredImageAttachment $attachment, OcrExtractionLimits $limits, float $remaining): OcrExtractionResult

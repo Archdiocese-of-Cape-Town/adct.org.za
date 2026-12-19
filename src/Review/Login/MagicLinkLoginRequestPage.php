@@ -65,9 +65,13 @@ final class MagicLinkLoginRequestPage
             $wait = $this->limiter->loginWait($email, ActionTokenRateLimiter::clientAddress($_SERVER));
             if ($wait > 0) {
                 wp_die(
-                    esc_html($wait > ActionTokenRateLimiter::LOGIN_COOLDOWN_SECONDS
-                        ? __('Too many sign-in links have been requested from this device. Please wait an hour and try again.', 'adct-parish-intake')
-                        : __('A sign-in link was requested for this address a moment ago. Please wait a minute and try again.', 'adct-parish-intake')),
+                    esc_html(match (true) {
+                        $wait === ActionTokenRateLimiter::LOGIN_BUSY_WAIT_SECONDS
+                            => __('Many sign-in links have been requested in the last hour. Please try again in a few minutes.', 'adct-parish-intake'),
+                        $wait > ActionTokenRateLimiter::LOGIN_COOLDOWN_SECONDS
+                            => __('Too many sign-in links have been requested from this device. Please wait an hour and try again.', 'adct-parish-intake'),
+                        default => __('A sign-in link was requested for this address a moment ago. Please wait a minute and try again.', 'adct-parish-intake'),
+                    }),
                     esc_html__('Please wait', 'adct-parish-intake'),
                     ['response' => 429]
                 );

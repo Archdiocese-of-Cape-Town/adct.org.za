@@ -56,6 +56,25 @@ final class MailboxPollingJobTest extends TestCase
         self::assertSame([1001, 1002], array_column($fixture['processedMessages']->records, 'uid'));
     }
 
+    public function testTheSameBodyUnderANewSubjectIsStoredAsAnotherMessage(): void
+    {
+        $server = new PollingMailboxServer();
+        $server->inbox[1] = $this->rawMessage('first@example.test', 'Please see attached.', subject: 'Parish fete 12 May');
+        $server->inbox[2] = $this->rawMessage('second@example.test', 'Please see attached.', subject: 'Fete POSTPONED to 19 May');
+        // The same email delivered again, with its subject re-spaced, is still a duplicate.
+        $server->inbox[3] = $this->rawMessage('second@example.test', 'Please see attached.', subject: 'Fete  postponed to 19 May');
+        $fixture = $this->fixture($server);
+
+        $this->finish($fixture['job']);
+
+        self::assertCount(2, $fixture['messages']->records);
+        self::assertSame(
+            ['Parish fete 12 May', 'Fete POSTPONED to 19 May'],
+            array_map(static fn (InboundMessageRecord $record): string => $record->subject, $fixture['messages']->records)
+        );
+        self::assertSame([1, 2, 3], $server->movedTo['Processed']);
+    }
+
     public function testSuccessfulMoveWithoutCopyUidIsNotRecordedAsOwned(): void
     {
         $server = new PollingMailboxServer();
@@ -255,7 +274,7 @@ final class MailboxPollingJobTest extends TestCase
         $record = new InboundMessageRecord(
             self::SOURCE_ID,
             '<already-stored@example.test>',
-            (new MessageContentHasher())->hash('Already stored.', [], 'notices@example.test'),
+            (new MessageContentHasher())->hash('Already stored.', [], 'notices@example.test', 'Example event notice'),
             'notices@example.test',
             'Example Notices',
             'Example notice',
@@ -684,14 +703,14 @@ final class MailboxPollingJobTest extends TestCase
         );
     }
 
-    private function rawMessage(string $messageId, string $body, string $from = 'notices@example.test'): string
+    private function rawMessage(string $messageId, string $body, string $from = 'notices@example.test', string $subject = 'Example event notice'): string
     {
         return implode("\r\n", [
             'From: Example Notices <' . $from . '>',
             'To: intake@example.test',
             'Date: Fri, 25 Sep 2026 04:00:00 +0000',
             'Message-ID: <' . $messageId . '>',
-            'Subject: Example event notice',
+            'Subject: ' . $subject,
             'MIME-Version: 1.0',
             'Content-Type: text/plain; charset=UTF-8',
             '',

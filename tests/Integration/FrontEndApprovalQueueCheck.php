@@ -51,7 +51,14 @@ final class FrontEndApprovalQueueCheck
             $queue,
             Plugin::context()->candidatePublisher(),
             new ReviewQueuePolicy(),
-            new CandidateEditValidator()
+            new CandidateEditValidator(),
+            new \ADCT\ParishIntake\Review\RevertRequest(
+                Plugin::context()->approvalRecipients(),
+                Plugin::context()->actionTokenService(),
+                Plugin::context()->mailer(),
+                Plugin::context()->mailQueueRepository(),
+                new SystemClock()
+            )
         );
         $inserted = [];
         $users = [];
@@ -820,8 +827,15 @@ final class FrontEndApprovalQueueCheck
             ];
             $_REQUEST = $_POST;
             $revertTo = self::runExpectingRedirect($page, 'handleRevertRequest');
-            $check(str_contains($revertTo, 'revert_requested=' . $changeOne),
-                'a scoped revert request must redirect with the change it was for: ' . $revertTo);
+            // The page may say a confirmation email is on its way only when one was queued, and must say
+            // so honestly when none was (the dean may not hold the parish's approver address in this fixture).
+            $queuedRevert = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$prefix}mail_queue WHERE group_key LIKE %s",
+                'revert-request:' . $changeOne . ':%'
+            ));
+            $check(str_contains($revertTo, 'revert_requested=' . $changeOne) === ($queuedRevert > 0)
+                && str_contains($revertTo, 'revert_failed=' . $changeOne) === ($queuedRevert === 0),
+                'a scoped revert request must redirect with the change it was for, and claim an email only if one was queued: ' . $revertTo);
             $check($wpdb->get_var($wpdb->prepare(
                 "SELECT reverted_at FROM {$prefix}event_changes WHERE id = %d", $changeOne
             )) === null,

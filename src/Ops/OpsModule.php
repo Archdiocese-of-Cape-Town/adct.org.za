@@ -49,6 +49,7 @@ final class OpsModule extends Module
 
         add_filter('show_admin_bar', [$this, 'hideAdminBarForPortalRoles']);
         add_filter('auth_cookie_expiration', [$this, 'authCookieExpiration'], 10, 3);
+        add_filter('wp_pre_insert_user_data', [$this, 'keepPortalAccountEmail'], 10, 4);
         $c->adminHelp()->register();
         self::hook('admin_post_adct_pi_health_check_now', $c->healthPage(...), 'handleCheckNow');
         add_action('init', [$this, 'checkHealthAlerts'], 20);
@@ -103,6 +104,27 @@ final class OpsModule extends Module
 
         wp_safe_redirect(home_url('/'));
         exit;
+    }
+
+    /**
+     * ADR 0028: a portal-only account can not change its own email by any route (REST, profile.php, wp_update_user).
+     * The address is how staff and the contact directory know the account, so it is changed only by someone else,
+     * such as an administrator editing the account. Every other field of the profile still saves.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public function keepPortalAccountEmail(array $data, bool $update, int|null $userId = null, array $userdata = []): array
+    {
+        if (! $update || $userId === null || $userId < 1 || get_current_user_id() !== $userId) {
+            return $data;
+        }
+        $stored = get_userdata($userId);
+        if ($stored instanceof \WP_User && LoginHandler::portalOnly($stored) && isset($data['user_email'])) {
+            $data['user_email'] = (string) $stored->user_email;
+        }
+
+        return $data;
     }
 
     public function hideAdminBarForPortalRoles(bool $show): bool

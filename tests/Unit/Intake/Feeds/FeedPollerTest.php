@@ -96,6 +96,41 @@ final class FeedPollerTest extends TestCase
         self::assertSame(FeedSync::FORGET, $byKey['ended']['action']);
     }
 
+    /**
+     * Review finding: an all-day event counted as past from its own midnight, so deleting it that morning asked
+     * for no cancellation and the public page kept showing it.
+     */
+    public function testAnAllDayEventDeletedOnItsOwnDayStillAsksForCancellation(): void
+    {
+        $parser = new IcsFeedParser(new DateTimeZone('Africa/Johannesburg'));
+        $fete = $parser->parse("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:fete@example.test\r\nDTSTART;VALUE=DATE:20261213\r\nDTEND;VALUE=DATE:20261214\r\nSUMMARY:Parish fete\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", (new FeedClock())->now(), 4)['events'][0];
+        $yesterday = $parser->parse("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:old@example.test\r\nDTSTART;VALUE=DATE:20261212\r\nSUMMARY:Yesterday\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", (new FeedClock())->now()->modify('-1 day'), 4)['events'][0];
+        $this->store->items = [
+            'fete' => ['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 40, 'open' => false, 'candidate_id' => 7, 'last_start_at' => $fete->lastEndUtc],
+            'yesterday' => ['id' => 2, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 41, 'open' => false, 'candidate_id' => 8, 'last_start_at' => $yesterday->lastEndUtc],
+        ];
+
+        $this->poller(new FakeFeedHttp([new HttpResponse(200, self::fixture())]))->poll(self::source());
+
+        $byKey = array_column($this->store->applied, null, 'key');
+        self::assertSame([FeedSync::CREATE, 'cancellation'], [$byKey['fete']['action'], $byKey['fete']['kind']]);
+        self::assertSame(FeedSync::FORGET, $byKey['yesterday']['action'], 'an event that ended yesterday is left alone');
+    }
+
+    /** Review finding: a change to an item whose approved candidate failed to publish queued a second candidate. */
+    public function testAChangeToAnItemWithAnApprovedUnpublishedCandidateWaitsAndLeavesThePollUnfinished(): void
+    {
+        $changed = (new IcsFeedParser(new DateTimeZone('Africa/Johannesburg')))->parse(self::fixture(), (new FeedClock())->now(), 4)['events'][0];
+        $this->store->items = [$changed->key => ['id' => 1, 'content_hash' => 'older', 'status' => 'active', 'event_id' => null, 'open' => false, 'pending' => true, 'candidate_id' => 7, 'last_start_at' => null]];
+
+        $this->poller(new FakeFeedHttp([new HttpResponse(200, self::fixture(), ['etag' => '"v1"'])]))->poll(self::source());
+
+        self::assertNotContains($changed->key, array_column($this->store->applied, 'key'), 'no second candidate for the same item');
+        self::assertSame(['etag' => '', 'last_modified' => '', 'hash' => ''], $this->savedCheckpoint(), 'the old hash is kept, so the next poll looks at the change again');
+        self::assertSame(true, $this->store->lookups[0]['includeLive']);
+        self::assertContains($changed->key, $this->store->lookups[0]['keys']);
+    }
+
     public function testACalendarThatSuddenlyListsNothingCancelsNothing(): void
     {
         $this->store->items = ['a' => ['id' => 1, 'content_hash' => 'h', 'status' => 'active', 'event_id' => 40, 'open' => false, 'candidate_id' => 7, 'last_start_at' => null]];

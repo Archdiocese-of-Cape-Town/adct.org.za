@@ -672,6 +672,26 @@ final class ReviewQueueRepositoryTest extends TestCase
         self::assertStringNotContainsString('wp_user_id', (string) end($database->queries));
     }
 
+    /**
+     * Review finding 13: a self-approval and a portal contact change record approved_* but never decided_*, so a
+     * failed publication of either must still be retryable. The retry flag may not demand decided_at, and a
+     * contact change (whose approver is the submitting contact, who has no queue) is retryable by anyone in scope.
+     */
+    public function testAStrandedSelfApprovalOrContactChangeIsRetryable(): void
+    {
+        $database = new ReviewQueueRecordingDatabase();
+        $this->repository($database)->find('failed', 7, 'dean@example.test', false, '', 20, 0);
+
+        $retry = (string) end($database->queries);
+        $expression = substr($retry, (int) strpos($retry, 'CASE WHEN c.status = \'awaiting_approval\' AND c.approved_by IS NOT NULL'));
+        $expression = substr($expression, 0, (int) strpos($expression, 'AS can_retry'));
+        self::assertNotSame('', $expression, 'The can_retry expression must be selected.');
+        self::assertStringNotContainsString('decided_at', $expression);
+        self::assertStringContainsString("c.approved_via = 'contact_change'", $expression);
+        self::assertStringContainsString("c.approved_via IN ('dean', 'self')", $expression);
+        self::assertStringContainsString("LOWER(c.approved_by) = LOWER('dean@example.test')", $expression);
+    }
+
     private function editableCandidateDatabase(): ReviewQueueRecordingDatabase
     {
         $database = new ReviewQueueRecordingDatabase();

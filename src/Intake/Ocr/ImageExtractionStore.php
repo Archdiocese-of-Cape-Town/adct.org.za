@@ -46,6 +46,27 @@ class ImageExtractionStore
         return $pending;
     }
 
+    /**
+     * The OCR text already read from this message's images (a retry reuses it, so nothing is paid for twice).
+     *
+     * @return list<array{filename: string, text: string}>
+     */
+    public function findExtractedTextForMessage(int $messageId): array
+    {
+        if ($messageId < 1) {
+            throw new InvalidArgumentException('A message ID must be positive.');
+        }
+        $texts = [];
+        foreach ($this->attachments->findExtractedTextByMessageIdAndMimeTypes($messageId, ['image/jpeg', 'image/png', 'image/webp']) as $row) {
+            $text = (string) ($row['extracted_text'] ?? '');
+            if ($text !== '') {
+                $texts[] = ['filename' => (string) ($row['filename'] ?? ''), 'text' => $text];
+            }
+        }
+
+        return $texts;
+    }
+
     public function recordResult(int $attachmentId, OcrExtractionResult $result): void
     {
         if ($attachmentId < 1) {

@@ -160,6 +160,35 @@ final class AttachmentRepositoryTest extends TestCase
             self::assertSame([], $rows);
         }
 
+        public function testExtractedTextIsReadBackOnlyForRowsThatWereExtracted(): void
+        {
+            $database = new RecordingAttachmentDatabase();
+            $database->results = [['id' => 4, 'filename' => 'Fete.pdf', 'extracted_text' => 'Parish Fete']];
+
+            $rows = (new AttachmentRepository($database))->findExtractedTextByMessageIdAndMimeTypes(7, [PdfExtractionResult::MIME_TYPE]);
+
+            $query = $database->preparedArguments[0]['query'] ?? '';
+            $arguments = $database->preparedArguments[0]['arguments'] ?? [];
+
+            self::assertSame([7, PdfExtractionResult::STATUS_EXTRACTED, PdfExtractionResult::MIME_TYPE, ''], $arguments);
+            self::assertStringContainsString('extracted_text IS NOT NULL', $query);
+            self::assertStringContainsString('ORDER BY id ASC', $query);
+            self::assertSame(substr_count($query, '%s') + substr_count($query, '%d'), count($arguments));
+            self::assertSame('Parish Fete', $rows[0]['extracted_text'] ?? null);
+        }
+
+        public function testExtractedTextRejectsAnImpossibleMessageIdAndAsksNothingForNoTypes(): void
+        {
+            $database = new RecordingAttachmentDatabase();
+            $repository = new AttachmentRepository($database);
+
+            self::assertSame([], $repository->findExtractedTextByMessageIdAndMimeTypes(7, []));
+            self::assertSame([], $database->preparedArguments);
+
+            $this->expectException(\InvalidArgumentException::class);
+            $repository->findExtractedTextByMessageIdAndMimeTypes(0, [PdfExtractionResult::MIME_TYPE]);
+        }
+
         public function testPendingImagesRejectAnImpossibleMessageId(): void
         {
             $this->expectException(\InvalidArgumentException::class);

@@ -25,6 +25,8 @@ use Throwable;
  * Writes one publication in a single transaction: the adct_event post, its meta and type, occurrences,
  * the change-trail row for an update, the candidate states and the audit row. Re-publishing a candidate
  * that is already live on its event is a no-op (idempotent retry). It never copies source material.
+ * A change to a live event is prepared twice: once for its target, then again with the locked live snapshot so
+ * only the stated fields are overlaid (NoticeOverlay). Post text is sanitised here (PublicationContent).
  * Not final: unit tests subclass it with fakes.
  */
 class PublicationStore
@@ -87,6 +89,12 @@ class PublicationStore
                 $previousCandidateId = (int) ($before['meta']['source_candidate_id'] ?? 0);
                 if ($previousCandidateId > $candidateId) {
                     throw new DomainException('A newer candidate has already updated this event.');
+                }
+                // A change to a live event starts from the live values (read under the lock) and overlays only
+                // what the notice stated, so it cannot erase the venue, contact or description.
+                $publication = $prepare($row, $before);
+                if (! $publication instanceof Publication || $publication->candidateId !== $candidateId || $publication->eventId !== $eventId) {
+                    throw new RuntimeException('The publication policy returned a different candidate.');
                 }
             }
 
@@ -164,8 +172,8 @@ class PublicationStore
         $postData = [
             'post_type' => EventPostType::POST_TYPE,
             'post_status' => 'publish',
-            'post_title' => $publication->title,
-            'post_content' => $publication->description,
+            'post_title' => PublicationContent::title($publication->title, $before['title'] ?? null),
+            'post_content' => PublicationContent::forPost($publication->description, $before['content'] ?? null),
         ];
         if ($eventId !== null) {
             $postData['ID'] = $eventId;

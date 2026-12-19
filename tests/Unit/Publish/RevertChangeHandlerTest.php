@@ -822,6 +822,134 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
         }
 
         /**
+         * wp-admin edits write no trail row, so "no newer change" does not mean "nobody touched the event".
+         * The event must still be exactly what the change left, or the revert would silently throw a later
+         * manual edit away (the operator guide promises it does not).
+         */
+        public function testARevertIsRefusedWhenTheEventWasEditedByHandAfterTheChange(): void
+        {
+            $database = $this->database();
+            $GLOBALS['revert_meta'][self::EVENT_ID]['venue_id'] = 99; // a later wp-admin edit
+            $tokens = new ActionTokenService($store = new RevertTokenStore(), new RevertClock());
+            $binding = $this->binding();
+            $token = $tokens->issue($binding)->token();
+            $store->commit();
+            $occurrences = new RecordingOccurrenceMaintenance();
+            $mailer = new RecordingMailer();
+
+            try {
+                $this->handler([self::PARISH_ID], $database, $occurrences, $mailer)->performAtomic($binding, $token, $tokens, '');
+                self::fail('A revert must be refused when the event was edited after the change.');
+            } catch (DomainException $refusal) {
+                self::assertStringContainsString('edited since this change', $refusal->getMessage());
+                self::assertStringContainsString('Venue', $refusal->getMessage());
+                self::assertStringContainsString('Nothing was reverted', $refusal->getMessage());
+            }
+
+            self::assertContains('ROLLBACK', $database->transactions);
+            $store->rollback(); // the token was consumed inside the transaction that rolled back
+            self::assertSame(ActionTokenStatus::VALID, $tokens->inspect($token)->status, 'The refusal is about the event, not the link.');
+            self::assertSame([], $database->insertedChanges);
+            self::assertSame([], $occurrences->rebuilt);
+            self::assertSame([], $mailer->sent);
+            self::assertSame([], $GLOBALS['revert_inserts'], 'No post may be written.');
+            self::assertSame(99, $GLOBALS['revert_meta'][self::EVENT_ID]['venue_id']);
+            self::assertSame([], $this->candidateUpdates($database), 'A refused revert changes no candidate.');
+        }
+
+        public function testAnEditToTheDescriptionOrTheFeaturedImageAlsoBlocksTheRevert(): void
+        {
+            foreach ([
+                'description' => static function (): void {
+                    $GLOBALS['revert_posts'][self::EVENT_ID]->post_content = 'A reviewer fixed this text.';
+                },
+                'featured image' => static function (): void {
+                    $GLOBALS['revert_meta'][self::EVENT_ID]['_thumbnail_id'] = 77;
+                },
+            ] as $label => $edit) {
+                $edit();
+                $tokens = new ActionTokenService(new RevertTokenStore(), new RevertClock());
+                $binding = $this->binding();
+                $token = $tokens->issue($binding)->token();
+                try {
+                    $this->handler()->performAtomic($binding, $token, $tokens, '');
+                    self::fail('An edit to the ' . $label . ' must block the revert.');
+                } catch (DomainException $refusal) {
+                    self::assertStringContainsString('edited since this change', $refusal->getMessage());
+                }
+                $this->setUp();
+            }
+        }
+
+        public function testARevertWithNoReadableAfterStateIsRefusedBecauseItCannotBeChecked(): void
+        {
+            $database = $this->database();
+            $database->corruptPayload(self::CHANGE_ID, 'after_payload', 'not json at all');
+            $tokens = new ActionTokenService(new RevertTokenStore(), new RevertClock());
+            $binding = $this->binding();
+            $token = $tokens->issue($binding)->token();
+
+            $this->expectException(DomainException::class);
+            $this->expectExceptionMessage('cannot be checked');
+            $this->handler([self::PARISH_ID], $database)->performAtomic($binding, $token, $tokens, '');
+        }
+
+        /**
+         * Event E was published from candidate 299 and updated by candidate 300. Reverting 300 must leave
+         * exactly one published candidate for E: the one E is restored to. Otherwise intake matching, which
+         * only accepts a published candidate that is the event's source_candidate_id, cannot find E again.
+         */
+        public function testARevertMovesTheLiveCandidateBackToTheRestoredOne(): void
+        {
+            $database = $this->database();
+            $tokens = new ActionTokenService(new RevertTokenStore(), new RevertClock());
+            $binding = $this->binding();
+            $token = $tokens->issue($binding)->token();
+
+            $this->handler([self::PARISH_ID], $database)->performAtomic($binding, $token, $tokens, '');
+
+            self::assertSame(299, $GLOBALS['revert_meta'][self::EVENT_ID]['source_candidate_id']);
+            $updates = $this->candidateUpdates($database);
+            self::assertCount(2, $updates);
+            // [status, updated_at, id, expected current status, event id]
+            self::assertSame(['superseded', '2026-09-25 06:00:00', 300, 'published', self::EVENT_ID], $updates[0]);
+            self::assertSame(['published', '2026-09-25 06:00:00', 299, 'superseded', self::EVENT_ID], $updates[1]);
+        }
+
+        public function testARevertToAnEventWithNoEarlierCandidateOnlyRetiresTheRevertedOne(): void
+        {
+            $database = $this->database();
+            $row = $database->changeRow(self::CHANGE_ID);
+            $before = json_decode((string) $row['before_payload'], true);
+            $before['meta']['source_candidate_id'] = '';
+            $database->corruptPayload(self::CHANGE_ID, 'before_payload', json_encode($before));
+            $tokens = new ActionTokenService(new RevertTokenStore(), new RevertClock());
+            $binding = $this->binding();
+            $token = $tokens->issue($binding)->token();
+
+            $this->handler([self::PARISH_ID], $database)->performAtomic($binding, $token, $tokens, '');
+
+            $updates = $this->candidateUpdates($database);
+            self::assertCount(1, $updates);
+            self::assertSame(['superseded', '2026-09-25 06:00:00', 300, 'published', self::EVENT_ID], $updates[0]);
+        }
+
+        /**
+         * @return list<list<mixed>> the arguments of every candidate-table UPDATE the handler ran
+         */
+        private function candidateUpdates(RevertDatabase $database): array
+        {
+            $updates = [];
+            foreach ($database->statements as $statement) {
+                if (str_contains($statement, 'UPDATE `wp_adct_pi_event_candidates`')) {
+                    $updates[] = json_decode(substr($statement, (int) strrpos($statement, '/*') + 2, -2), true);
+                }
+            }
+
+            return $updates;
+        }
+
+        /**
          * A change to a different event cannot say anything about this one, so it
          * must not be read as superseding it. Without this, the guard above would
          * also pass on a "refuse whenever any other change exists" implementation.
@@ -1131,7 +1259,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
                 'status' => 'publish',
                 'event_type_term_ids' => [43],
                 'featured_image_id' => 0,
-                'meta' => $this->amendedMeta(),
+                'meta' => array_diff_key($this->amendedMeta(), ['_thumbnail_id' => true]), // the trail holds SNAPSHOT_META only
             ];
 
             $database = new RevertDatabase();

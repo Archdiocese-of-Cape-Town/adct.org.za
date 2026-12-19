@@ -91,6 +91,19 @@ class ReplyWithChanges
             return null;
         }
 
+        if ($this->previewLimitReached($messageId, $replyMessageId)) {
+            // Applying the change would revoke the submitter's links with no fresh preview to replace them.
+            $this->audit->write($sender, AuditAction::SUBMITTER_REPLIED, 'event_candidate', (int) ($candidate['id'] ?? $drafts[0]['id']), [
+                'reply_message_id' => $replyMessageId, 'changed_fields' => [], 'reason' => 'preview_limit_reached',
+            ]);
+
+            return sprintf(
+                'Reply to the confirmation email for message #%d: not applied. This confirmation has had %d previews already, so the existing links still work.',
+                $messageId,
+                self::MAX_PREVIEWS
+            );
+        }
+
         $changed = $candidate === null ? [] : $this->apply($candidate, $parsed, $sender, $replyMessageId, $messageId);
         if ($changed !== []) {
             $this->restartClock($messageId); // a reply that changed nothing (an autoresponder, say) cannot keep it alive
@@ -291,6 +304,20 @@ class ReplyWithChanges
         ));
     }
 
+    /** Whether this confirmation has had MAX_PREVIEWS fresh previews and this reply is not one of them. */
+    private function previewLimitReached(int $messageId, int $replyMessageId): bool
+    {
+        if ($this->queue->findAllByGroupKey('confirmation-reply:' . $messageId . ':' . $replyMessageId) !== []) {
+            return false;
+        }
+        $previews = $this->row($this->database->prepare(
+            'SELECT COUNT(*) AS total FROM ' . $this->table('adct_pi_mail_queue') . ' WHERE group_key LIKE %s',
+            $this->database->escapeLike('confirmation-reply:' . $messageId . ':') . '%'
+        ));
+
+        return (int) ($previews['total'] ?? 0) >= self::MAX_PREVIEWS;
+    }
+
     /**
      * @param list<string> $changed
      * @return bool|null false when already queued, null when the confirmation has had MAX_PREVIEWS
@@ -301,11 +328,7 @@ class ReplyWithChanges
         if ($this->queue->findAllByGroupKey($groupKey) !== []) {
             return false;
         }
-        $previews = $this->row($this->database->prepare(
-            'SELECT COUNT(*) AS total FROM ' . $this->table('adct_pi_mail_queue') . ' WHERE group_key LIKE %s',
-            $this->database->escapeLike('confirmation-reply:' . $messageId . ':') . '%'
-        ));
-        if ((int) ($previews['total'] ?? 0) >= self::MAX_PREVIEWS) {
+        if ($this->previewLimitReached($messageId, $replyMessageId)) {
             return null;
         }
         $batch = $this->confirmations->draftBatch($messageId, $candidateId, $replyHeader)
