@@ -237,6 +237,9 @@ final class PublicationCheck
 
             $previousSource = $failed;
             $previousChanges = $count($changes, $eventId);
+            // A notice that does not state a status leaves the live one alone (NoticeOverlay), so the event is
+            // still postponed from the loop above; the rollback must leave whatever it was untouched.
+            $statusBefore = get_post_meta($eventId, 'status_flag', true);
             $failedHistory = $make('cancellation', $eventId, 'reviewer', 'Rollback history candidate', 'social');
             $breakHistory = static function (string $query) use ($changes): string {
                 // The store may quote the table name, so match it with or without backticks.
@@ -261,7 +264,7 @@ final class PublicationCheck
                 || get_post($eventId)?->post_title !== 'Rollback occurrence candidate'
                 || ! has_term('spiritual', 'adct_event_type', $eventId)
                 || has_term('social', 'adct_event_type', $eventId)
-                || get_post_meta($eventId, 'status_flag', true) !== 'scheduled'
+                || get_post_meta($eventId, 'status_flag', true) !== $statusBefore
                 || $count($changes, $eventId) !== $previousChanges
                 || $count($occurrences, $eventId) !== 1
             ) {
@@ -274,6 +277,7 @@ final class PublicationCheck
                     'spiritual' => has_term('spiritual', 'adct_event_type', $eventId),
                     'social' => has_term('social', 'adct_event_type', $eventId),
                     'status_flag' => get_post_meta($eventId, 'status_flag', true),
+                    'status_before' => $statusBefore,
                     'changes' => [$count($changes, $eventId), $previousChanges],
                     'occurrences' => $count($occurrences, $eventId),
                 ]));

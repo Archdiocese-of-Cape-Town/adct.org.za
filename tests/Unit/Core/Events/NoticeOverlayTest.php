@@ -26,6 +26,14 @@ final class NoticeOverlayTest extends TestCase
         self::assertSame(['rrule' => 'FREQ=WEEKLY'], $recurrence);
     }
 
+    public function testAnUpdateThatStatesNoStatusLeavesTheLiveStatusAlone(): void
+    {
+        [$fields] = NoticeOverlay::apply('update', ['status_flag' => 'postponed'] + self::LIVE, [], ['title' => 'Youth Mass (new title)'], []);
+
+        self::assertSame('postponed', $fields['status_flag']);
+        self::assertSame('Youth Mass (new title)', $fields['title']);
+    }
+
     public function testAPostponementOverlaysTheDateAndTimeOnly(): void
     {
         [$fields] = NoticeOverlay::apply(
