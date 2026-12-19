@@ -84,6 +84,17 @@ Found during the rewrite and left for separate issues:
 - **Bundle tesseract.js locally** so the emailed page's CSP can drop the jsDelivr paths.
 - **Release bootstrap check.** `scripts/check-release-bootstrap.php` only runs against a built zip; consider running its source checks in the unit suite too.
 
+From the final whole-branch review (the 22 verified findings were fixed; these are the decisions and edges left):
+
+- **Stranded approvals with no way out.** A self-approved or portal-submitted candidate whose publish keeps failing can be retried from the review queue but not edited or rejected there (`ReviewQueueRepository::decide()` still requires `approved_by IS NULL`), and `PortalRepository::submit` still counts it as the event's pending change. Add a reviewer "reject stranded row" action, or treat an authority refusal as final.
+- **Contact-change retry scope.** Any reviewer or dean in scope can now retry a `contact_change` row, including feed-sourced ones (`approved_by` = `source:N`). The publisher still re-checks the authority. Confirm this is the policy you want.
+- **One revert-token minting route.** `Review\RevertRequest` mints its own `REVERT_CHANGE` token because `Publish\ChangeNoticeJob` was out of that fix's area. Extract a shared `revertLink()` helper and tighten `AdminGuideClaimsTest::testOnlyTheChangeNoticeMintsARevertToken` back to one route.
+- **Retention failures are only logged.** `RetentionCleanupJob` now continues past a failing mailbox, but its failure recorder is not wired in `Context`; decide whether a retention failure should count toward a mailbox's health.
+- **Sign-in ceiling.** At most 40 sign-in links an hour site-wide (`ActionTokenRateLimiter::LOGIN_HOURLY_LIMIT`), so that a flood cannot use up the 100-an-hour mail cap. It also counts requests for addresses with no account, so a determined flood can briefly stop sign-in links (but not confirmations). Tune the constant or add a CAPTCHA if that ever happens.
+- **Hash version 3.** The content hash now includes the subject. Mail stored under version 2 hashes is stored once more if it is re-delivered after the deploy (for example after a UIDVALIDITY change).
+- **`last_start_at` holds an end time.** The column kept its name to avoid a schema bump; rename it at the next schema change.
+- **Postponement with only a new start date.** `EventCandidateRepository::withMatch` back-fills the end from the earlier notice, so a notice that gives only a new start can end before it starts and needs a reviewer edit.
+
 ## Phase 2 – Self-service, monitoring and more inputs
 
 **Exit criteria:** a parish contact signs in with a link, stays signed in, and edits or cancels their own event. Overdue parishes get reminders (when switched on). Archdiocesan Google Calendar events appear in the listing.
