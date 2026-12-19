@@ -40,4 +40,58 @@ final class MessageContentHasherTest extends TestCase
             $hasher->hash('Example event', [hash('sha256', 'second poster')])
         );
     }
+
+    public function testTheSenderIsPartOfTheIdentityWhenGiven(): void
+    {
+        $hasher = new MessageContentHasher();
+
+        self::assertNotSame(
+            $hasher->hash('Example event', [], 'one@example.test'),
+            $hasher->hash('Example event', [], 'two@example.test')
+        );
+        self::assertSame(
+            $hasher->hash('Example event', [], ' One@Example.test '),
+            $hasher->hash('Example event', [], 'one@example.test')
+        );
+        self::assertNotSame($hasher->hash('Example event'), $hasher->hash('Example event', [], ''));
+    }
+
+    public function testTheSubjectIsPartOfTheIdentityWhenGiven(): void
+    {
+        $hasher = new MessageContentHasher();
+        $poster = [hash('sha256', 'poster')];
+
+        self::assertNotSame(
+            $hasher->hash('Please see attached', $poster, 'sec@example.test', 'Parish fete 12 May'),
+            $hasher->hash('Please see attached', $poster, 'sec@example.test', 'Fete POSTPONED to 19 May')
+        );
+        self::assertNotSame(
+            $hasher->hash('Sent from my iPhone', [], 'sec@example.test', 'Fete cancelled'),
+            $hasher->hash('Sent from my iPhone', [], 'sec@example.test', 'Fete moved')
+        );
+    }
+
+    public function testTheSameSubjectStillDeduplicatesWhateverItsSpacingOrCase(): void
+    {
+        $hasher = new MessageContentHasher();
+
+        self::assertSame(
+            $hasher->hash('Body', [], 'sec@example.test', "Parish fete\r\n  12 May"),
+            $hasher->hash('Body', [], 'sec@example.test', ' PARISH FETE 12 may ')
+        );
+    }
+
+    public function testTheSubjectChangesTheHashVersionSoOlderHashesNeverMatchByAccident(): void
+    {
+        $hasher = new MessageContentHasher();
+
+        self::assertNotSame(
+            $hasher->hash('Body', [], 'sec@example.test'),
+            $hasher->hash('Body', [], 'sec@example.test', '')
+        );
+        self::assertSame(
+            hash('sha256', '{"version":3,"body":"Body","attachments":[],"sender":"sec@example.test","subject":"fete"}'),
+            $hasher->hash('Body', [], 'sec@example.test', 'Fete')
+        );
+    }
 }

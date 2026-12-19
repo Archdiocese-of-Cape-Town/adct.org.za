@@ -6,14 +6,13 @@ namespace ADCT\ParishIntake\Tests\Unit\Core\Directory;
 
 use ADCT\ParishIntake\Core\Directory\Venue;
 use ADCT\ParishIntake\Core\Directory\VenueLookup;
-use ADCT\ParishIntake\Core\Ports\VenueLookupRepositoryInterface;
 use PHPUnit\Framework\TestCase;
 
 final class VenueLookupTest extends TestCase
 {
     public function testVenueNameMatchReturnsItsParishAndLocation(): void
     {
-        $lookup = new VenueLookup(new FixedVenueLookupRepository([
+        $lookup = new VenueLookup([
             new Venue(
                 14,
                 7,
@@ -25,7 +24,7 @@ final class VenueLookupTest extends TestCase
                 18.4,
                 true
             ),
-        ]));
+        ]);
 
         $match = $lookup->match('The gathering is at St Mary’s Hall.', 7);
 
@@ -38,7 +37,7 @@ final class VenueLookupTest extends TestCase
 
     public function testAliasesMatchSaintAndStVariantsAndIgnoreChurchOrHallSuffixes(): void
     {
-        $lookup = new VenueLookup(new FixedVenueLookupRepository([
+        $lookup = new VenueLookup([
             new Venue(
                 21,
                 9,
@@ -50,7 +49,7 @@ final class VenueLookupTest extends TestCase
                 null,
                 false
             ),
-        ]));
+        ]);
 
         foreach ([
             'at Saint Marys',
@@ -65,10 +64,10 @@ final class VenueLookupTest extends TestCase
 
     public function testParishMatchIsPreferredWhenVenueNamesAreShared(): void
     {
-        $lookup = new VenueLookup(new FixedVenueLookupRepository([
+        $lookup = new VenueLookup([
             new Venue(31, 4, "St Mary's Hall", [], null, null, -33.9, 18.4, false),
             new Venue(32, 5, "St Mary's Hall", [], null, null, -34.0, 18.5, false),
-        ]));
+        ]);
 
         $result = $lookup->lookup("St Mary's Hall", 5);
 
@@ -79,10 +78,10 @@ final class VenueLookupTest extends TestCase
 
     public function testAmbiguousNameWithoutParishReturnsNoMatchAndExplainsWhy(): void
     {
-        $lookup = new VenueLookup(new FixedVenueLookupRepository([
+        $lookup = new VenueLookup([
             new Venue(41, 6, 'Community Hall', [], null, null, null, null, false),
             new Venue(42, 7, 'Community Hall', [], null, null, null, null, false),
-        ]));
+        ]);
 
         $result = $lookup->lookup('The event is at Community Hall.');
 
@@ -93,10 +92,10 @@ final class VenueLookupTest extends TestCase
 
     public function testDefaultVenueLookupReturnsLocationOnlyForAnActiveDefault(): void
     {
-        $lookup = new VenueLookup(new FixedVenueLookupRepository([
+        $lookup = new VenueLookup([
             new Venue(51, 8, 'Main Church', [], null, null, -33.8, 18.3, true),
             new Venue(52, 8, 'Old Hall', [], null, null, -33.7, 18.2, true, Venue::INACTIVE),
-        ]));
+        ]);
 
         $match = $lookup->defaultVenueFor(8);
 
@@ -105,23 +104,5 @@ final class VenueLookupTest extends TestCase
         self::assertSame(-33.8, $match->latitude);
         self::assertSame(18.3, $match->longitude);
         self::assertNull($lookup->defaultVenueFor(80));
-    }
-}
-
-final class FixedVenueLookupRepository implements VenueLookupRepositoryInterface
-{
-    /**
-     * @param list<Venue> $venues
-     */
-    public function __construct(private array $venues)
-    {
-    }
-
-    public function findActiveVenues(): array
-    {
-        return array_values(array_filter(
-            $this->venues,
-            static fn (Venue $venue): bool => $venue->status === Venue::ACTIVE
-        ));
     }
 }

@@ -5,8 +5,8 @@ $composerAutoloader = __DIR__ . '/../vendor/autoload.php';
 if (is_file($composerAutoloader)) {
     require_once $composerAutoloader;
 } else {
-    require_once __DIR__ . '/../src/WordPress/Autoloader.php';
-    ADCT\ParishIntake\WordPress\Autoloader::register();
+    require_once __DIR__ . '/../src/Autoloader.php';
+    ADCT\ParishIntake\Autoloader::register();
 }
 
 use ADCT\ParishIntake\Core\Parsing\Input\Message;

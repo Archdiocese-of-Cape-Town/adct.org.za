@@ -4,27 +4,27 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Core\Admin;
 
-use ADCT\ParishIntake\Core\Audit\AuditQuery;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
 use ADCT\ParishIntake\Core\Auth\Capabilities;
 use ADCT\ParishIntake\Core\Events\NearMePoint;
 use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
-use ADCT\ParishIntake\Core\Jobs\MailboxPollingJob;
-use ADCT\ParishIntake\Core\Mail\MailQueueConfiguration;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionLimits;
-use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits;
-use ADCT\ParishIntake\Core\Pdf\PdfTextEnrichmentService;
 use ADCT\ParishIntake\Core\Sources\Source;
-use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalNoticeJob;
-use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
-use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
-use ADCT\ParishIntake\WordPress\Jobs\HealthAlerts;
-use ADCT\ParishIntake\WordPress\Jobs\OcrSettings;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Infra\Audit\AuditQuery;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Mail\MailQueue;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Intake\MailboxPollingJob;
+use ADCT\ParishIntake\Intake\Ocr\OcrSettings;
+use ADCT\ParishIntake\Intake\Ocr\OcrTextEnrichmentService;
+use ADCT\ParishIntake\Intake\Pdf\PdfTextEnrichmentService;
+use ADCT\ParishIntake\Intake\SourceHealthRecorder;
+use ADCT\ParishIntake\Review\Approval\ApprovalNoticeJob;
+use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
+use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
+use ADCT\ParishIntake\Ops\HealthAlerts;
+use ADCT\ParishIntake\Ops\OpsModule;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -78,21 +78,21 @@ final class AdminGuideClaimsTest extends TestCase
     private const MAIL_FIGURES = [
     [
     'default hourly cap',
-    MailQueueConfiguration::DEFAULT_HOURLY_CAP,
+    MailQueue::DEFAULT_HOURLY_CAP,
     self::OPERATOR_GUIDE,
     'The default is **100 per hour**',
     '100',
     ],
     [
     'maximum hourly cap',
-    MailQueueConfiguration::MAX_HOURLY_CAP,
+    MailQueue::MAX_HOURLY_CAP,
     self::OPERATOR_GUIDE,
     'an integer from `1` to `500`',
     '500',
     ],
     [
     'terminal attempts',
-    MailQueueConfiguration::MAX_ATTEMPTS,
+    MailQueue::MAX_ATTEMPTS,
     self::OPERATOR_GUIDE,
     'terminally failed after five attempts',
     '5',
@@ -231,10 +231,24 @@ final class AdminGuideClaimsTest extends TestCase
     ],
     [
     'signed-in duration',
-    Plugin::DEFAULT_AUTH_COOKIE_LIFETIME_DAYS,
+    OpsModule::DEFAULT_AUTH_COOKIE_LIFETIME_DAYS,
     self::OPERATOR_GUIDE,
     'last **365 days**',
     '365',
+    ],
+    [
+    'deanery approver signed-in duration',
+    OpsModule::DEFAULT_APPROVER_COOKIE_LIFETIME_DAYS,
+    self::OPERATOR_GUIDE,
+    'sessions last **30 days**',
+    '30',
+    ],
+    [
+    'My events hourly submission cap',
+    ActionTokenRateLimiter::PORTAL_SUBMISSION_LIMIT,
+    self::OPERATOR_GUIDE,
+    'each account can send 10 submissions an hour',
+    '10',
     ],
     ];
 
@@ -384,7 +398,7 @@ final class AdminGuideClaimsTest extends TestCase
     yield 'mail hourly cap' => [
     'an integer from `1` to `500`',
     1,
-    MailQueueConfiguration::MAX_HOURLY_CAP,
+    MailQueue::MAX_HOURLY_CAP,
     ];
     }
 
@@ -397,7 +411,7 @@ final class AdminGuideClaimsTest extends TestCase
     public function testThePosterLimitIsBoundedWhereTheScreenSaysItIsBounded(): void
     {
     $screen = self::methodBody(
-    'src/WordPress/Admin/ParserPage.php',
+    'src/Ops/ParserPage.php',
     'public function renderSettingsPage()'
     );
 
@@ -487,7 +501,7 @@ final class AdminGuideClaimsTest extends TestCase
     $guide = self::guide(self::OPERATOR_GUIDE);
 
     foreach ([
-    ['terminally failed after five attempts', MailQueueConfiguration::MAX_ATTEMPTS, 'terminal send attempts'],
+    ['terminally failed after five attempts', MailQueue::MAX_ATTEMPTS, 'terminal send attempts'],
     ['after five consecutive failures', SourceHealthRecorder::UNRELIABLE_FAILURE_THRESHOLD, 'unreliable-source failures'],
     ] as [$sentence, $actual, $label]) {
     self::assertStringContainsString($sentence, $guide, $guide . ' no longer states "' . $sentence . '".');
@@ -701,10 +715,9 @@ final class AdminGuideClaimsTest extends TestCase
 
     /**
     * The rate limits on emailed action links bound how fast one address can
-    * spend the 500-recipient allowance. The guide deliberately does not quote
-    * the numbers — it only promises that repeated requests are stopped — so
-    * what is asserted here is that the limits still exist and are ordered the
-    * way the code orders them.
+    * spend the 500-recipient allowance. The sign-in form has its own
+    * one-a-minute cooldown per address and shares the hourly per-device limit;
+    * the guide quotes those two numbers, so they are asserted against the code.
     */
     public function testTheActionTokenRateLimitsStillBoundRepeatedRequests(): void
     {
@@ -718,10 +731,27 @@ final class AdminGuideClaimsTest extends TestCase
     'One address may now request as often as one IP, so a single mailbox is no longer the tighter bound.'
     );
 
+    self::assertSame(60, ActionTokenRateLimiter::LOGIN_COOLDOWN_SECONDS, 'The sign-in cooldown is no longer a minute.');
     self::assertStringContainsString(
-    'Repeated requests for one address are rate limited in the normal way',
+    'One device (IP address) can request ' . ActionTokenRateLimiter::IP_REQUEST_LIMIT
+    . ' links an hour, and one address one link per clock minute',
     self::guide(self::OPERATOR_GUIDE),
-    'The operator guide no longer says repeated sign-in requests are rate limited.'
+    'The operator guide no longer states the sign-in limits the code enforces.'
+    );
+    self::assertLessThan(
+    \ADCT\ParishIntake\Infra\Mail\MailQueue::DEFAULT_HOURLY_CAP,
+    ActionTokenRateLimiter::LOGIN_HOURLY_LIMIT,
+    'All sign-in links together must stay under the default mail cap that confirmations and approval notices share.'
+    );
+    self::assertStringContainsString(
+    'All sign-in links together are limited to ' . ActionTokenRateLimiter::LOGIN_HOURLY_LIMIT . ' an hour',
+    self::guide(self::OPERATOR_GUIDE),
+    'The operator guide no longer states the site-wide sign-in ceiling the code enforces.'
+    );
+    self::assertStringContainsString(
+    "define('ADCT_PI_TRUSTED_PROXIES'",
+    self::guide(self::OPERATOR_GUIDE),
+    'The operator guide no longer explains how to trust a reverse proxy for the device limit.'
     );
     }
 
@@ -807,7 +837,7 @@ final class AdminGuideClaimsTest extends TestCase
 
     self::assertStringContainsString(
     "esc_html('" . $link . "')",
-    self::source('src/WordPress/Approval/ApprovalNoticeJob.php'),
+    self::source('src/Review/Approval/ApprovalNoticeJob.php'),
     'The emailed frequency link no longer reads "' . $link . '".'
     );
     self::assertStringContainsString(
@@ -828,7 +858,7 @@ final class AdminGuideClaimsTest extends TestCase
     * reads the guide, waits for a link that is never going to arrive, and
     * concludes the plugin is broken.
     *
-    * The code gate is `count($userIds) !== 1`, so the guard is asserted
+    * The code gate is `count($userIds) === 1`, so the guard is asserted
     * against the real expression rather than a paraphrase of it.
     */
     public function testTheGuideExplainsWhenTheFrequencyLinkIsOffered(): void
@@ -840,8 +870,8 @@ final class AdminGuideClaimsTest extends TestCase
     );
 
     self::assertStringContainsString(
-    'count($userIds) !== 1',
-    self::source('src/WordPress/Approval/ApprovalNoticeJob.php'),
+    'count($userIds) === 1',
+    self::source('src/Review/Approval/ApprovalNoticeJob.php'),
     'The frequency link is no longer restricted to exactly one live approver.'
     );
     }
@@ -873,15 +903,13 @@ final class AdminGuideClaimsTest extends TestCase
     /**
     * The dean's front-end queue asks for a revert rather than performing one.
     *
-    * The wording matters: a guide that says the button "emails the revert
-    * link" describes a step the plugin does not take. Nothing in src mints a
-    * REVERT_CHANGE token (issue #71 owns that), so this test fails the day
-    * somebody wires it up, and the guide gets updated then rather than
-    * claiming a confirmation email that is not sent.
+    * The wording matters: the button emails a confirmation link and never reverts by itself, and the page may
+    * say the email is on its way only when it was queued (review finding: the button once claimed an email it
+    * never sent).
     */
     public function testTheRevertButtonAsksRatherThanReverting(): void
     {
-    $queue = self::source('src/WordPress/Approval/FrontEndApprovalQueue.php');
+    $queue = self::source('src/Review/FrontEndApprovalQueue.php');
 
     self::assertStringContainsString(
     "esc_html__('Ask to revert'",
@@ -889,26 +917,27 @@ final class AdminGuideClaimsTest extends TestCase
     'The revert button was renamed.'
     );
     self::assertStringContainsString(
-    "'We have asked for a confirmation email before reverting that change.'",
+    "'We have emailed you a confirmation link. Open it to revert that change.'",
     $queue,
     'The front-end revert confirmation wording changed.'
+    );
+    self::assertStringContainsString(
+    "'The confirmation email could not be sent, so nothing was changed. Please try again shortly.'",
+    $queue,
+    'The front-end revert failure wording changed.'
     );
     self::assertSame('adct_pi_front_queue_revert', FrontEndApprovalQueue::REVERT_ACTION);
     }
 
     /**
-    * The revert handler validates the nonce, confirms the change is in the
-    * signed-in person's own scope, and then redirects. It does nothing else:
-    * no token minted, no mail queued, no row written. Each of those three
-    * absences is what makes the guide's "pressing it never changes an event"
-    * honest, and each is asserted separately so wiring up any one of them
-    * fails here rather than leaving the guide describing an email that is
-    * never sent.
+    * The revert handler validates the nonce, confirms the change is in the signed-in person's own scope, and
+    * queues the confirmation email through RevertRequest. It reports success only when that returned true, and
+    * it never writes a row or reverts an event itself: the revert happens when the emailed link is used.
     */
-    public function testTheRevertRequestValidatesThenOnlyRedirects(): void
+    public function testTheRevertRequestQueuesTheEmailAndOnlyClaimsWhatHappened(): void
     {
     $body = self::methodBody(
-    'src/WordPress/Approval/FrontEndApprovalQueue.php',
+    'src/Review/FrontEndApprovalQueue.php',
     'public function handleRevertRequest'
     );
 
@@ -923,23 +952,28 @@ final class AdminGuideClaimsTest extends TestCase
     'The revert handler no longer re-checks that the change belongs to the person pressing it.'
     );
     self::assertStringContainsString(
-    "\$this->redirect(['revert_requested' => \$changeId]);",
+    '$this->reverts?->send($changeId, $parishId, $userId, $email) ?? false',
     $body,
-    'The revert handler no longer ends in a redirect carrying the change id.'
+    'The revert handler no longer queues the confirmation email.'
+    );
+    self::assertStringContainsString(
+    "\$this->redirect([\$sent ? 'revert_requested' : 'revert_failed' => \$changeId]);",
+    $body,
+    'The revert handler no longer reports whether the email was queued.'
     );
 
-    foreach (['ActionTokenPurpose', '$this->database->write', 'MailQueue', 'wp_mail'] as $sideEffect) {
+    foreach (['$this->database->write', 'wp_mail'] as $sideEffect) {
     self::assertStringNotContainsString(
     $sideEffect,
     $body,
-    'The revert handler now uses ' . $sideEffect . ', so it no longer just asks:'
-    . ' the guides must be rewritten because a confirmation email really is sent.'
+    'The revert handler now uses ' . $sideEffect . ': reverting must happen only from the emailed link.'
     );
     }
     }
 
     /**
-    * Exactly one place mints a revert token: the change notice (#71).
+    * Exactly two places mint a revert token: the change notice (#71) and the signed-in dean's own "Ask to
+    * revert" request (RevertRequest, bound to the address the dean is an approver at, scope-checked first).
     *
     * This replaced a guard that asserted nothing in `src` minted one, which
     * was true only while revert had no way in. Now the notice job mints one
@@ -956,7 +990,7 @@ final class AdminGuideClaimsTest extends TestCase
     continue;
     }
 
-    if (basename($file) === 'ChangeNoticeJob.php') {
+    if (in_array(basename($file), ['ChangeNoticeJob.php', 'RevertRequest.php'], true)) {
     continue;
     }
 
@@ -968,14 +1002,19 @@ final class AdminGuideClaimsTest extends TestCase
     self::assertSame(
     [],
     $offenders,
-    "A second file now mints a revert token, so only the change notice"
-    . " offers the undo route and anything else is a second, unaudited one:\n- "
+    "A further file now mints a revert token, so only the change notice and the"
+    . " dean's own revert request offer the undo route and anything else is an unaudited one:\n- "
     . implode("\n- ", $offenders)
     );
 
     self::assertStringContainsString(
     'ActionTokenPurpose::REVERT_CHANGE',
-    self::source('src/WordPress/Change/ChangeNoticeJob.php'),
+    self::source('src/Review/RevertRequest.php'),
+    'The front-end Ask to revert button no longer mints a revert link.'
+    );
+    self::assertStringContainsString(
+    'ActionTokenPurpose::REVERT_CHANGE',
+    self::source('src/Publish/ChangeNoticeJob.php'),
     'The change notice no longer offers a revert link, so the operator guide'
     . " describing one is stale, and the 'Ask to revert' path leads nowhere."
     );
@@ -992,17 +1031,22 @@ final class AdminGuideClaimsTest extends TestCase
     {
     self::assertStringContainsString(
     'ActionTokenPurpose::REVERT_CHANGE',
-    self::source('src/WordPress/Auth/RevertChangeHandler.php'),
+    self::source('src/Publish/RevertChangeHandler.php'),
     'RevertChangeHandler no longer acts on revert tokens, so the exclusion above is wrong.'
     );
     self::assertStringContainsString(
     'RevertChangeHandler',
-    self::source('src/WordPress/Plugin.php'),
+    self::source('src/Context.php'),
     'RevertChangeHandler is no longer registered, so a minted token would act on nothing.'
     );
     self::assertStringContainsString(
     'ActionTokenPurpose::REVERT_CHANGE',
-    self::source('src/WordPress/Change/ChangeNoticeJob.php'),
+    self::source('src/Review/RevertRequest.php'),
+    'The front-end Ask to revert button no longer mints a revert link.'
+    );
+    self::assertStringContainsString(
+    'ActionTokenPurpose::REVERT_CHANGE',
+    self::source('src/Publish/ChangeNoticeJob.php'),
     'Nothing mints a revert token any more, so the front-end queue\'s'
     . " 'Ask to revert' and the operator guide both promise an email that is never sent."
     );
@@ -1064,11 +1108,11 @@ final class AdminGuideClaimsTest extends TestCase
     {
     self::assertStringContainsString(
     "esc_html__('Recent changes'",
-    self::source('src/WordPress/Approval/FrontEndApprovalQueue.php')
+    self::source('src/Review/FrontEndApprovalQueue.php')
     );
     self::assertStringContainsString(
     'public function recentChanges(',
-    self::source('src/WordPress/Database/Repository/ReviewQueueRepository.php'),
+    self::source('src/Review/ReviewQueueRepository.php'),
     'The front-end Recent changes list has no repository method behind it.'
     );
     }
@@ -1079,7 +1123,7 @@ final class AdminGuideClaimsTest extends TestCase
     */
     public function testTheAdminRecentChangesTabIsStillAnEmptyPlaceholder(): void
     {
-    $repository = self::source('src/WordPress/Database/Repository/ReviewQueueRepository.php');
+    $repository = self::source('src/Review/ReviewQueueRepository.php');
 
     // The guard returns before it builds any query, so no row can reach the
     // admin tab. Line endings are normalised first: the file is CRLF on
@@ -1109,7 +1153,7 @@ final class AdminGuideClaimsTest extends TestCase
 
     self::assertStringContainsString(
     '<h2>Resolve this match</h2>',
-    self::source('src/WordPress/Admin/CandidateDetailView.php'),
+    self::source('src/Review/CandidateDetailView.php'),
     'The candidate page no longer renders the Resolve this match panel.'
     );
     }
@@ -1139,7 +1183,7 @@ final class AdminGuideClaimsTest extends TestCase
     self::guide(self::OPERATOR_GUIDE)
     );
 
-    $method = self::methodBody('src/WordPress/Plugin.php', 'public function authCookieExpiration');
+    $method = self::methodBody('src/Ops/OpsModule.php', 'public function authCookieExpiration');
 
     self::assertStringContainsString('! is_numeric($days)', $method, 'A non-numeric lifetime is no longer rejected.');
     self::assertStringContainsString(
@@ -1237,7 +1281,7 @@ final class AdminGuideClaimsTest extends TestCase
     self::assertSame(
     'review-approve-and-correct',
     self::anchorFor('Review, approve and correct'),
-    'The anchor rule changed under the help links; AdminHelpRegistryTest will catch the fallout.'
+    'The anchor rule changed under the help links; AdminHelpTest will catch the fallout.'
     );
     }
 
@@ -1257,7 +1301,7 @@ final class AdminGuideClaimsTest extends TestCase
     'The operator guide still says the outbound screen does not exist.'
     );
 
-    $page = self::source('src/WordPress/Admin/OutboundMailPage.php');
+    $page = self::source('src/Ops/OutboundMailPage.php');
 
     foreach (['<h1>Outbound email</h1>', '<h2>Test mode</h2>', '<h2>Suppressed mail log</h2>'] as $heading) {
     self::assertStringContainsString(
@@ -1415,10 +1459,10 @@ final class AdminGuideClaimsTest extends TestCase
     'The operator guide no longer states what the public listing leaves out.'
     );
 
-    $listing = self::source('src/WordPress/Events/PublicEventListing.php');
+    $listing = self::source('src/Public/EventListing.php');
 
     self::assertStringContainsString(
-    "\$args[] = 'publish';",
+    "EventPostType::POST_TYPE, 'publish',",
     $listing,
     'The public listing no longer filters to published posts.'
     );
@@ -1474,7 +1518,7 @@ final class AdminGuideClaimsTest extends TestCase
     }
 
     /**
-    * GitHub's anchor rule, as AdminHelpRegistryTest implements it.
+    * GitHub's anchor rule, as AdminHelpTest implements it.
     */
     private static function anchorFor(string $heading): string
     {
@@ -1688,7 +1732,7 @@ final class AdminGuideClaimsTest extends TestCase
     {
     $labels = [];
 
-    foreach (self::phpFilesIn('src/WordPress') as $file) {
+    foreach (self::phpFilesIn('src') as $file) {
     if (preg_match_all(
     "/add_(?:sub)?menu_page\(\s*[^,]+,\s*('[^']+'|\"[^\"]+\")/",
     self::source($file),
@@ -1722,7 +1766,7 @@ final class AdminGuideClaimsTest extends TestCase
     {
     $names = [];
 
-    foreach (self::phpFilesIn('src/WordPress') as $file) {
+    foreach (self::phpFilesIn('src') as $file) {
     $contents = self::normaliseLineEndings(self::source($file));
 
     // Both name arguments of add_(sub)menu_page: the page title and the

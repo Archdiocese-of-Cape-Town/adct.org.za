@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Fictional Parish news</title>
+  <id>urn:uuid:7c0b8c55-0000-4000-8000-000000000001</id>
+  <updated>2026-12-11T09:00:00Z</updated>
+  <link href="https://fictional-parish.example.test/"/>
+  <entry>
+    <title type="html">Advent &amp;amp; Christmas services</title>
+    <id>urn:uuid:7c0b8c55-0000-4000-8000-000000000002</id>
+    <link href="https://fictional-parish.example.test/2026/12/advent"/>
+    <updated>2026-12-11T09:00:00Z</updated>
+    <content type="html">&lt;p&gt;Christmas Eve Mass on Thursday 24 December 2026 at 20:00.&lt;/p&gt;</content>
+  </entry>
+</feed>

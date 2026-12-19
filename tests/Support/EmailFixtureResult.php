@@ -7,9 +7,9 @@ namespace ADCT\ParishIntake\Tests\Support;
 use ADCT\ParishIntake\Core\Events\EventValidator;
 use ADCT\ParishIntake\Core\Matching\EventNoticeMatcher;
 use ADCT\ParishIntake\Core\Parsing\ParseOutcome;
-use ADCT\ParishIntake\Core\Ports\PublicationStoreInterface;
-use ADCT\ParishIntake\Core\Publishing\CandidatePublisher;
-use ADCT\ParishIntake\Core\Publishing\Publication;
+use ADCT\ParishIntake\Publish\PublicationStore;
+use ADCT\ParishIntake\Publish\CandidatePublisher;
+use ADCT\ParishIntake\Publish\Publication;
 use DateTimeZone;
 use RuntimeException;
 
@@ -96,7 +96,7 @@ final class EmailFixtureResult
     }
 }
 
-final class FixturePublicationStore implements PublicationStoreInterface
+final class FixturePublicationStore extends PublicationStore
 {
     public ?Publication $publication = null;
 

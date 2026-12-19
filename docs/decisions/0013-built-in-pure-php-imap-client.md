@@ -1,6 +1,6 @@
 # ADR 0013: Built-in pure-PHP IMAP client
 
-- Status: Superseded by 0017
+- Status: Superseded by 0017; client choice replaced by 0027 (directorytree/imapengine)
 - Date: 2026-09-25
 
 ## Context
@@ -27,4 +27,4 @@ Package metadata: [Webklex on Packagist](https://packagist.org/packages/webklex/
 - We own the supported subset of IMAP protocol handling. Unit tests use a scripted transport and the separate GreenMail job verifies actual SMTP delivery and IMAP operations.
 - On servers without UIDPLUS, `EXPUNGE` may also remove other messages already marked `\Deleted` in the selected folder. OAuth2/XOAUTH2 and broader IMAP features remain out of scope.
 
-The built-in client remains the current implementation until a tested library-backed adapter replaces it. See ADR 0017 for the current decision; the spike and its measurements above are historical.
+ADR 0027 replaces the built-in client with `directorytree/imapengine` and re-measures the cost. Slice S8 deleted the built-in client.

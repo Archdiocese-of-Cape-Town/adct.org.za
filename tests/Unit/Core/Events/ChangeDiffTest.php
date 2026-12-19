@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 final class ChangeDiffTest extends TestCase
 {
     /**
-     * A snapshot in exactly the shape WordPressPublicationStore::snapshot()
+     * A snapshot in exactly the shape EventTrail::snapshot()
      * writes, so the fixture and the code cannot drift apart quietly.
      *
      * Overrides are merged, not unioned: `$a + $b` keeps the left operand's key,

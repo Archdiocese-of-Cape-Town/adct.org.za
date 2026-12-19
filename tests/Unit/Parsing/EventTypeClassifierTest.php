@@ -102,6 +102,11 @@ TEXT
                 return 'fixture-ai';
             }
 
+            public function model(): ?string
+            {
+                return null;
+            }
+
             public function isAvailable(): bool
             {
                 return true;
@@ -168,6 +173,11 @@ TEXT
             public function name(): string
             {
                 return 'fixture-ai';
+            }
+
+            public function model(): ?string
+            {
+                return null;
             }
 
             public function isAvailable(): bool

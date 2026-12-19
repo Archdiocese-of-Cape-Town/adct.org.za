@@ -4,33 +4,33 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Integration\Imap;
 
-use ADCT\ParishIntake\Core\Ingestion\Imap\ConnectionFailed;
-use ADCT\ParishIntake\Core\Ingestion\Imap\ImapMailbox;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
-use ADCT\ParishIntake\Core\Ingestion\Imap\Timeout;
-use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestService;
-use ADCT\ParishIntake\Core\Ingestion\MailboxConnectionTestStatus;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
-use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
-use ADCT\ParishIntake\Core\Ports\SourceHealthStoreInterface;
-use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
-use ADCT\ParishIntake\Core\Sources\SourceHealthState;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Support\SystemClock;
+use ADCT\ParishIntake\Intake\Imap\ConnectionFailed;
+use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
+use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
+use ADCT\ParishIntake\Intake\Imap\Timeout;
+use ADCT\ParishIntake\Intake\MailboxConnectionTestService;
+use ADCT\ParishIntake\Intake\MailboxConnectionTestStatus;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettings;
+use ADCT\ParishIntake\Intake\SourceHealthRecorder;
+use ADCT\ParishIntake\Intake\SourceHealthState;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
 #[Group('greenmail')]
 final class GreenMailConnectionTestServiceTest extends TestCase
 {
+    use GreenMailClients;
+
     public function testConnectionServiceConnectsToGreenMailAndRecordsSuccess(): void
     {
         $this->deliverTestMessage();
         $this->waitForGreenMail();
         $settings = $this->settings('Processed-Connection-Test');
-        $setupMailbox = new ImapMailbox($this->config());
+        $setupMailbox = $this->openMailbox($this->config());
 
         try {
             $setupMailbox->ensureFolder($settings->processedFolder);
@@ -90,7 +90,7 @@ final class GreenMailConnectionTestServiceTest extends TestCase
     {
         return new MailboxConnectionTestService(
             new SourceHealthRecorder($health, new SystemClock()),
-            static fn (MailboxConnectionConfig $config): MailboxInterface => new ImapMailbox($config),
+            fn (MailboxConnectionConfig $config): MailboxInterface => $this->openMailbox($config),
             true
         );
     }
@@ -132,7 +132,7 @@ final class GreenMailConnectionTestServiceTest extends TestCase
 
         do {
             try {
-                $mailbox = new ImapMailbox($this->config());
+                $mailbox = $this->openMailbox($this->config());
                 $mailbox->close();
 
                 return;
@@ -251,9 +251,13 @@ final class GreenMailConnectionTestServiceTest extends TestCase
     }
 }
 
-final class GreenMailConnectionHealthStore implements SourceHealthStoreInterface
+final class GreenMailConnectionHealthStore extends MailboxRepository
 {
     public ?SourceHealthState $state = null;
+
+    public function __construct()
+    {
+    }
 
     public function findHealth(int $sourceId): ?SourceHealthState
     {

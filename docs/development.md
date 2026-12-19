@@ -1,6 +1,6 @@
 # Development guide
 
-How to work on the parish intake plugin: local setup, commands, rules, and the order of the first build session. Coding agents should also read [`.github/copilot-instructions.md`](../.github/copilot-instructions.md).
+How to work on the parish intake plugin: local setup, commands, rules and where things are. Coding agents should also read [`.github/copilot-instructions.md`](../.github/copilot-instructions.md).
 
 ## Local setup (Windows, no PHP install needed)
 
@@ -95,24 +95,24 @@ This creates `dist/adct-parish-intake.zip`. The script installs production depen
 
 Inbound RFC 822 parsing uses the pre-approved pure-PHP `zbateson/mail-mime-parser` 4.x package (PHP 8.1+, BSD-2-Clause; see [ADR 0012](decisions/0012-pure-php-mime-parser.md) and [ADR 0014](decisions/0014-mail-mime-parser-4-x.md)). It and its runtime dependencies are included in the Strauss-prefixed release; no `ext-imap` or `ext-dom` is needed. Stay on 4.x: the 3.0.8 and 3.0.9 releases narrow `guzzlehttp/psr7` to `^2.5` and force a major-version downgrade of the transitive set, and 3.0.7 is delisted from Packagist.
 
-Mailbox access currently uses the built-in PHP-stream client behind `Core\Ports\MailboxInterface` (historical [ADR 0013](decisions/0013-built-in-pure-php-imap-client.md)); [ADR 0017](decisions/0017-library-first-protocol-and-format-handling.md) requires replacing it with a suitable pure-PHP library. Until that replacement lands, it adds no Composer dependency or `ext-imap` requirement. TLS peer verification is enabled by default; plain IMAP and disabled peer verification require an explicit test-only configuration. Messages larger than the configurable 30 MiB default are rejected before their bodies are fetched.
+Mailbox access uses `Intake\Imap\ImapEngineMailbox` over `directorytree/imapengine` behind `Intake\Imap\MailboxInterface` ([ADR 0027](decisions/0027-imap-client-library.md)); no `ext-imap` is needed. TLS peer verification is enabled by default; plain IMAP and disabled peer verification require an explicit test-only configuration. Messages larger than the configurable 30 MiB default are rejected before their bodies are fetched.
 
-The IMAP protocol tests use a scripted transport and run with PHPUnit's regular unit suite. The separate GreenMail integration test is in the `greenmail` group and is not part of `composer test`:
+The IMAP protocol tests (`tests/Unit/Intake/Imap`) use a scripted transport and are part of PHPUnit's regular unit suite. The separate GreenMail integration test is in the `greenmail` group and is not part of `composer test`:
 
 ```powershell
 docker network create adct-imap-test
-docker run -d --name adct-imap-greenmail --network adct-imap-test --network-alias greenmail -p 3025:3025 -p 3143:3143 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=intake:greenmail-test-password@example.test,connection-test:greenmail-test-password@example.test,polling:greenmail-test-password@example.test -Dgreenmail.users.login=EMAIL" greenmail/standalone:2.1.13
+docker run -d --name adct-imap-greenmail --network adct-imap-test --network-alias greenmail -p 3025:3025 -p 3143:3143 -p 3993:3993 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=intake:greenmail-test-password@example.test,connection-test:greenmail-test-password@example.test,polling:greenmail-test-password@example.test -Dgreenmail.users.login=EMAIL" greenmail/standalone:2.1.13
 docker run --rm --network adct-imap-test -e IMAP_TEST_HOST=greenmail -v "${PWD}:/app" -w /app php:8.2-cli vendor/bin/phpunit --group greenmail tests/Integration/Imap
 docker stop adct-imap-greenmail
 docker rm adct-imap-greenmail
 docker network rm adct-imap-test
 ```
 
-GreenMail's standalone image provides a throwaway local IMAP/SMTP server. Tests send only invented `example.test` mail and opt into unencrypted IMAP solely in test configuration. Its three accounts isolate the adapter, connection-test service and polling-job tests; the latter exercises resumable UID polling, de-duplication, attachment storage, oversized-message handling and folder moves. The CI job pins `greenmail/standalone:2.1.13` and runs this group independently of the existing PHP matrix and WordPress integration job.
+GreenMail's standalone image provides a throwaway local IMAP/SMTP server. Tests send only invented `example.test` mail and opt into unencrypted IMAP solely in test configuration. Its three accounts isolate the adapter, connection-test service and polling-job tests. The adapter tests also check that an unverifiable TLS certificate and plain IMAP are refused by default, that a 31 MiB message is refused from its size, that UIDVALIDITY changes when a folder is recreated, and that a move receipt points at the moved message. The polling test exercises resumable UID polling, a checkpoint reset after a UIDVALIDITY change, de-duplication, attachment storage, oversized-message handling and folder moves. The CI job pins `greenmail/standalone:2.1.13` and runs this group independently of the existing PHP matrix and WordPress integration job.
 
 The build pins Strauss 0.30.0 and verifies the official [release asset](https://github.com/BrianHenryIE/strauss/releases/download/0.30.0/strauss.phar) against SHA-256 `08c1a8e553594745c22294e158129005fd11ed09ed452d7d4f48566f38c66c96` before running it. To upgrade Strauss, calculate the SHA-256 of the chosen official release asset and update both `STRAUSS_VERSION` and `STRAUSS_SHA256` in `scripts/build-release.sh`, then rebuild the zip locally.
 
-The build validates the zip by unpacking it, checking its contents (including the small public event block script and stylesheet in `assets/`, the `ocr.js`/`ocr-settings.js`/`ocr.css` trio that backs on-demand client-side OCR, and the `assets/release-check/two-column-bulletin.pdf` fixture the bootstrap check reads), linting every packaged PHP file, and loading the plugin bootstrap and Core autoloader under plain PHP. The zip's small `WordPress\Autoloader` loads the plugin's `src/` classes; Composer's generated PSR-4 autoloader is used in development and tests. CI runs this same build on every PR and `v*` tag; PRs receive an `adct-parish-intake.zip` artifact.
+The build validates the zip by unpacking it, checking its contents (including the small public event block script and stylesheet in `assets/`, the `ocr.js`/`ocr-settings.js`/`ocr.css` trio that backs on-demand client-side OCR, and the `assets/release-check/two-column-bulletin.pdf` fixture the bootstrap check reads), linting every packaged PHP file, and loading the plugin bootstrap and Core autoloader under plain PHP. The zip's small `Autoloader` (`src/Autoloader.php`) loads the plugin's `src/` classes; Composer's generated PSR-4 autoloader is used in development and tests. CI runs this same build on every PR and `v*` tag; PRs receive an `adct-parish-intake.zip` artifact.
 
 ### Never import a dependency class by its unprefixed name in `src/`
 
@@ -134,11 +134,11 @@ The MIME parser's unprefixed fallback keeps development working against plain `v
 `scripts/check-release-bootstrap.php` enforces this two ways, and both run in CI on every PR:
 
 - It **extracts text** from the packaged fixture PDF and fails unless the text is non-empty. Checking that classes load is not enough — that is precisely what stayed green while #239 shipped.
-- It tokenises every shipped `src/**/*.php` and fails if any name token starts with a dependency namespace (`PrinsFrank\`, `ZBateson\`). Tokenising means a namespace-qualified *string* — the supported pattern above — is correctly ignored, not flagged.
+- It tokenises every shipped `src/**/*.php` and fails if any name token starts with a dependency namespace (`PrinsFrank\`, `ZBateson\`, `DirectoryTree\`, `Illuminate\`, `Carbon\`). Tokenising means a namespace-qualified *string* — the supported pattern above — is correctly ignored, not flagged.
 
 **When you add a dependency**, add its namespace to `$vendorNamespaces` in that script, or its imports ship unguarded.
 
-Because that plain-PHP step runs `Plugin::boot()` with no WordPress loaded, the plugin constructor must never call a WordPress function — a `plugins_url()` call there is a fatal error at install time, not a test-only failure. Anything that needs WordPress (asset URLs, enqueueing, `get_option()` reads that are not `function_exists`-guarded) is resolved later, on first use, in a private factory method. `CoreIsolationTest::testPluginConstructorRunsWithoutWordPressLoaded` reproduces the bootstrap in a subprocess and fails with the fatal if that rule is broken, so run `vendor/bin/phpunit` rather than relying on the slower release build.
+Because that plain-PHP step runs `Plugin::boot()` and then builds every `Context` service except those in `Context::NEEDS_WORDPRESS` with no WordPress loaded, no constructor and no `Context` getter may call an unguarded WordPress function — a `plugins_url()` call there is a fatal error at install time, not a test-only failure. `src/Context.php` builds every service once, on first use; each feature's module (`src/<Feature>/<Feature>Module.php`, listed in `Plugin::boot()`) registers its hooks, resolving each service when its hook fires. `HookRegistrationTest` pins the full hook list in `tests/fixtures/hook-registrations.txt`, so moving a hook between modules cannot change a name, priority or argument count unnoticed. Anything that needs WordPress (asset URLs, enqueueing, `get_option()` reads that are not `function_exists`-guarded) stays in a getter that only a hook reaches. `PluginBootWithoutWordPressTest` reproduces the bootstrap in a subprocess, builds every `Context` getter except those listed in `Context::NEEDS_WORDPRESS`, and fails with the fatal if that rule is broken, so run `vendor/bin/phpunit` rather than relying on the slower release build.
 
 Release tags must match the plugin header version exactly after removing the leading `v`. The build fails on a mismatch; it never edits the plugin header. To exercise that check locally without creating a tag or release:
 
@@ -151,14 +151,38 @@ docker run --rm -e RELEASE_TAG=v0.1.0 -v "${PWD}:/app" -w /app composer:2 sh scr
 | Path | What |
 |---|---|
 | `adct-parish-intake.php` | Plugin bootstrap (WordPress entry point) |
-| `src/Core/` | Domain parsing pipeline, stages, value objects, pure-PHP helpers and ports; no WordPress functions, classes or globals |
-| `src/Core/Jobs/` | Pure-PHP scheduled job contract, runner, budgets, checkpoint and run-state value objects |
-| `src/WordPress/` | Plugin bootstrap, admin UI, schema/report adapters, OpenAI-compatible provider and WordPress HTTP client |
-| `src/WordPress/Jobs/` | WP-Cron registration plus option-backed job state and lock adapters |
-| `composer.json` | PSR-4 autoloading for `ADCT\ParishIntake\Core\…` and `ADCT\ParishIntake\WordPress\…`; development/tests load through Composer |
-| `src/WordPress/Autoloader.php` | Small PSR-4 source loader included in the release zip, where Composer's development autoloader is not shipped |
+| `src/Core/` | Pure algorithms only: parsing pipeline and stages, PDF text assembly, recurrence and ICS, matching, review validation, directory lookup, MIME and header parsing, pure-PHP helpers and ports; no WordPress functions, classes or globals |
+| `src/Infra/Jobs/` | Job base class, runner, budgets, checkpoint and run-state values, option-backed state store and lock, WP-Cron scheduler |
+| `src/Infra/Tokens/` | Action tokens: issue/inspect/consume service, token and rate-limit tables, renewal mail, handler registry and the emailed-link endpoint (its poster image is served from `src/Review/Attachments/`) |
+| `src/Infra/Mail/` | The capped outbound mail queue (`MailQueue`: enqueue, test-mode suppression, priorities, group-key dedupe, hourly cap, `wp_mail()` delivery), its table repository, the `send_mail` job and test-mode settings |
+| `src/Infra/Settings/` | `Secrets`: API keys and mailbox passwords (wp-config constant over a non-autoloaded option, stored exactly as typed) |
+| `src/Infra/Audit/` | The append-only audit log: actions, subject types, queries, the table repository, the actor resolver and the settings-diff recorder |
+| `src/Infra/Storage/` | `PrivateStorage`: raw inbound mail and attachments in a web-denied uploads directory |
+| `src/Infra/Http/` | `HttpClient` (the only `wp_remote_post()` caller: no redirects, capped response) and `CallGate`, the daily call cap and cooldown shared by the AI fallback and poster OCR |
+| `src/Infra/Admin/` | `AdminScreen`: base class for the wp-admin screens (capability guard, request text, page URLs and redirects, UTC timestamps, pagination rows) |
+| `src/Directory/` | The parish directory: parish, deanery and sender screens (`ParishesPage`, `DeaneriesPage`, `SendersPage` on `AdminScreen`), CSV import/export (`DirectoryImport`), venues (`Venues`), contacts and sender trust (`ContactService`, with its audit rows), deanery approver assignment (ADR 0008, in `DeaneryApproverRepository`), the repositories, and the versioned snapshot cache the parser reads (`DirectorySnapshots`, `DirectoryVersion`) |
+| `src/Confirm/` | The submitter's confirmation: the preview job (one email per inbound message, group key `confirmation:<message>`), composer and renderer, the reviewer's resend with its hourly cooldown, the repository they read from, and the confirm/deny link handler (including self-approval, ADR 0008) |
+| `src/Review/` | The reviewer's wp-admin queue and candidate screen (`ReviewQueuePage` on `AdminScreen`, `CandidateDetailView`), the dean's front-end queue (`FrontEndApprovalQueue`), the edit form both share (`CandidateEditForm`), the shared save/decide/acknowledgement flow (`CandidateReview`) and the scoped repository (`ReviewQueueRepository`: first-to-act-wins `decide()`, deanery scope on every read and write, including a new parish or venue in an edit) |
+| `src/Review/Attachments/` | Showing a stored poster to a browser already allowed to see it (ADR 0018): `PosterImages` (a message's or a token's browser-readable images), `PreviewableImage` (one validated image and how it is streamed), the wp-admin `AttachmentImageEndpoint`, the emailed-page `ActionTokenImageEndpoint` and `OcrControl` (the client-side OCR button, settings panel, assets and the extra CSP sources the token page needs for them) |
+| `src/Review/Approval/` | The dean's approval by email (ADR 0008): the notice and reminder jobs, the approve/reject and edit link handlers (first to act wins, role and scope re-checked on use), recipients, the reviewer's notice preference, the shared preview text and the reminder settings |
+| `src/Review/Login/` | Magic-link sign-in for deans (ADR 0007): the request form (`admin_post_nopriv_`, per-address cooldown, per-IP limit, neutral answer) and the `login` link handler, which refuses every account that is not portal-only |
+| `src/Publish/` | Publishing an approved candidate (`CandidatePublisher`, `PublicationStore`), promoted source material, the change trail and its notices, and the token handlers that revert a change or unpublish an event |
+| `src/Publish/Events/` | The `adct_event` post type, taxonomy and meta (`EventPostType`), type keywords, the event edit screen and admin list (`EventEditor`), the occurrence index (`Occurrences`), the hooks and daily job that keep it in step, and the listing cache generation |
+| `src/Public/` | What visitors see: the `[adct_events]` listing, block and REST refresh (`EventListing`), the single event page (`EventPage`, rendered by `templates/single-adct_event.php`), the `?adct_ics=1` feed (`IcsFeed`) and the suburb coordinate lookup for Near me |
+| `src/Infra/Auth/` | `RoleInstaller`: the versioned, additive role and capability installer |
+| `src/Intake/` | Mail intake: the polling and processing jobs (`MailboxPollingJob`, `InboundMessageProcessingJob`), mailbox settings and connection test, source health, and the inbound message, attachment and candidate stores |
+| `src/Intake/Imap/` | `MailboxInterface` and its adapter on `directorytree/imapengine` (`ImapEngineMailbox`, opened by `ImapClients`), the stream transport and the IMAP exceptions ([ADR 0027](decisions/0027-imap-client-library.md)) |
+| `src/Intake/Pdf/` | PDF text extraction (`PrinsFrankPdfTextExtractor`) and the enrichment step that adds it to the message (`PdfTextEnrichmentService`) |
+| `src/Intake/Admin/` | The Sources, Mailboxes and Inbox screens (`SourcesPage`, `MailboxesPage`, `InboundMessagesPage` on `AdminScreen`) |
+| `src/Intake/Ai/` | `OpenAiCompatibleProvider`, the AI fallback adapter behind the core AI port |
+| `src/Plugin.php`, `src/Context.php`, `src/Module.php` | Plugin bootstrap, the composition root and the base class of the per-feature hook modules |
+| `src/Infra/Database/` | `DatabaseConnection` (the one door to `$wpdb`), `AbstractRepository`, the schema installer and the prototype parser table |
+| `src/Intake/Ocr/` | Opt-in server-side poster OCR in the queue (ADR 0021): `OcrTextEnrichmentService`, the OCR.space adapter (`OcrSpaceProvider`), its daily cap (`Infra\Http\CallGate`), the attachment-row store (`ImageExtractionStore`) and `OcrSettings` |
+| `src/Ops/` | Operations: the health, scheduled-jobs, outbound-email and audit-log screens, the top-level menu with Settings and the Manual parser (`ParserPage`), the audit panel mounted on the review and publish screens (`SubjectAuditPanel`), the Help tabs and guide URLs (`AdminHelp`), health alerts, the static report, and retention (`RetentionSettings`, the daily `RetentionCleanupJob` and the `RetentionStore` it runs through) |
+| `composer.json` | PSR-4 autoloading for `ADCT\ParishIntake\Core\…`, `ADCT\ParishIntake\Infra\…`, the feature namespaces (`Intake`, `Confirm`, `Review`, `Publish`, `Public`, `Directory`, `Ops`) under one root (`ADCT\ParishIntake\` → `src/`); development/tests load through Composer |
+| `src/Autoloader.php` | Small PSR-4 source loader included in the release zip, where Composer's development autoloader is not shipped |
 | `tests/parser_smoke_test.php` | Prototype smoke test; keep it until its cases are ported to PHPUnit with equal or stronger assertions ([#17](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/17)). |
-| `tests/Unit/Architecture/CoreIsolationTest.php` | Token-based check that keeps WordPress APIs out of `src/Core/` |
+| `tests/Unit/Architecture/` | `CoreIsolationTest` (keeps WordPress APIs out of `src/Core/`), `HookRegistrationTest` (pins every hook against `tests/fixtures/hook-registrations.txt`) and `PluginBootWithoutWordPressTest` |
 | `tests/Integration/` | WP-CLI integration checks against the plugin installed from the release zip; separate from `composer test`. |
 | `.wp-env.json` | Isolated wp-env configuration that exposes the built zip and integration tests without mapping/activating the raw plugin checkout. |
 | `data/seed/` | Deaneries and parishes CSVs for the directory import and preview sample data |
@@ -170,14 +194,14 @@ docker run --rm -e RELEASE_TAG=v0.1.0 -v "${PWD}:/app" -w /app composer:2 sh scr
 1. **One issue per PR.** Branch from `main`, reference the issue (`Closes #N`) and follow its acceptance criteria. If the issue is unclear, comment on it instead of guessing big design changes.
 2. **Tests first for bugs**, and every feature ships with tests. **Never remove or weaken a test because the implementation fails it.** If an expectation really is wrong, change it in a separate commit that explains why ([testing](testing.md)).
 3. **PHP 8.2 is the minimum, and nothing deprecated in PHP 8.3 or later may be used.** Write code that runs on 8.2 and stays clean on 8.3, 8.4 and 8.5: no deprecated functions, features or behaviour, and no 8.3+ syntax (e.g. typed class constants, `json_validate`). The version is a floor, never a ceiling — do not add an upper bound to `composer.json`, because that would refuse to install on a newer host. No `ext-imap`.
-4. **Core stays WordPress-free.** Code under `src/Core` (once #20 lands) must not call WordPress functions; use the ports (interfaces) and inject adapters.
-5. **Portable SQL** that works on MySQL 8 and MariaDB 10.11, through `$wpdb` with prepared statements. Before the first non-prerelease GitHub Release, change the canonical fresh-install schema and test a fresh installation; a new migration is not required solely for disposable test databases. Preserve the existing migrations and tests. Data that must survive always requires a safe, tested migration, and after the first release every schema change uses a versioned migration ([ADR 0016](decisions/0016-pre-release-schema-changes.md)).
+4. **Core stays WordPress-free.** Code under `src/Core` must not call WordPress functions, classes or globals; use the ports (interfaces) and inject adapters. `CoreIsolationTest` enforces this.
+5. **Portable SQL** that works on MySQL 8 and MariaDB 10.11, through `$wpdb` with prepared statements. Before the first non-prerelease GitHub Release there is one baseline schema and no migration chain: change `Core\Database\SchemaDefinitions`, bump its `VERSION`, and test a fresh installation ([ADR 0026](decisions/0026-one-baseline-schema-before-first-release.md)). Data that must survive always requires a safe, tested migration, and after the first release every schema change uses a versioned migration ([ADR 0016](decisions/0016-pre-release-schema-changes.md)).
 6. **Shared-hosting limits** ([hosting environment](hosting-environment.md)): jobs default to a 60 s / 100-item budget with a 180 s lock lease and a checkpoint after each item; the runner's constructor and per-run arguments configure the budgets. No command line (no WP-CLI) is needed for any operation; all plugin email goes through the mail queue.
 7. **Privacy (POPIA), and the repository is public:** never commit real parish emails, bulletins, posters, personal names, phone numbers, personal email addresses or secrets. Fixtures must be anonymised ([parser findings](parser-samples.md#fixture-guidance)). Secrets come from `wp-config.php` constants.
 8. **Security:** capabilities + nonces on every admin action; escape output; action links are GET-shows-page / POST-acts with hashed single-use tokens ([ADR 0004](decisions/0004-trust-and-confirmation-model.md)).
 9. **Docs in the same PR** when behaviour or design changes. New design decisions become an ADR in `docs/decisions/`.
 10. Commit messages: short imperative summary line, then a body explaining why.
-11. **Library first for common utilities** ([ADR 0017](decisions/0017-library-first-protocol-and-format-handling.md)): prefer maintained, PHP 8.2-compatible, appropriately licensed pure-PHP libraries for standard protocols and formats (including IMAP and HTML-to-text), rather than writing or extending custom implementations. Check extensions, security maintenance, resource limits and release prefixing; package size alone does not justify handwritten parsing. Keep domain-specific logic in the plugin. Document any necessary exception in an ADR and get owner approval before adding a paid service or a non-pure-PHP dependency. The existing IMAP client and HTML tokenizer have not yet been replaced.
+11. **Library first for common utilities** ([ADR 0017](decisions/0017-library-first-protocol-and-format-handling.md)): prefer maintained, PHP 8.2-compatible, appropriately licensed pure-PHP libraries for standard protocols and formats (including IMAP and HTML-to-text), rather than writing or extending custom implementations. Check extensions, security maintenance, resource limits and release prefixing; package size alone does not justify handwritten parsing. Keep domain-specific logic in the plugin. Document any necessary exception in an ADR and get owner approval before adding a paid service or a non-pure-PHP dependency. IMAP now uses `directorytree/imapengine` ([ADR 0027](decisions/0027-imap-client-library.md)); the HTML-to-text converter is still handwritten.
 
 ## Confidence settings
 
@@ -199,18 +223,8 @@ The review threshold is deliberately independent of the AI-enrichment threshold,
 - For schema changes, verify the built zip installs the expected tables, columns and indexes on a fresh database. Upgrade tests remain required when preserving existing data or changing a released schema ([ADR 0016](decisions/0016-pre-release-schema-changes.md)).
 - The plugin still activates and the existing **Parish Intake → Manual parser** screen still works (check in the Playground preview once #27 is in).
 
-## First build session
+## Before you start
 
-Merge the planning PRs first so `main` has the current docs. Then build Phase 0 in this order, **one PR per issue**, each merged (CI green) before starting the next one that depends on it:
-
-| Order | Issue | Why this order |
-|---|---|---|
-| 1 | [#17](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/17) E0.2 Composer, PHPUnit, CI | Everything else needs tests and CI. Port the smoke test cases with equal or stronger assertions. |
-| 2 | [#21](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/21) E0.5 Date parsing fix | Small, well-defined, test-first; proves the test setup. Write the failing tests (e.g. `12/10/2026` → 12 October) before the fix. |
-| 3 | [#20](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/20) E0.3 Core/WordPress split | A refactor with no behaviour change; the tests from 1 and 2 must stay green unchanged. |
-| 4 | [#24](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/24) E0.8 Release zip | Needed by the preview button and every test site. |
-| 5 | [#27](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/27) E0.9 Integration tests + Playground PR preview | After this, every PR has a one-click preview. The publish workflow only runs once merged to `main`. |
-| 6 | [#19](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/19) E0.4 Fixture corpus harness | Harness plus anonymised fixtures; needs a person to anonymise real samples (never commit originals). |
-| 7 | [#22](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/22), [#23](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/23), [#25](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/25), [#26](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/26) | Migrations/schema, job framework, roles, secrets: the base for Phase 1. |
+Phase 0 and the lean rewrite are done; open work is in the [backlog](parish-intake-project-backlog.md). Pick one issue at a time.
 
 Stop and ask the project owner before: changing an accepted ADR, adding a paid service, adding a dependency that isn't pure PHP, or anything that sends real email or touches the live site.

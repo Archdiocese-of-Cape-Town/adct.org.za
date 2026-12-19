@@ -115,9 +115,11 @@ jobs:
         ports:
           - 3025:3025
           - 3143:3143
+          - 3993:3993
     env:
       IMAP_TEST_HOST: 127.0.0.1
       IMAP_TEST_PORT: 3143
+      IMAP_TEST_TLS_PORT: 3993
       IMAP_TEST_SMTP_PORT: 3025
       IMAP_TEST_USERNAME: intake@example.test
       IMAP_POLL_TEST_USERNAME: polling@example.test
@@ -135,5 +137,5 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --no-progress
 
-      - name: Run GreenMail IMAP and connection-test integration tests
+      - name: Run GreenMail IMAP and connection-test integration tests (both IMAP clients)
         run: vendor/bin/phpunit --group greenmail tests/Integration/Imap

@@ -22,7 +22,8 @@ Edit (not active): https://adct.example.test/action?token=edit-101
 
 Confirm all: https://adct.example.test/action?token=approve-all-901
 
-If any detail is wrong, contact events@adct.org.za. Replies to this message are not yet processed automatically.
+To change the date, time or place, reply to this email with the corrected details, always including the date, for example "Date: 14/03/2027", "Time: 18:00" and "Venue: Parish hall". We will send you an updated preview to confirm.
+For anything else, contact events@adct.org.za.
 
 You received this because an event notice was sent to events@adct.org.za with this address as the sender or a trusted Reply-To.
 Archdiocese of Cape Town · events@adct.org.za

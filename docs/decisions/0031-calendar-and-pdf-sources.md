@@ -1,0 +1,31 @@
+# ADR 0031: Calendar (ICS) and PDF URL sources; sabre/vobject becomes a runtime dependency
+
+- Status: Accepted; implemented (E11). Amends 0019. Amended by 0034 (bounded parsing, "still ahead") and 0035 (address checks).
+- Date: 2026-12-14
+
+## Context
+The archdiocese keeps its own events in a Google Calendar, and some parishes publish a monthly PDF programme at a fixed address. Both could be registered as `ics` and `pdf_url` sources since the registry was built, but nothing read them. They are untrusted input like email: anyone who can edit the calendar or replace the PDF controls the text, and ADR 0008 says every new event is approved by a person. The host allows 90-second requests and real cron only every 2 hours (ADR 0010).
+
+Reading iCalendar well is not small: line folding, `TZID` and floating times, all-day `VALUE=DATE` with an exclusive end, `RRULE` with `EXDATE`/`RDATE`, and moved instances (`RECURRENCE-ID`). ADR 0017 prefers a maintained library. ADR 0019 kept `sabre/vobject` (MIT, pure PHP) in `require-dev` only, because writing our feed did not need it; it left the door open for a later need.
+
+## Decision
+- **Parser: `sabre/vobject` moves to `require` and is prefixed by Strauss** like the other runtime libraries. Measured on 2026-12-14: after Strauss prefixing, `sabre/vobject` 5.0.0, `sabre/uri` 3.1.0 and `sabre/xml` 4.1.0 add about **245 KB** to the release zip, without their tests (which their dist archives export-ignore). That is about 5% of a 5.1 MB package built the same way. `scripts/check-release-bootstrap.php` now parses a small calendar through the prefixed library, and was run against that package. No PHP extension beyond what WordPress already needs. That cost is acceptable; a handwritten reader would be several hundred lines of exactly the kind ADR 0017 warns against. Classes are resolved by name, plain then prefixed (ADR 0024). Our own feed writer stays handwritten (ADR 0019 is otherwise unchanged).
+- **Fetching** goes through `Infra\Http\HttpClient::get()`: `https://` only (also enforced when the source is saved), `wp_safe_remote_get` with `reject_unsafe_urls` (no private or loopback hosts), redirects followed by hand (at most 3, each hop re-checked for https), one 15-second deadline for the whole chain, and a byte cap (2 MB calendar, 15 MB PDF). The checkpoint keeps `ETag`, `Last-Modified` and the SHA-256 of the last fully handled file; a `304` or the same hash does nothing.
+- **Calendar sync by item.** One `source_items` row per `UID` (plus `RECURRENCE-ID` for a moved instance), with a content hash of the mapped fields. DTSTAMP and SEQUENCE are not in the hash: Google rewrites DTSTAMP on every export, and a SEQUENCE bump with the same content changes nothing a visitor sees. The rule is pure (`Core\Sources\FeedSync`):
+  - new item → a `new` candidate, `awaiting_approval`, for review;
+  - changed item → its candidate is revised in place while still undecided, otherwise an `update` candidate for the published event;
+  - `STATUS:CANCELLED` or vanished → the undecided candidate expires, or a `cancellation` candidate for the published event until it is over (ADR 0034);
+  - a feed that suddenly lists nothing is treated as broken: an error, and nothing is cancelled.
+- **Recurrence.** A rule our recurrence model accepts (`RRuleValidator`) is kept as `RRULE`, with `EXDATE`/`RDATE` and moved instances excluded. Any other rule (for example `FREQ=HOURLY`) is expanded into single dates for 120 days, at most 60 dates, with a note asking the reviewer to check them. The window starts on the 1st of the current month, so the dates (and so the hash) change monthly, not on every daily poll.
+- **Time zones.** `TZID` is honoured, `Z` is UTC, and floating times use the site zone (Africa/Johannesburg). All-day `DTEND` is exclusive in iCalendar and inclusive in our model.
+- **Untrusted text.** Summary, location and description become capped plain text (tags, scripts and control characters removed, entities decoded); nothing from a feed is stored or shown as HTML.
+- **PDF sources.** A changed file is checked to be a PDF, extracted with the existing pure-PHP extractor and limits (ADR 0015), and parsed by the existing pipeline into candidates (`source = pdf_url`) for review. The previous version's still-undecided candidates expire. An event a person already decided on (published, approved or rejected; same title, date and time) is not asked about again. A file with no events is an error and is not marked as read, so a corrected file is tried again.
+- **Trusted sources.** A settings manager may mark a calendar or PDF source **Trusted** (`sources.trusted`, audited as `source_trust_changed`; changing the address without that capability clears it). A trusted, live parish feed is presented to the publication authority (ADR 0023) as a verified contact of its parish, for changes and cancellations of events it created only; `approved_by` is `source:<id>` and `CandidatePublisher` re-checks the source when publishing. New events are never auto-published. The shipped authority still says review for everything.
+- **Job.** `poll_sources` ("Poll calendar and PDF sources") is due every 10 minutes and polls one due source per step (`last_checked_at` older than its poll interval, default 24 hours; paused and disabled skipped, unreliable still tried). A run takes no new source after 30 seconds, so one fetch (15 s at most) and a parse stay well under 90 seconds. At most 200 item writes per poll; an unfinished sync keeps the old hash and carries on next time. Failures go through `SourceHealthRecorder` (last error, failures in a row, Unreliable after 5), so they show on **Sources** and **Health** and trigger the existing health alerts.
+
+## Consequences
+- Schema version 17: `sources.trusted`, `event_candidates.source_id` and the `source_items` table.
+- The archdiocesan calendar appears in the listing once its events are approved, and stays in step with later edits and cancellations, each reviewed.
+- A recurring calendar event with an unstorable rule needs a monthly review of its refreshed dates.
+- A PDF event whose title, date or time changed shows as a new event; the earlier one is not changed automatically.
+- Feed candidates are not matched against events that came by email or My events; cross-source duplicate detection is E13.

@@ -2,6 +2,7 @@
 
 - Status: Accepted; point 4 (publishing outcome by sender trust) superseded by [ADR 0008](0008-approval-by-dean-or-archdiocese-reviewer.md)
 - Date: 2026-09-24
+- Amended by: [0029](0029-replies-follow-ups-and-portal-invitations.md) (2026-12-13): a reply to the preview can change its date, time or place; an unanswered preview gets one reminder and then expires.
 
 > **Note (2026-09-24):** Every new event now also needs approval by a dean or an archdiocese reviewer after the submitter confirms. A verified sender's confirmation no longer publishes on its own. See ADR 0008. The other points here (confirmation email, safe links, tokens, auto-reply handling, SPF/DKIM) still apply.
 

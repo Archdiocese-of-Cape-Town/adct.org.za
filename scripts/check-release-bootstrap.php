@@ -40,21 +40,50 @@ function register_deactivation_hook($file, $callback): void
 
 require $pluginFile;
 
-if (! class_exists(ADCT\ParishIntake\WordPress\Autoloader::class, false)
-    || ! class_exists(ADCT\ParishIntake\WordPress\Plugin::class, false)
+// Services are built on first use and, with no add_action(), boot() registers no
+// hooks, so nothing has been constructed yet. Build every service the Context can
+// build without WordPress, so that each class in the object graph is autoloaded
+// from this package and its vendor-prefixed/ tree: a source file the build left
+// out, or a class that only resolves unprefixed, fails here rather than on the
+// live site. Context::NEEDS_WORDPRESS lists the getters that call plugins_url()
+// or use $wpdb, which only a hook reaches.
+$context = ADCT\ParishIntake\Plugin::context();
+$builtServices = 0;
+
+foreach ((new ReflectionClass($context))->getMethods(ReflectionMethod::IS_PUBLIC) as $getter) {
+    if ($getter->isStatic() || $getter->isConstructor() || $getter->getNumberOfParameters() !== 0
+        || in_array($getter->getName(), ADCT\ParishIntake\Context::NEEDS_WORDPRESS, true)
+    ) {
+        continue;
+    }
+
+    $getter->invoke($context);
+    $builtServices++;
+}
+
+if ($builtServices === 0) {
+    fwrite(STDERR, "The plugin Context exposed no services to build under plain PHP.\n");
+    exit(1);
+}
+
+if (! class_exists(ADCT\ParishIntake\Autoloader::class, false)
+    || ! class_exists(ADCT\ParishIntake\Plugin::class, false)
     || ! class_exists(ADCT\ParishIntake\Core\Parsing\PipelineFactory::class)
     || ! class_exists(ADCT\ParishIntake\Core\Ingestion\MimeMessageParser::class)
-    || ! class_exists(ADCT\ParishIntake\WordPress\Admin\ParserPage::class, false)
-    || ! class_exists(ADCT\ParishIntake\WordPress\Admin\ScheduledJobsPage::class, false)
-    || ! class_exists(ADCT\ParishIntake\WordPress\Database\Schema::class, false)
-    || ! class_exists(ADCT\ParishIntake\WordPress\Jobs\WordPressJobScheduler::class, false)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\ImapMailbox::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\ImapProtocolClient::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\Imap\StreamTransport::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria::class)
-    || ! class_exists(ADCT\ParishIntake\Core\Ingestion\RawMailMessage::class)
-    || ! interface_exists(ADCT\ParishIntake\Core\Ingestion\Imap\TransportInterface::class)
+    || ! class_exists(ADCT\ParishIntake\Ops\ParserPage::class, false)
+    || ! class_exists(ADCT\ParishIntake\Ops\ScheduledJobsPage::class, false)
+    || ! class_exists(ADCT\ParishIntake\Infra\Database\Schema::class, false)
+    || ! class_exists(ADCT\ParishIntake\Infra\Jobs\JobScheduler::class, false)
+    || ! class_exists(ADCT\ParishIntake\Infra\Jobs\JobLock::class, false)
+    || ! class_exists(ADCT\ParishIntake\Infra\Jobs\JobStateStore::class, false)
+    || ! class_exists(ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint::class)
+    || ! class_exists(ADCT\ParishIntake\Infra\Tokens\ActionTokenService::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\ImapEngineMailbox::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\ImapClients::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\StreamTransport::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\MailboxSearchCriteria::class)
+    || ! class_exists(ADCT\ParishIntake\Intake\Imap\RawMailMessage::class)
 ) {
     fwrite(STDERR, "Plugin autoloader did not load the bootstrap classes.\n");
     exit(1);
@@ -65,6 +94,10 @@ foreach ([
     'Laravel\\SerializableClosure\\SerializableClosure' => 'ADCT\\ParishIntake\\Dependencies\\Laravel\\SerializableClosure\\SerializableClosure',
     'GuzzleHttp\\Psr7\\Request' => 'ADCT\\ParishIntake\\Dependencies\\GuzzleHttp\\Psr7\\Request',
     'ZBateson\\MailMimeParser\\MailMimeParser' => 'ADCT\\ParishIntake\\Dependencies\\ZBateson\\MailMimeParser\\MailMimeParser',
+    'DirectoryTree\\ImapEngine\\Connection\\ImapConnection' => 'ADCT\\ParishIntake\\Dependencies\\DirectoryTree\\ImapEngine\\Connection\\ImapConnection',
+    'Illuminate\\Support\\Collection' => 'ADCT\\ParishIntake\\Dependencies\\Illuminate\\Support\\Collection',
+    'Carbon\\Carbon' => 'ADCT\\ParishIntake\\Dependencies\\Carbon\\Carbon',
+    'Sabre\\VObject\\Reader' => 'ADCT\\ParishIntake\\Dependencies\\Sabre\\VObject\\Reader',
 ] as $unprefixedClass => $prefixedClass) {
     if (class_exists($unprefixedClass)) {
         fwrite(STDERR, "Unprefixed dependency class loaded from the release: {$unprefixedClass}\n");
@@ -98,14 +131,9 @@ if (
 
 foreach ([
     ADCT\ParishIntake\Core\Ports\ClockInterface::class,
-    ADCT\ParishIntake\Core\Ports\MailboxInterface::class,
-    ADCT\ParishIntake\Core\Ports\MailerInterface::class,
-    ADCT\ParishIntake\Core\Ports\EventRepositoryInterface::class,
+    ADCT\ParishIntake\Intake\Imap\MailboxInterface::class,
+    ADCT\ParishIntake\Infra\Mail\MailerInterface::class,
     ADCT\ParishIntake\Core\Ports\AiProviderInterface::class,
-    ADCT\ParishIntake\Core\Ports\OcrProviderInterface::class,
-    ADCT\ParishIntake\Core\Ports\HttpClientInterface::class,
-    ADCT\ParishIntake\Core\Ports\JobLockInterface::class,
-    ADCT\ParishIntake\Core\Ports\JobStateStoreInterface::class,
 ] as $coreInterface) {
     if (! interface_exists($coreInterface)) {
         fwrite(STDERR, "Plugin source autoloader did not load {$coreInterface}.\n");
@@ -128,14 +156,14 @@ if (! is_file($pdfFixture)) {
     exit(1);
 }
 
-$pdfResult = (new ADCT\ParishIntake\WordPress\Pdf\PrinsFrankPdfTextExtractor())->extract(
+$pdfResult = (new ADCT\ParishIntake\Intake\Pdf\PrinsFrankPdfTextExtractor())->extract(
     $pdfFixture,
     ADCT\ParishIntake\Core\Pdf\PdfExtractionLimits::defaults()
 );
 
 if ($pdfResult->status !== ADCT\ParishIntake\Core\Pdf\PdfExtractionResult::STATUS_EXTRACTED) {
     fwrite(STDERR, "Release PDF adapter did not extract text: status={$pdfResult->status} reason={$pdfResult->reason}\n");
-    fwrite(STDERR, "The prefixed PDF parser must stay reachable from the release; see src/WordPress/Pdf/PrinsFrankPdfTextExtractor.php.\n");
+    fwrite(STDERR, "The prefixed PDF parser must stay reachable from the release; see src/Intake/Pdf/PrinsFrankPdfTextExtractor.php.\n");
     exit(1);
 }
 
@@ -144,8 +172,96 @@ if (trim((string) $pdfResult->text) === '') {
     exit(1);
 }
 
+// ADR 0031: calendar sources read through the prefixed sabre/vobject, resolved by name (ADR 0024).
+$calendar = (new ADCT\ParishIntake\Intake\Feeds\IcsFeedParser(new DateTimeZone('Africa/Johannesburg')))->parse(
+    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Release check//EN\r\nBEGIN:VEVENT\r\nUID:release-check@example.test\r\n"
+        . "DTSTART:20990105T170000Z\r\nRRULE:FREQ=WEEKLY;BYDAY=TU\r\nSUMMARY:Release check\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    new DateTimeImmutable('2099-01-01 00:00:00', new DateTimeZone('UTC')),
+    null
+);
+
+if (($calendar['events'][0]->fields['event_time'] ?? null) !== '19:00' || ($calendar['events'][0]->recurrence['rrule'] ?? '') === '') {
+    fwrite(STDERR, "Release calendar reader did not read the smoke calendar; see src/Intake/Feeds/IcsFeedParser.php.\n");
+    exit(1);
+}
+
+// The IMAP adapter extends and implements prefixed ImapEngine classes through local aliases
+// (ADR 0027), so a scripted IMAP exchange is the only proof that it can reach them.
+$imapRaw = "Subject: Release IMAP check\r\n\r\nBody.\r\n";
+$imapScript = "* OK ready\r\nTAG1 OK login\r\n* CAPABILITY IMAP4rev1 UIDPLUS MOVE\r\nTAG2 OK caps\r\n"
+    . "* OK [UIDVALIDITY 7] valid\r\nTAG3 OK select\r\n"
+    . sprintf("* 1 FETCH (UID 5 RFC822.SIZE %d INTERNALDATE \"01-Oct-2026 09:00:00 +0200\" FLAGS ())\r\nTAG4 OK fetch\r\n", strlen($imapRaw))
+    . sprintf("* 1 FETCH (UID 5 RFC822.SIZE %1\$d INTERNALDATE \"01-Oct-2026 09:00:00 +0200\" FLAGS () BODY[] {%1\$d}\r\n", strlen($imapRaw))
+    . $imapRaw . ")\r\nTAG5 OK fetch\r\n"
+    . "* OK [COPYUID 9 5 41] moved\r\nTAG6 OK move\r\n";
+$imapTransport = new class ($imapScript) extends ADCT\ParishIntake\Intake\Imap\StreamTransport {
+    public function __construct(private string $incoming)
+    {
+    }
+
+    public function connect(ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig $config): void
+    {
+    }
+
+    public function enableTls(): void
+    {
+    }
+
+    public function write(string $data): void
+    {
+    }
+
+    public function readLine(): string
+    {
+        $end = strpos($this->incoming, "\n");
+        $line = $end === false ? $this->incoming : substr($this->incoming, 0, $end + 1);
+        $this->incoming = (string) substr($this->incoming, strlen($line));
+
+        return $line;
+    }
+
+    public function readBytes(int $length): string
+    {
+        $bytes = substr($this->incoming, 0, $length);
+        $this->incoming = (string) substr($this->incoming, $length);
+
+        return $bytes;
+    }
+
+    public function close(): void
+    {
+    }
+};
+
+try {
+    $imapMailbox = new ADCT\ParishIntake\Intake\Imap\ImapEngineMailbox(
+        new ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig(
+            host: 'imap.example.test',
+            port: 993,
+            encryption: ADCT\ParishIntake\Intake\Imap\MailboxEncryption::SSL,
+            username: 'release-check@example.test',
+            password: 'release-check'
+        ),
+        $imapTransport
+    );
+    $imapMessage = $imapMailbox->fetch(5);
+    $imapReceipt = $imapMailbox->moveWithReceipt(5, 'Processed');
+} catch (Throwable $imapFailure) {
+    fwrite(STDERR, 'Release IMAP adapter failed: ' . $imapFailure::class . ': ' . $imapFailure->getMessage() . "\n");
+    fwrite(STDERR, "The prefixed ImapEngine classes must stay reachable; see src/Intake/Imap/ImapEngine.php.\n");
+    exit(1);
+}
+
+if ($imapMessage->raw !== $imapRaw || $imapReceipt?->destinationUid !== 41) {
+    fwrite(STDERR, "Release IMAP adapter did not read the scripted message and move receipt.\n");
+    exit(1);
+}
+
 fwrite(STDOUT, "Plugin bootstrap loaded under plain PHP.\n");
+fwrite(STDOUT, "Built {$builtServices} Context services from the package under plain PHP.\n");
 fwrite(STDOUT, "Release PDF text extraction read the packaged fixture.\n");
+fwrite(STDOUT, "Release IMAP adapter read a scripted message through the prefixed ImapEngine.\n");
+fwrite(STDOUT, "Release calendar reader parsed a smoke calendar through the prefixed sabre/vobject.\n");
 
 // The prefixing step rewrites the dependency packages under vendor-prefixed/ but
 // never rewrites `use` statements inside our own src/, so a hard import of a vendor
@@ -165,6 +281,10 @@ fwrite(STDOUT, "Release PDF text extraction read the packaged fixture.\n");
 $vendorNamespaces = [
     'PrinsFrank\\',
     'ZBateson\\',
+    'DirectoryTree\\',
+    'Illuminate\\',
+    'Carbon\\',
+    'Sabre\\',
 ];
 
 $nameTokens = [T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED];

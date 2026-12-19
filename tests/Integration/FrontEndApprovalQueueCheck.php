@@ -2,23 +2,22 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\WordPress\Approval\FrontEndApprovalQueue;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
-use ADCT\ParishIntake\WordPress\Auth\LoginHandler;
-use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRenewalDelivery;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore;
-use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Review\FrontEndApprovalQueue;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
+use ADCT\ParishIntake\Review\Login\LoginHandler;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
+use ADCT\ParishIntake\Review\ReviewQueueRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Plugin;
 
 /**
  * Issue #72: "A dean logs in with an emailed link, sees only their own
@@ -46,13 +45,20 @@ final class FrontEndApprovalQueueCheck
         // would never produce, so the two are kept apart deliberately.
         $editDate = (new DateTimeImmutable('tomorrow', new DateTimeZone('Africa/Johannesburg')))->format('d/m/Y');
         $prefix = $wpdb->prefix . 'adct_pi_';
-        $database = new WordPressDatabaseConnection();
+        $database = new DatabaseConnection();
         $queue = new ReviewQueueRepository($database, new SystemClock(), new ReviewQueuePolicy(), 0.55);
         $page = new FrontEndApprovalQueue(
             $queue,
-            Plugin::candidatePublisher(),
+            Plugin::context()->candidatePublisher(),
             new ReviewQueuePolicy(),
-            new CandidateEditValidator()
+            new CandidateEditValidator(),
+            new \ADCT\ParishIntake\Review\RevertRequest(
+                Plugin::context()->approvalRecipients(),
+                Plugin::context()->actionTokenService(),
+                Plugin::context()->mailer(),
+                Plugin::context()->mailQueueRepository(),
+                new SystemClock()
+            )
         );
         $inserted = [];
         $users = [];
@@ -211,9 +217,9 @@ final class FrontEndApprovalQueueCheck
                 && has_action('admin_post_' . FrontEndApprovalQueue::SAVE_ACTION) !== false
                 && has_action('admin_post_' . FrontEndApprovalQueue::REVERT_ACTION) !== false,
                 'the front-end queue POST handlers must be registered on the installed plugin.');
-            $check(Plugin::actionTokenHandlers()->forPurpose(
-                            \ADCT\ParishIntake\Core\Auth\ActionTokenPurpose::LOGIN
-                        ) instanceof \ADCT\ParishIntake\WordPress\Auth\LoginHandler,
+            $check(Plugin::context()->actionTokenHandlers()->forPurpose(
+                            \ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose::LOGIN
+                        ) instanceof \ADCT\ParishIntake\Review\Login\LoginHandler,
                             '#72 requires the LOGIN purpose to be handled by LoginHandler on the installed plugin.');
 
             // --- The acceptance criterion, part one: a dean sees only their own
@@ -261,18 +267,18 @@ final class FrontEndApprovalQueueCheck
                     && str_contains($message, 'headers already sent');
             });
             $step('magic-link');
-            $tokens = Plugin::actionTokenService();
+            $tokens = Plugin::context()->actionTokenService();
             $endpoint = new ActionTokenEndpoint(
                 $tokens,
-                Plugin::actionTokenHandlers(),
+                Plugin::context()->actionTokenHandlers(),
                 new ActionTokenRenewalService(
                     $tokens,
                     new ActionTokenRateLimiter(
-                        new WordPressActionTokenRateLimitStore($database),
+                        new ActionTokenRateLimitStore($database),
                         new SystemClock(),
                         wp_salt('auth')
                     ),
-                    new WordPressActionTokenRenewalDelivery(Plugin::mailer())
+                    Plugin::context()->mailer()
                 )
             );
             $binding = new ActionTokenBinding(ActionTokenPurpose::LOGIN, 'user', $dean->ID, $dean->user_email);
@@ -300,7 +306,7 @@ final class FrontEndApprovalQueueCheck
             // here, and what the block below pins down, is that a POST for an
             // entitled account succeeds and one for a de-privileged account is
             // refused. Which user id the cookie is minted for is asserted
-            // directly in tests/Unit/WordPress/Auth/LoginHandlerTest.php, where
+            // directly in tests/Unit/Review/Login/MagicLinkLoginTest.php, where
             // wp_set_auth_cookie() is a double that records its argument.
             $post = $endpoint->respond('POST', '', $secret, 'perform',
                 $loginNonce[1] ?? '', '203.0.113.90');
@@ -362,6 +368,21 @@ final class FrontEndApprovalQueueCheck
                 'a link refused for a suspended account must still work once the account is live again.');
             wp_clear_auth_cookie();
             wp_set_current_user(0);
+
+            // ADR 0007: staff sign in with a password (and 2FA), never by link. A LOGIN
+            // token minted for a reviewer by hand must not open a session, and the
+            // request form must answer signed-out visitors through admin_post_nopriv_.
+            $step('magic-link-staff');
+            $check(LoginHandler::portalUser($reviewer->user_email) === null,
+                'a reviewer must never be offered a sign-in link.');
+            $staffSecret = $tokens->issue(
+                new ActionTokenBinding(ActionTokenPurpose::LOGIN, 'user', $reviewer->ID, $reviewer->user_email)
+            )->token();
+            $staffGet = $endpoint->respond('GET', $staffSecret, '', '', '', '203.0.113.90');
+            $check(! str_contains(wp_strip_all_tags($staffGet->body), 'Press the button below to sign in'),
+                'a reviewer\'s login link must not offer a sign-in button.');
+            $check(has_action('admin_post_nopriv_' . \ADCT\ParishIntake\Review\Login\MagicLinkLoginRequestPage::ACTION) !== false,
+                'the sign-in form must be handled for signed-out visitors.');
             // The CLI-only cookie suppression ends here, before the scoped
             // render checks resume, so those still fail on any PHP warning.
             restore_error_handler();
@@ -567,11 +588,34 @@ final class FrontEndApprovalQueueCheck
                         throw new RuntimeException('Front-end approval queue: ' . $message);
                     }
                 };
+                // The editor is the shared candidate form, so read it the way a browser submits it:
+                // every named input (a checkbox only when ticked), each textarea's body and each
+                // select's chosen option.
                 $prefill = [];
-                if (preg_match_all('/name="([a-z_]+)" value="([^"]*)"/', $html, $matches, PREG_SET_ORDER) > 0) {
-                    foreach ($matches as $match) {
-                        $prefill[$match[1]] = html_entity_decode((string) $match[2], ENT_QUOTES);
+                $dom = new \DOMDocument();
+                $previous = libxml_use_internal_errors(true);
+                $dom->loadHTML('<?xml encoding="utf-8"?>' . $html);
+                libxml_use_internal_errors($previous);
+                foreach ($dom->getElementsByTagName('input') as $input) {
+                    $type = strtolower($input->getAttribute('type'));
+                    if ($input->getAttribute('name') === '' || $input->hasAttribute('disabled')
+                        || (in_array($type, ['checkbox', 'radio'], true) && ! $input->hasAttribute('checked'))) {
+                        continue;
                     }
+                    $prefill[$input->getAttribute('name')] = $input->getAttribute('value');
+                }
+                foreach ($dom->getElementsByTagName('textarea') as $textarea) {
+                    $prefill[$textarea->getAttribute('name')] = $textarea->textContent;
+                }
+                foreach ($dom->getElementsByTagName('select') as $select) {
+                    $chosen = null;
+                    foreach ($select->getElementsByTagName('option') as $option) {
+                        $chosen ??= $option->getAttribute('value');
+                        if ($option->hasAttribute('selected')) {
+                            $chosen = $option->getAttribute('value');
+                        }
+                    }
+                    $prefill[$select->getAttribute('name')] = (string) $chosen;
                 }
                 if ($id === $unchangedThenApprove) {
                     $check(($prefill['title'] ?? '') === self::EVENT_TITLE_PREFIX
@@ -731,7 +775,7 @@ final class FrontEndApprovalQueueCheck
                 'approved_at' => $stamp,
                 'approved_via' => 'dean',
             ], ['id' => $otherPending]);
-            $otherEvent = Plugin::candidatePublisher()->publish($otherPending);
+            $otherEvent = Plugin::context()->candidatePublisher()->publish($otherPending);
             $changeTwo = $insert('event_changes', [
                 'event_id' => $otherEvent, 'candidate_id' => $otherPending, 'actor' => $otherDean->user_email,
                 'kind' => 'update', 'before_payload' => '{}', 'after_payload' => '{}',
@@ -783,8 +827,15 @@ final class FrontEndApprovalQueueCheck
             ];
             $_REQUEST = $_POST;
             $revertTo = self::runExpectingRedirect($page, 'handleRevertRequest');
-            $check(str_contains($revertTo, 'revert_requested=' . $changeOne),
-                'a scoped revert request must redirect with the change it was for: ' . $revertTo);
+            // The page may say a confirmation email is on its way only when one was queued, and must say
+            // so honestly when none was (the dean may not hold the parish's approver address in this fixture).
+            $queuedRevert = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$prefix}mail_queue WHERE group_key LIKE %s",
+                'revert-request:' . $changeOne . ':%'
+            ));
+            $check(str_contains($revertTo, 'revert_requested=' . $changeOne) === ($queuedRevert > 0)
+                && str_contains($revertTo, 'revert_failed=' . $changeOne) === ($queuedRevert === 0),
+                'a scoped revert request must redirect with the change it was for, and claim an email only if one was queued: ' . $revertTo);
             $check($wpdb->get_var($wpdb->prepare(
                 "SELECT reverted_at FROM {$prefix}event_changes WHERE id = %d", $changeOne
             )) === null,

@@ -459,6 +459,11 @@ final class CapturingAiProvider implements AiProviderInterface
         return 'test-capture';
     }
 
+    public function model(): ?string
+    {
+        return null;
+    }
+
     public function isAvailable(): bool
     {
         return true;

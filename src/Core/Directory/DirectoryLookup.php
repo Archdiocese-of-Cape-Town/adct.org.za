@@ -186,10 +186,7 @@ final class DirectoryLookup
             return;
         }
 
-        $this->venueLookup = new VenueLookup(
-            new SnapshotVenueLookupRepository($snapshot->venues),
-            $this->normalizer
-        );
+        $this->venueLookup = new VenueLookup($snapshot->venues, $this->normalizer);
         $this->venueLookupVersion = $snapshot->version;
     }
 

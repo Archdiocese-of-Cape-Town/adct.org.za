@@ -1,12 +1,12 @@
 # ADR 0024: Resolve prefixed dependency classes by name at runtime
 
-- Status: Proposed
+- Status: Accepted — implemented; see `src/Intake/Pdf/PrinsFrankPdfTextExtractor.php`, `src/Core/Ingestion/MimeParserClassResolver.php` and `scripts/check-release-bootstrap.php`
 - Date: 2026-10-04
 
 ## Context
 The release build runs Strauss (`composer strauss`) to copy the dependency tree into `vendor-prefixed/` under the `ADCT\ParishIntake\Dependencies\` namespace, which keeps two plugins that vendor the same library from colliding. Strauss rewrites the vendor packages themselves. It does **not** rewrite `use` statements in our own `src/`.
 
-Issue [#239](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/239) is what that costs us. `src/WordPress/Pdf/PrinsFrankPdfTextExtractor.php` imported `PrinsFrank\PdfParser\PdfParser` and `PrinsFrank\PdfParser\Exception\PdfParserException` with hard `use` statements. In the release those classes exist only under the prefix, so `new PdfParser()` threw `Error: Class "PrinsFrank\PdfParser\PdfParser" not found`. The adapter's `catch (Throwable)` then reported the misleading `The file could not be read as a PDF.` — so **every** PDF failed, in every released build, while saying the file was at fault. The defect was pre-existing on `main`, not introduced by the later column-detection work.
+Issue [#239](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/239) is what that costs us. `src/Intake/Pdf/PrinsFrankPdfTextExtractor.php` imported `PrinsFrank\PdfParser\PdfParser` and `PrinsFrank\PdfParser\Exception\PdfParserException` with hard `use` statements. In the release those classes exist only under the prefix, so `new PdfParser()` threw `Error: Class "PrinsFrank\PdfParser\PdfParser" not found`. The adapter's `catch (Throwable)` then reported the misleading `The file could not be read as a PDF.` — so **every** PDF failed, in every released build, while saying the file was at fault. The defect was pre-existing on `main`, not introduced by the later column-detection work.
 
 Two things let it ship. The build was green because `scripts/check-release-bootstrap.php` only asserted that prefixed classes *load*; a classmap that loads is a classmap that loads whether or not any adapter can reach it. And the failure mode was invisible because a catch-all `Throwable` collapsed a namespace-resolution bug into a user-facing "bad file" message. The same pattern was already handled correctly elsewhere — `src/Core/Ingestion/MimeMessageParser.php` and `src/Core/Ingestion/RawMessageInspector.php` resolve `MailMimeParser` by string — so the PDF adapter was the outlier, not the rule.
 

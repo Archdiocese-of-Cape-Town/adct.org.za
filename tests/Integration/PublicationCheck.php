@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Events\EventListingGeneration;
-use ADCT\ParishIntake\WordPress\Events\EventEditor;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Intake\EventCandidateRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Publish\Events\EventListingGeneration;
+use ADCT\ParishIntake\Publish\Events\EventEditor;
+use ADCT\ParishIntake\Plugin;
 
 final class PublicationCheck
 {
@@ -14,8 +14,8 @@ final class PublicationCheck
     {
         global $wpdb;
 
-        $candidates = new EventCandidateRepository(new WordPressDatabaseConnection());
-        $publisher = Plugin::candidatePublisher();
+        $candidates = new EventCandidateRepository(new DatabaseConnection());
+        $publisher = Plugin::context()->candidatePublisher();
         $generation = new EventListingGeneration();
         $initialGeneration = $generation->current();
         $date = (new DateTimeImmutable('tomorrow', new DateTimeZone('Africa/Johannesburg')))
@@ -202,7 +202,8 @@ final class PublicationCheck
             $previousChanges = $count($changes, $eventId);
             $failed = $make('update', $eventId, 'reviewer', 'Rollback occurrence candidate', 'spiritual');
             $inject = static function (string $query) use ($occurrences): string {
-                return str_starts_with($query, "INSERT INTO {$occurrences} ")
+                // The store may quote the table name, so match it with or without backticks.
+                return preg_match('/\AINSERT INTO `?' . preg_quote($occurrences, '/') . '`? /', $query) === 1
                     ? 'INSERT INTO adct_publication_intentional_failure VALUES (1)'
                     : $query;
             };
@@ -236,9 +237,13 @@ final class PublicationCheck
 
             $previousSource = $failed;
             $previousChanges = $count($changes, $eventId);
+            // A notice that does not state a status leaves the live one alone (NoticeOverlay), so the event is
+            // still postponed from the loop above; the rollback must leave whatever it was untouched.
+            $statusBefore = get_post_meta($eventId, 'status_flag', true);
             $failedHistory = $make('cancellation', $eventId, 'reviewer', 'Rollback history candidate', 'social');
             $breakHistory = static function (string $query) use ($changes): string {
-                return str_starts_with($query, "INSERT INTO {$changes} ")
+                // The store may quote the table name, so match it with or without backticks.
+                return preg_match('/\AINSERT INTO `?' . preg_quote($changes, '/') . '`? /', $query) === 1
                     ? 'INSERT INTO adct_publication_intentional_failure VALUES (1)'
                     : $query;
             };
@@ -259,11 +264,23 @@ final class PublicationCheck
                 || get_post($eventId)?->post_title !== 'Rollback occurrence candidate'
                 || ! has_term('spiritual', 'adct_event_type', $eventId)
                 || has_term('social', 'adct_event_type', $eventId)
-                || get_post_meta($eventId, 'status_flag', true) !== 'scheduled'
+                || get_post_meta($eventId, 'status_flag', true) !== $statusBefore
                 || $count($changes, $eventId) !== $previousChanges
                 || $count($occurrences, $eventId) !== 1
             ) {
-                $fail('A failed revision insert left a partial cancellation.');
+                $fail('A failed revision insert left a partial cancellation: ' . wp_json_encode([
+                    'candidate' => $candidates->findById($failedHistory)['status'],
+                    'previous_source' => $candidates->findById($previousSource)['status'],
+                    'source_candidate_id' => get_post_meta($eventId, 'source_candidate_id', true),
+                    'expected_source' => $previousSource,
+                    'title' => get_post($eventId)?->post_title,
+                    'spiritual' => has_term('spiritual', 'adct_event_type', $eventId),
+                    'social' => has_term('social', 'adct_event_type', $eventId),
+                    'status_flag' => get_post_meta($eventId, 'status_flag', true),
+                    'status_before' => $statusBefore,
+                    'changes' => [$count($changes, $eventId), $previousChanges],
+                    'occurrences' => $count($occurrences, $eventId),
+                ]));
             }
 
             $beforeGeneration = $generation->current();

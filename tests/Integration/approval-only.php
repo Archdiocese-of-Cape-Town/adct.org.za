@@ -1,6 +1,6 @@
 <?php
 
-if (! class_exists(\ADCT\ParishIntake\WordPress\Plugin::class)) {
+if (! class_exists(\ADCT\ParishIntake\Plugin::class)) {
     WP_CLI::error('Install and activate the built plugin ZIP before running approval checks.');
 }
 

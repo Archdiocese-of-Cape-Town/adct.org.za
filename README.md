@@ -1,43 +1,44 @@
 # ADCT Parish Intake
 
-A WordPress plugin to collect parish notices and show upcoming events on the Archdiocese of Cape Town site. It runs on the existing shared host (PHP 8.2, WordPress database and scheduled jobs), without a separate server. Email is the first input; other channels are planned.
+A WordPress plugin that collects parish event notices by email and shows upcoming events on the Archdiocese of Cape Town site. It runs on the existing shared host (PHP 8.2, the WordPress database and WP-Cron), with no separate server.
 
-**Status:** Core pieces work in tests, but the full email-to-publication journey is **not ready for live rollout**. Received emails produce draft candidates; they do not yet trigger submitter confirmation and approval.
+**Status:** the email-to-publication journey works end to end in tests: poll the mailbox, extract events, the sender confirms, a dean or archdiocese reviewer approves, the event is published to the listing and the ICS feed. It has **not** yet had its staging check or a parish pilot, so it is **not ready for live use**.
 
-## What works now
+## What it does
 
-- **Directory:** import and manage parishes, deaneries, venues, contacts, sources and approver assignments.
-- **Inbox:** configure/test an IMAP mailbox, poll and privately store mail, extract draft events, and inspect/retry failures. The **Manual parser** works without a mailbox. Optional AI is off by default; manual parsing stays offline.
-- **Events:** create/edit one-off or recurring WordPress events. The **Upcoming events** block or `[adct_events]` shortcode provides a date/type/parish/deanery-filtered listing; `/?adct_ics=1` provides an ICS feed, and the listing itself carries **Subscribe** links (normal and `webcal:`) for the calendar it is currently showing. Drafts from email do **not** appear here automatically.
-- **Operations:** bounded scheduled jobs, health reporting, a capped mail queue and single-use token foundations; automated PHP and installed-ZIP WordPress tests.
+- **Intake:** polls an IMAP mailbox, stores mail privately, reads PDF text (and, if switched on, poster OCR and an AI fallback), and turns notices into draft events. The **Manual parser** works without a mailbox.
+- **Confirmation and approval:** the sender gets a preview to confirm; deans and archdiocese reviewers then approve from email, the wp-admin review queue or a front-end queue (deans sign in with an emailed link). The first to act decides.
+- **Publishing:** `adct_event` posts with recurring dates, a filterable listing (`[adct_events]` or the **Upcoming events** block, with Near me), single event pages and an ICS feed (`/?adct_ics=1`). Changes to published events are emailed to approvers with a Revert link.
+- **Operations:** directory of parishes, deaneries, venues and contacts; scheduled jobs that fit a 2-hour cron; a capped mail queue with a test mode; health, audit log and retention.
 
-## Try it on a test WordPress site
+## Try it on a test site
 
-1. On a **test** WordPress site (PHP 8.2+, MySQL/MariaDB), upload and activate `adct-parish-intake.zip` via **Plugins -> Add New -> Upload Plugin**. Use a GitHub Release ZIP or build one below, **not** GitHub's source-code ZIP.
-2. Open **Parish Intake -> Manual parser** to try a fictional notice. For a public preview, publish a sample event under **Events -> Add New** and place the **Upcoming events** block or `[adct_events]` on a test page.
-3. To test email separately, configure a **test** source and mailbox under **Parish Intake -> Sources / Mailboxes**, use **Test connection**, run jobs under **Parish Intake -> Scheduled jobs**, then inspect **Inbox**. Do not connect the live mailbox; enable outbound **Test mode** with an allow-list on test sites that may send mail.
+1. On a **test** WordPress site (PHP 8.2+, MySQL or MariaDB), upload `adct-parish-intake.zip` under **Plugins → Add New → Upload Plugin**. Use a GitHub Release zip or build one (below), not GitHub's source-code zip.
+2. Open **Parish Intake → Manual parser** and paste a fictional notice.
+3. To test email, add a **test** source and mailbox under **Parish Intake → Sources** and **Mailboxes**, press **Test connection**, and run jobs from **Parish Intake → Scheduled jobs**. Never connect the live mailbox to a test site, and switch on outbound **Test mode** with an allow-list.
 
-For passwords, cron, roles and upgrades, see the [operator guide](docs/operator-guide.md). If you write the event email, see the [parish submission guide](docs/parish-submission-guide.md). If you approve events, see the [approver guide](docs/approver-guide.md). The same help sits on the **Help** tab of every Parish Intake admin screen.
+Guides: [operator guide](docs/operator-guide.md) (setup, cron, passwords, daily routine), [parish submission guide](docs/parish-submission-guide.md), [approver guide](docs/approver-guide.md). The same help is on the **Help** tab of each Parish Intake screen.
 
-## Run the project locally
+## Run the tests
 
-From the repository root in PowerShell, use Docker Desktop (no host PHP needed):
+With PHP 8.2 and Composer on your machine:
 
-```powershell
-docker run --rm -v "${PWD}:/app" -w /app composer:2 install --no-interaction --no-progress
-docker run --rm -v "${PWD}:/app" -w /app php:8.2-cli sh -c 'vendor/bin/phpunit && php tests/parser_smoke_test.php'
+```sh
+composer install
+vendor/bin/phpunit                  # unit tests
+php tests/parser_smoke_test.php     # prototype parser smoke test
+composer fixture-score              # parser fixture score report
+npm run -s test:assets              # Node tests for the browser OCR assets
 ```
 
-Build `dist/adct-parish-intake.zip`:
+Without local PHP, run the same commands in Docker, for example `docker run --rm -v "${PWD}:/app" -w /app php:8.2-cli vendor/bin/phpunit` after a `composer:2 install`.
 
-```powershell
-docker run --rm -v "${PWD}:/app" -w /app composer:2 sh scripts/build-release.sh
-```
+The WordPress integration tests install the built zip into wp-env and need Node.js and Docker: `npm ci`, then `npm run test:integration`. Build the zip with `sh scripts/build-release.sh` (or in the `composer:2` image). See the [development guide](docs/development.md) and [testing](docs/testing.md).
 
-For installed-ZIP WordPress tests, install Node.js and run `npm ci`, then `npm run test:integration`. Local runs **leave their isolated containers running**; use a unique `WP_ENV_HOME` and ports alongside other environments. See the [development guide](docs/development.md).
+## Code layout
 
-## What is still pending
+Feature folders under `src/` (`Intake`, `Confirm`, `Review`, `Publish`, `Public`, `Directory`, `Ops`, `Infra`), each with a module that registers its WordPress hooks, and `src/Core` for WordPress-free algorithms (parsing, PDF, recurrence, ICS, matching). See [architecture](docs/architecture.md).
 
-Complete and validate email confirmation, dean/reviewer approval, change notices and the end-to-end pilot. Near-me search and single-event pages are separate work. Parish self-service, reminders, PDF/image extraction, Google Calendar, Facebook and WhatsApp inputs come later. A staging check and small parish pilot must precede live use.
+## What is still to come
 
-The [backlog](docs/parish-intake-project-backlog.md) is a plan, **not** a completed-feature list. The [documentation index](docs/README.md) links to architecture and testing.
+A staging check and a small parish pilot before live use. Then the rest of Phase 2 (the My events portal, parish inactivity monitoring, and Google Calendar and monthly-PDF inputs are built): the optional AI and OCR follow-ups, and secondary channels such as Facebook and forwarded WhatsApp (Phase 3). See the [backlog](docs/parish-intake-project-backlog.md) and the [documentation index](docs/README.md).

@@ -3,6 +3,7 @@
 namespace ADCT\ParishIntake\Core\Parsing;
 
 use ADCT\ParishIntake\Core\Directory\DirectoryLookup;
+use ADCT\ParishIntake\Core\Parsing\Ai\AiTimeBudget;
 use ADCT\ParishIntake\Core\Parsing\Ai\NullAiProvider;
 use ADCT\ParishIntake\Core\Parsing\Confidence\CandidateScorer;
 use ADCT\ParishIntake\Core\Parsing\Stages\AiEnrichmentStage;
@@ -39,6 +40,7 @@ final class PipelineFactory
     {
         $provider = $options['ai_provider'] ?? new NullAiProvider();
         $sectionKeywords = $options['section_keywords'] ?? null;
+        $aiTimeBudget = $options['ai_time_budget'] ?? null;
 
         if (! $provider instanceof AiProviderInterface) {
             $provider = new NullAiProvider();
@@ -71,7 +73,10 @@ final class PipelineFactory
                         // First pass: score what the rule-based parser found. AI enrichment reads this score, so
                         // the ai_threshold keeps the meaning it already had.
                         $stages[] = new ConfidenceScoringStage(new CandidateScorer(), $reviewThreshold, $fieldThreshold);
-                        $stages[] = new AiEnrichmentStage($provider);
+                        $stages[] = new AiEnrichmentStage(
+                            $provider,
+                            $aiTimeBudget instanceof AiTimeBudget ? $aiTimeBudget : null
+                        );
                         $stages[] = new EventTypeClassificationStage(new EventTypeClassifier(
                             $this->eventTypeKeywords?->keywordLists() ?? EventTypeClassifier::DEFAULT_KEYWORDS
                         ));

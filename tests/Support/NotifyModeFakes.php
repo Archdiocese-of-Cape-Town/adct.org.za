@@ -13,11 +13,10 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Support {
 
     use ADCT\ParishIntake\Core\Approval\Approver;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-    use ADCT\ParishIntake\Core\Auth\ActionTokenRecord;
-    use ADCT\ParishIntake\Core\Ports\ActionTokenStoreInterface;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+    use ADCT\ParishIntake\Infra\Tokens\ActionTokenRecord;
     use ADCT\ParishIntake\Core\Ports\ClockInterface;
-    use ADCT\ParishIntake\WordPress\Database\DatabaseConnectionInterface;
+    use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
     use DateTimeImmutable;
     use DateTimeZone;
 
@@ -43,7 +42,7 @@ namespace ADCT\ParishIntake\Tests\Support {
      * through the same $wpdb transaction; a fake that kept them apart would let
      * a genuine bug — consuming the token on a refused save — pass unnoticed.
      */
-    final class NotifyModeDatabase implements DatabaseConnectionInterface, ActionTokenStoreInterface
+    final class NotifyModeDatabase extends DatabaseConnection
     {
         public const DEAN = 'dean@example.test';
         public const DEAN_USER_ID = 101;

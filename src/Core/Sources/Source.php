@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Core\Sources;
 
+use ADCT\ParishIntake\Core\Directory\SenderLookupResult;
+use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use InvalidArgumentException;
 
 final class Source
@@ -24,6 +26,8 @@ final class Source
     public readonly ?string $lastItemAt;
     public readonly int $consecutiveFailures;
     public readonly ?string $lastError;
+    /** ADR 0031: an administrator vouches for this feed, so its changes are put to the publication authority. */
+    public readonly bool $trusted;
 
     public function __construct(
         int $id,
@@ -37,7 +41,8 @@ final class Source
         ?string $lastSuccessAt = null,
         ?string $lastItemAt = null,
         int $consecutiveFailures = 0,
-        ?string $lastError = null
+        ?string $lastError = null,
+        bool $trusted = false
     ) {
         if ($id < 0 || ($parishId !== null && $parishId < 1)) {
             throw new InvalidArgumentException('A source needs a non-negative ID and a positive parish ID when linked.');
@@ -75,5 +80,31 @@ final class Source
         $this->lastItemAt = $lastItemAt;
         $this->consecutiveFailures = $consecutiveFailures;
         $this->lastError = $lastError;
+        $this->trusted = $trusted;
+    }
+
+    /** Calendar, PDF and web feed (RSS/Atom) URLs are fetched by the source polling job (ADR 0031, 0033). */
+    public function isFeed(): bool
+    {
+        return in_array($this->type, [SourceType::ICS, SourceType::PDF_URL, SourceType::RSS], true);
+    }
+
+    /** How a feed signs its candidates and audit rows: `source:<id>`. */
+    public function actor(): string
+    {
+        return 'source:' . $this->id;
+    }
+
+    /**
+     * ADR 0031: the publication authority sees a trusted, live parish calendar or PDF as a verified contact of
+     * that parish, and anything else (a web feed included, ADR 0033) as unknown, which no authority accepts.
+     */
+    public function asSender(): SenderLookupResult
+    {
+        $live = in_array($this->status, [SourceStatus::ACTIVE, SourceStatus::UNRELIABLE], true);
+
+        return $this->trusted && $live && $this->parishId !== null && in_array($this->type, [SourceType::ICS, SourceType::PDF_URL], true)
+            ? new SenderLookupResult($this->actor(), SenderTrust::VERIFIED, [$this->parishId])
+            : new SenderLookupResult($this->actor(), SenderTrust::UNKNOWN, []);
     }
 }
