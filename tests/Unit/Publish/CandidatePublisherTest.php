@@ -118,12 +118,12 @@ final class CandidatePublisherTest extends TestCase
     }
 
     /**
-    * The policy the plugin ships, named as such rather than inferred from the
+    * The review-required policy (the way back from ADR 0036), named as such rather than inferred from the
     * absence of an argument: the conservative policy refuses on its own merits
     * and without consulting the directory, so it stays refused however the
     * directory happens to look at the time.
     */
-    public function testTheShippedPolicyRefusesEveryContactChangeWithoutAskingTheDirectory(): void
+    public function testTheReviewRequiredPolicyRefusesEveryContactChangeWithoutAskingTheDirectory(): void
     {
         $authority = new ReviewRequiredPublicationAuthority();
         $sender = new SenderLookupResult('contact@example.test', SenderTrust::VERIFIED, [3]);
@@ -177,6 +177,26 @@ final class CandidatePublisherTest extends TestCase
             self::assertSame('contact@example.test', $store->publication->actor);
             self::assertSame('cancellation', $store->publication->kind);
             self::assertSame('cancelled', $store->publication->details->statusFlag);
+        }
+
+        /** ADR 0036: verified for the candidate's parish is not enough once the live event belongs to another one. */
+        public function testAContactChangeNeedsTheLiveEventsOwnParish(): void
+        {
+            $live = static fn (int $parish): array => ['title' => 'Live event', 'content' => '', 'meta' => [
+                'parish_id' => $parish, 'start_local' => '2026-10-01T09:00', 'end_local' => '2026-10-01T10:00', 'status_flag' => 'scheduled',
+            ]];
+            $contacts = new FakeContactStore([
+                'contact@example.test' => [['parish_id' => 3, 'trust' => SenderTrust::VERIFIED]],
+            ]);
+
+            $own = new RecordingPublicationStore($this->contactChange(), $live(3));
+            $this->publisher($own, new VerifiedContactPublicationAuthority(), $contacts)->publish(7);
+            self::assertSame('cancelled', $own->publication?->details->statusFlag);
+
+            $moved = new RecordingPublicationStore($this->contactChange(), $live(4));
+            $this->expectException(DomainException::class);
+            $this->expectExceptionMessage('recorded dean, reviewer or self approval');
+            $this->publisher($moved, new VerifiedContactPublicationAuthority(), $contacts)->publish(7);
         }
 
         /**
@@ -670,13 +690,15 @@ final class RecordingPublicationStore extends PublicationStore
 {
     public ?Publication $publication = null;
 
-    public function __construct(private array $row)
+    /** @param array<string, mixed>|null $live the locked event the real store prepares a second time with */
+    public function __construct(private array $row, private ?array $live = null)
     {
     }
 
     public function publish(int $candidateId, callable $prepare): int
     {
-        $this->publication = $prepare($this->row);
+        $publication = $prepare($this->row);
+        $this->publication = $this->live === null ? $publication : $prepare($this->row, $this->live);
         return $this->publication->eventId ?? 34;
     }
 }

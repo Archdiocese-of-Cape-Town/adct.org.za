@@ -22,9 +22,9 @@ use Throwable;
 
 /**
  * My events (E9, ADR 0028): a signed-in parish contact lists, edits, cancels and duplicates their parishes'
- * events and submits new ones. Every submission becomes an `awaiting_approval` candidate (source `portal`)
- * that a dean or reviewer decides as usual (ADR 0008); nothing here publishes unless the injected
- * publication authority allows a contact's change (ADR 0023). Every handler re-derives the contact and
+ * events and submits new ones. Every submission becomes an `awaiting_approval` candidate (source `portal`).
+ * A new event waits for a dean or reviewer (ADR 0008); a change or cancellation is published at once when the
+ * injected publication authority allows it (ADR 0023, 0036). Every handler re-derives the contact and
  * their parishes from the directory and checks its nonce; posted IDs are only ever looked up inside them.
  */
 final class ParishPortal
@@ -329,16 +329,16 @@ final class ParishPortal
     {
         return '<div class="adct-my-events"><h2>' . esc_html(sprintf(
             /* translators: %s: event title. */
-            __('Ask to cancel "%s"', 'adct-parish-intake'),
+            __('Cancel "%s"', 'adct-parish-intake'),
             $event['title']
-        )) . '</h2><p>' . esc_html__('Your dean or an archdiocese reviewer confirms the cancellation; the event then shows as cancelled on the events page and in calendars.', 'adct-parish-intake') . '</p>'
+        )) . '</h2><p>' . esc_html__('The event will show as cancelled on the events page and in calendars straight away. Your dean and the reviewers are told and can undo it.', 'adct-parish-intake') . '</p>'
             . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">'
             . '<input type="hidden" name="action" value="' . esc_attr(self::CANCEL_ACTION) . '" />'
             . '<input type="hidden" name="event_id" value="' . esc_attr((string) $event['id']) . '" />'
             . wp_nonce_field(self::CANCEL_ACTION, self::NONCE, true, false)
-            . '<p><label for="adct_pi_cancel_reason">' . esc_html__('Reason (optional, shown to the approver)', 'adct-parish-intake') . '</label><br />'
+            . '<p><label for="adct_pi_cancel_reason">' . esc_html__('Reason (optional, kept in the record)', 'adct-parish-intake') . '</label><br />'
             . '<textarea id="adct_pi_cancel_reason" name="reason" rows="2" maxlength="500"></textarea></p>'
-            . '<p><button type="submit" class="wp-button button button-primary">' . esc_html__('Ask to cancel', 'adct-parish-intake') . '</button> '
+            . '<p><button type="submit" class="wp-button button button-primary">' . esc_html__('Cancel this event', 'adct-parish-intake') . '</button> '
             . '<a href="' . esc_url($this->url([])) . '">' . esc_html__('Back to My events', 'adct-parish-intake') . '</a></p></form></div>';
     }
 

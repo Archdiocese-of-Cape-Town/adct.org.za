@@ -111,7 +111,7 @@ address the notice came from, so it arrives in the same inbox.
 | The event is a photo of a poster only | The text has to be typed. Open the poster, read the date, time and place, and put them in the email body as text. |
 | The venue is wrong | The event was matched to the wrong parish or hall. Tell the archdiocese which church or hall it is, and it will be corrected before approval. |
 | You sent it twice by mistake | Do not worry. A reviewer will see both and keep the correct one. Say which notice to keep if they ask. |
-| You need to change an approved event | Use **Edit** on My events, or send a new email saying what changed. Do not email a second copy of the event. |
+| You need to change an approved event | Use **Edit** on My events, or send a new email saying what changed and confirm the preview. If you are the parish's verified contact, the change is published straight away. Do not email a second copy of the event. |
 | You need the event taken off | Use **Cancel** on My events, or email `events@adct.org.za` and say which event, in the first line. |
 
 ## Using My events
@@ -133,8 +133,8 @@ events still waiting for approval.
 | You want to | Do this | What happens |
 |---|---|---|
 | Add an event | **Submit a new event**, fill in the form, **Send for approval** | A dean or the archdiocese approves it, then it is published. |
-| Change an event | **Edit** beside it, change the details, **Send change for approval** | The event stays as it is until the change is approved. |
-| Cancel an event | **Cancel** beside it, add a reason if you like, **Ask to cancel** | Once approved, the event shows as cancelled on the events page and in calendars. |
+| Change an event | **Edit** beside it, change the details, **Save change** | The change is on the events page straight away. The archdiocese and your dean are told and can undo it. |
+| Cancel an event | **Cancel** beside it, add a reason if you like, **Cancel this event** | The event shows as cancelled on the events page and in calendars straight away. |
 | Add a similar event | **Duplicate** beside it | The form opens filled in from that event. Change the date and send it. |
 
 Things to know:
@@ -181,7 +181,8 @@ replace each month.
 - New events are read once a day and go to the dean or the archdiocese for
   approval, as an email would. You do not get a preview to confirm.
 - When you change or cancel an event in your calendar, that change also goes
-  for approval before the events page changes.
+  for approval before the events page changes, unless the archdiocese has
+  marked your calendar as trusted.
 - A PDF must contain text (not a scanned picture), written the way you would
   write a notice by email.
 - You can still email notices and use My events as well.

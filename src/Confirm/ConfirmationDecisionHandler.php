@@ -48,6 +48,8 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
         'description' => 'Description',
     ];
     private const PUBLISHED = 'Thank you. Your event has been approved and published.';
+    private const CHANGED = 'Thank you. Your change is now on the events page.';
+    private const REST_WAITS = ' The rest will be checked by your dean or the archdiocese shortly.';
 
     public function __construct(
         private readonly ActionTokenPurpose $action,
@@ -105,7 +107,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
             $deny ? 'Deny event' : 'Confirm event preview',
             $deny
                 ? 'Please check the event below. Denial will reject it.'
-                : 'Please check the event below. Confirmation sends it to an approver; an eligible approver may self-approve.',
+                : 'Please check the event below. Confirmation sends it to an approver. If you are a verified contact changing a published event, or an approver yourself, it can go live straight away.',
             $deny ? 'Deny event' : 'Confirm preview',
             $details
         );
@@ -130,7 +132,12 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
             throw new DomainException('This confirmation has already been completed.');
         }
 
-        return new ActionTokenOutcome(self::PUBLISHED, $this->publish(array_map(static fn (array $row): int => (int) $row['id'], $pending)));
+        $changesOnly = array_filter($pending, static fn (array $row): bool => $row['approved_via'] !== 'contact_change') === [];
+
+        return new ActionTokenOutcome(
+            $changesOnly ? self::CHANGED : self::PUBLISHED,
+            $this->publish(array_map(static fn (array $row): int => (int) $row['id'], $pending))
+        );
     }
 
     public function performAtomic(ActionTokenBinding $binding, string $token, ActionTokenService $tokens, string $reason): ActionTokenOutcome
@@ -141,6 +148,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
         }
         $this->execute('START TRANSACTION');
         $selfApproved = [];
+        $changesOnly = true;
         try {
             $rows = $this->candidates($binding, true);
             if ($rows === []) {
@@ -207,6 +215,7 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
                 ));
                 if ($via !== null) {
                     $selfApproved[] = $id;
+                    $changesOnly = $changesOnly && $via === 'contact_change';
                 }
             }
             $this->execute('COMMIT');
@@ -222,7 +231,10 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
 
         return match (true) {
             $deny => new ActionTokenOutcome('Your decision has been recorded. Thank you.'),
-            $selfApproved !== [] => new ActionTokenOutcome(self::PUBLISHED, $urls),
+            $selfApproved !== [] => new ActionTokenOutcome(
+                ($changesOnly ? self::CHANGED : self::PUBLISHED) . (count($selfApproved) < count($drafts) ? self::REST_WAITS : ''),
+                $urls
+            ),
             default => new ActionTokenOutcome('Thank you, your dean or the archdiocese will approve it shortly.'),
         };
     }
@@ -312,11 +324,24 @@ final class ConfirmationDecisionHandler implements AtomicActionTokenHandlerInter
                 && AiFilledFields::keyFields($fields) === []
                 && strcasecmp($sender, $binding->email) === 0
                 && $this->readyToPublish($row, $fields)
+                && $this->eventBelongsTo((int) $row['match_event_id'], $parishId)
                 && $this->authority?->allowsContactChange(
                     ['approved_by' => $binding->email, 'approved_via' => 'contact_change', 'parish_id' => $parishId, 'match_kind' => $row['match_kind'], 'match_event_id' => $row['match_event_id']],
                     new SenderLookupResult(strtolower(trim($sender)), SenderTrust::VERIFIED, [$parishId])
                 ) === true,
         ];
+    }
+
+    /** The live event may have moved to another parish since the match; then a person decides. */
+    private function eventBelongsTo(int $eventId, int $parishId): bool
+    {
+        $meta = $this->row($this->database->prepare(
+            'SELECT meta_value FROM ' . $this->table('postmeta') . ' WHERE post_id = %d AND meta_key = %s LIMIT 1',
+            $eventId,
+            'parish_id'
+        ));
+
+        return (int) ($meta['meta_value'] ?? 0) === $parishId;
     }
 
     /**

@@ -22,3 +22,5 @@ E9 lets a parish contact manage their parish's events on the front end. ADR 0007
 - `ApprovalNoticeJob` still emails only new events, so portal changes and cancellations do not get a notice email. They are covered by the queue and by `ApprovalReminderJob`. The reminder's own queued mail is what makes its links valid (`ApprovalSql::entitled` accepts the notice or the reminder), and for a change, cancellation or duplicate it offers Reject only, because the Approve and Edit handlers refuse anything but a new event; the email says to open the approval queue to approve or edit it.
 - Repeat matching still joins inbound messages, so an emailed bulletin is not matched against events first entered on My events.
 - Staff invite a contact and link the account from the parish screen (ADR 0029). A user created by hand with the Parish contact role has no parishes until staff press **Invite to My events** for the address.
+
+Note (2026-12-21): [ADR 0036](0036-verified-contacts-publish-changes-directly.md) changed the default authority. An edit or cancellation from My events now publishes at once and the approvers get a change notice; new events still wait for approval.

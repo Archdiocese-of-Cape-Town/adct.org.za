@@ -58,7 +58,7 @@ final class CandidatePublisher
         }
 
         $status = $row['status'] ?? null;
-        if (! in_array($status, ['awaiting_approval', 'approved', 'published'], true) || ! $this->mayPublish($row)) {
+        if (! in_array($status, ['awaiting_approval', 'approved', 'published'], true) || ! $this->mayPublish($row, $live)) {
             throw new DomainException('Publication requires a recorded dean, reviewer or self approval.');
         }
 
@@ -152,9 +152,13 @@ final class CandidatePublisher
      * ADR 0032: a candidate whose title, date, time or venue the AI filled in never takes the authority's
      * route, whatever the authority says; a person has to approve it.
      *
+     * The sender must hold the live event's own parish too, not only the candidate's: the event may have moved
+     * to another parish since it was matched.
+     *
      * @param array<string, mixed> $row
+     * @param array<string, mixed>|null $live the locked event's snapshot, once the store has it
      */
-    private function mayPublish(array $row): bool
+    private function mayPublish(array $row, ?array $live): bool
     {
         $via = $row['approved_via'] ?? null;
         if (in_array($via, ['dean', 'reviewer', 'self'], true)) {
@@ -169,9 +173,14 @@ final class CandidatePublisher
 
         $fields = json_decode(is_string($row['fields'] ?? null) ? $row['fields'] : '', true);
 
-        return $via === 'contact_change' && $this->authority !== null && $this->contacts !== null && $isChange
-            && is_array($fields) && AiFilledFields::keyFields($fields) === []
-            && $this->authority->allowsContactChange($row, $this->resolveSender($row, $this->contacts));
+        if ($via !== 'contact_change' || $this->authority === null || $this->contacts === null || ! $isChange
+            || ! is_array($fields) || AiFilledFields::keyFields($fields) !== []) {
+            return false;
+        }
+        $sender = $this->resolveSender($row, $this->contacts);
+
+        return $this->authority->allowsContactChange($row, $sender)
+            && ($live === null || in_array((int) ($live['meta']['parish_id'] ?? 0), $sender->parishIds, true));
     }
 
     /**

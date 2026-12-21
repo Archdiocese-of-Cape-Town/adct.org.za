@@ -136,10 +136,17 @@ The WordPress queue is always open. The email link is the short way in.
 
 ## Changes and cancellations sent from My events
 
-A parish office can also send events from its **My events** page. These
-arrive in your queue under **Awaiting approval** like any other event. They
-have already been confirmed by the person who sent them, so they never wait
-for an emailed preview. A line under the title says what is asked:
+A verified parish contact's **change or cancellation** of an event that is
+already published goes live straight away. That is so whether they use their
+**My events** page or email it and confirm the preview. You get a change
+notice (one by one or in your daily digest) with **Revert** and **Unpublish**
+links. If the change is wrong, press **Revert**.
+
+New events from **My events** arrive in your queue under **Awaiting
+approval** like any other event. They have already been confirmed by the
+person who sent them, so they never wait for an emailed preview. Some changes
+still come to the queue too, for example when the sender is not verified or
+an AI service filled in the date. A line under the title says what is asked:
 
 - *A change to published event #N.* The event is already live. Approving
   publishes the change; until then the old details stay on the events page.
@@ -148,8 +155,8 @@ for an emailed preview. A line under the title says what is asked:
   in calendars. Rejecting leaves it as it is.
 - *Sent from My events by* the address of the person who sent it.
 
-Only new events get an email notice. Changes and cancellations from My events
-are in the queue, and later in the reminder email, which for these offers only
+Only new events get an approval email. Changes and cancellations that need
+your approval are in the queue, and later in the reminder email, which for these offers only
 **Reject** (Approve and Edit work for new events only), so open the queue to
 approve or edit them.
 Approve, reject and **Edit before deciding** work as for any other event. An
@@ -172,7 +179,8 @@ A line under the title says where they came from:
 New events from a calendar or PDF get the usual email notice and digest.
 When the calendar later changes or cancels an event that is already live,
 that arrives in the queue as *A change to published event #N* or *A
-cancellation of published event #N*, like a change from My events. Approve
+cancellation of published event #N*. (If staff marked the parish's calendar
+as trusted, it goes live at once and you get a change notice.) Approve
 it to update or cancel the live event; reject it to leave the event as it is.
 A change or cancellation only alters what it states: the live event's venue,
 contact, featured flag, description and the rest are kept. A cancellation

@@ -222,7 +222,7 @@ final class ParishPortalTest extends TestCase
     {
         $_GET = [ParishPortal::VIEW => 'cancel', 'event' => '5'];
         $form = $this->portal()->render();
-        self::assertStringContainsString('Ask to cancel &quot;Fixture retreat&quot;', $form);
+        self::assertStringContainsString('Cancel &quot;Fixture retreat&quot;', $form);
         self::assertStringContainsString('value="nonce-for-' . ParishPortal::CANCEL_ACTION . '"', $form);
 
         $_POST = ['event_id' => '5', 'reason' => 'Priest away', ParishPortal::NONCE => 'nonce-for-' . ParishPortal::CANCEL_ACTION];

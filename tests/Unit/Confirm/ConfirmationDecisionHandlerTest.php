@@ -58,6 +58,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
 
         private bool $verifiedContact = true;
 
+        private string $eventParish = '11';
+
         private ?\ADCT\ParishIntake\Publish\PublicationAuthorityInterface $authority = null;
 
         /** @var list<array<string, string>> */
@@ -174,9 +176,27 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
             $outcome = $this->confirm();
 
             self::assertSame([7], $this->published);
-            self::assertSame('Thank you. Your event has been approved and published.', $outcome->message);
+            self::assertSame('Thank you. Your change is now on the events page.', $outcome->message);
             self::assertStringContainsString('"contact_change"', $this->write('UPDATE'));
             self::assertStringContainsString('\"approved_via\":\"contact_change\"', $this->write('INSERT'));
+        }
+
+        /** A bulletin with one change and one new event: only the change goes live, and the page says so. */
+        public function testAMixedConfirmationSaysWhatStillWaits(): void
+        {
+            $this->asContactChange();
+            $this->authority = new \ADCT\ParishIntake\Publish\VerifiedContactPublicationAuthority();
+            $this->otherDrafts = [['id' => '8', 'match_kind' => 'new', 'match_event_id' => null] + $this->candidate];
+            $binding = new ActionTokenBinding(ActionTokenPurpose::CONFIRM, 'inbound_message', 901, self::SENDER);
+
+            $outcome = $this->handler(ActionTokenPurpose::CONFIRM)
+                ->performAtomic($binding, $this->service()->issue($binding)->token(), $this->service(), '');
+
+            self::assertSame([7], $this->published);
+            self::assertSame(
+                'Thank you. Your change is now on the events page. The rest will be checked by your dean or the archdiocese shortly.',
+                $outcome->message
+            );
         }
 
         /** @return iterable<string, array{callable(self): void}> */
@@ -193,6 +213,9 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
             }];
             yield 'reported DMARC failure' => [static function (self $test): void {
                 $test->message['auth_results'] = (new AuthenticationResults([new AuthenticationResult('dmarc', 'fail', 'mx.example.test', true)]))->toJson();
+            }];
+            yield 'the live event moved to another parish' => [static function (self $test): void {
+                $test->eventParish = '12';
             }];
             yield 'a new event, not a change' => [static function (self $test): void {
                 $test->candidate['match_kind'] = 'new';
@@ -492,6 +515,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Confirm {
             $database->method('getResults')->willReturnCallback(fn (string $sql): array => str_contains($sql, 'mail_queue') ? $this->queued : [$this->candidate, ...$this->otherDrafts]);
             $database->method('getRow')->willReturnCallback(fn (string $sql): ?array => match (true) {
                 str_contains($sql, 'inbound_messages') => $this->message,
+                str_contains($sql, 'postmeta') => ['meta_value' => $this->eventParish],
                 str_contains($sql, 'parish_id = %d') => $this->verifiedContact ? ['id' => 1] : null,
                 default => null,
             });
