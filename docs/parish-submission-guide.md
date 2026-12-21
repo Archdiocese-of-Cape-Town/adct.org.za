@@ -57,7 +57,7 @@ A few things that help a great deal:
 | Stage | What you see |
 |---|---|
 | Your email arrives | Nothing. This is normal. |
-| It is read | Nothing yet. This usually takes up to 10 minutes. |
+| It is read | Nothing yet. This often takes about 10 minutes, but it can take a few hours. |
 | You get a preview email | A list of the events that were found, with anything uncertain highlighted. |
 | You confirm | Press **Yes, publish this**. Or **No, something is wrong** to start again. |
 | It is approved | A dean or the archdiocese checks it. You may get an email asking for a correction. |
@@ -102,7 +102,7 @@ address the notice came from, so it arrives in the same inbox.
 | Problem | What to do |
 |---|---|
 | Nothing arrived at all | Check the sending address is the parish's official office email. Personal addresses are not linked to a parish yet. |
-| No preview email after about 30 minutes | Check the spam folder. Then ask the website administrator to look at **Parish Intake → Inbox**. |
+| No preview email after about three hours | Check the spam folder. Then ask the website administrator to look at **Parish Intake → Inbox**. |
 | The preview has no event in it | The notice was probably all poster, or all Mass times and intentions. Write the event as text in the email body and send it again. |
 | The preview has the wrong date | Reply to the preview with the right date, for example `Date: 14/03/2027`, then confirm the updated preview. |
 | The preview links say they have expired | Nobody answered within 10 days, or you replied and a newer preview was sent. Use the newest preview, or send the notice again. |

@@ -71,6 +71,15 @@ final class MailboxPollingJob extends Job
     /** @var array<int, true> */
     private array $stoppedSources = [];
 
+    /** @var array<int, true> */
+    private array $checkedSources = [];
+
+    /** @var list<int>|null The active mailbox sources this run last saw; null until it has listed them. */
+    private ?array $activeSources = null;
+
+    /** A person asked for this run, so a healthy mailbox is checked before its interval has passed. */
+    private bool $manualRun = false;
+
     /** @var array<int, MailboxCheckpoint|null> */
     private array $runCheckpoints = [];
 
@@ -99,6 +108,7 @@ final class MailboxPollingJob extends Job
     public function processNext(?string $checkpoint): ?JobStepResult
     {
         $mailboxes = $this->mailboxes->findActiveMailboxes();
+        $this->activeSources = [];
 
         if ($mailboxes === []) {
             return null;
@@ -120,6 +130,7 @@ final class MailboxPollingJob extends Job
 
         $sourceIds = array_keys($mailboxesBySource);
         sort($sourceIds, SORT_NUMERIC);
+        $this->activeSources = $sourceIds;
         $cursor = MailboxPollingCursor::fromJson($checkpoint);
         $sourceId = $cursor->nextSourceId($sourceIds);
 
@@ -151,7 +162,38 @@ final class MailboxPollingJob extends Job
         $this->dueSources = [];
         $this->notDueSources = [];
         $this->stoppedSources = [];
+        $this->checkedSources = [];
+        $this->activeSources = null;
+        $this->manualRun = false;
         $this->runCheckpoints = [];
+    }
+
+    public function beginManualRun(): void
+    {
+        $this->beginRun();
+        $this->manualRun = true;
+    }
+
+    /** What this run did with each mailbox, so one that contacted none is not reported as a check; null if it never listed them. */
+    public function report(): ?MailboxCheckReport
+    {
+        if ($this->activeSources === null) {
+            return null;
+        }
+
+        $sources = array_flip($this->activeSources);
+        $failed = array_intersect_key($sources, $this->sourcesWithFailures);
+        $checked = array_diff_key(array_intersect_key($sources, $this->checkedSources), $failed);
+        $waiting = array_intersect_key($sources, $this->notDueSources);
+        $active = count($sources);
+
+        return new MailboxCheckReport(
+            count($checked),
+            count($failed),
+            count($waiting),
+            $active - count($checked) - count($failed) - count($waiting),
+            max(0, count($this->mailboxes->findAllMailboxes()) - $active)
+        );
     }
 
     private function pollMailbox(MailboxSettings $settings): bool
@@ -289,6 +331,8 @@ final class MailboxPollingJob extends Job
         }
 
         if ($failure === null) {
+            $this->checkedSources[$settings->sourceId] = true;
+
             if ($messageFailure !== null) {
                 // An unreadable message neither clears nor adds to the source's failure streak.
                 $this->healthRecorder->recordChecked($settings->sourceId);
@@ -334,6 +378,10 @@ final class MailboxPollingJob extends Job
         }
 
         if ($settings->consecutiveFailures === 0) {
+            if ($this->manualRun) {
+                return true;
+            }
+
             $checkpoint = $this->findCheckpointForRun($settings->sourceId);
 
             if ($checkpoint !== null && ! $checkpoint->scanComplete) {

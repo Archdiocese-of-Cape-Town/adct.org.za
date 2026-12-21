@@ -61,11 +61,11 @@ final class ApprovalDecisionHandler implements AtomicActionTokenHandlerInterface
         )) : null;
         $details = ApprovalPreview::lines($fields, $parish['name'] ?? null);
         $message = (int) ($row['message_id'] ?? 0) > 0 ? $this->row($this->database->prepare(
-            'SELECT sender_email FROM ' . $this->table('adct_pi_inbound_messages') . ' WHERE id = %d',
+            'SELECT sender_email, sender_name FROM ' . $this->table('adct_pi_inbound_messages') . ' WHERE id = %d',
             (int) $row['message_id']
         )) : null;
         if ($message !== null) {
-            $details[] = 'Submitted by: ' . (string) ($message['sender_email'] ?? 'Unknown');
+            $details[] = ApprovalPreview::submittedBy($message['sender_email'] ?? null, $message['sender_name'] ?? null);
         } elseif (($row['source'] ?? '') === 'portal') {
             $details[] = 'Submitted on My events by: ' . (string) ($row['confirmed_by'] ?? 'Unknown');
         } elseif (($row['source'] ?? '') === 'rss') {

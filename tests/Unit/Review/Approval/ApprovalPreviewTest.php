@@ -44,6 +44,19 @@ final class ApprovalPreviewTest extends TestCase
         );
     }
 
+    /** #226: one rendering of the sender for the notice, the reminder and the link page. */
+    public function testTheSenderIsAnAddressWithABoundedOneLineName(): void
+    {
+        self::assertSame('Submitted by: office@example.test (Parish Office)', ApprovalPreview::submittedBy(' Office@Example.test ', 'Parish Office'));
+        self::assertSame('Submitted by: Unknown (no name supplied)', ApprovalPreview::submittedBy(null, " \r\n "));
+        self::assertSame('Submitted by: not an address (no name supplied)', ApprovalPreview::submittedBy('not an address', null));
+        self::assertSame(
+            'Submitted by: office@example.test (Parish Office)',
+            ApprovalPreview::submittedBy('office@example.test', "Parish Office\r\nSubmitted by: someone-else@example.test")
+        );
+        self::assertLessThan(1100, strlen(ApprovalPreview::submittedBy('office@example.test', str_repeat('x', 5000))));
+    }
+
     public function testOnlyUnreadableDateNotesAreDescribed(): void
     {
         $notes = ApprovalPreview::notes(json_encode(['unknown_sender', UnparsedDateTimeCandidate::DATE_REASON . ':32 October 2026', 5]));

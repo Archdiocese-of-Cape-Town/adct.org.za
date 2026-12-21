@@ -60,6 +60,12 @@ abstract class Job
     {
     }
 
+    /** As beginRun(), for a run a person asked for; override when that should skip a wait cron must keep. */
+    public function beginManualRun(): void
+    {
+        $this->beginRun();
+    }
+
     /** Process one item from the checkpoint, or return null when no work remains. */
     abstract public function processNext(?string $checkpoint): ?JobStepResult;
 }

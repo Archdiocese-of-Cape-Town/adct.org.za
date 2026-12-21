@@ -6,6 +6,7 @@ namespace ADCT\ParishIntake\Review\Approval;
 
 use ADCT\ParishIntake\Core\Parsing\UnparsedDateTimeCandidate;
 use ADCT\ParishIntake\Core\Review\AiFilledFields;
+use ADCT\ParishIntake\Core\Support\Text;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
@@ -65,6 +66,32 @@ final class ApprovalPreview
             }
         }
         return $lines;
+    }
+
+    /**
+     * #170, #226: "Submitted by: address (display name)", the same in every approval email, reminder and link
+     * page. Both come from a message header: identity only, never evidence that the sender is verified.
+     */
+    public static function submittedBy(mixed $address, mixed $name): string
+    {
+        return 'Submitted by: ' . self::displayAddress($address) . ' (' . self::displayName($name) . ')';
+    }
+
+    /** A header we did not write: bounded, one line, and "no name supplied" rather than a trust-laden "Unknown". */
+    private static function displayName(mixed $name): string
+    {
+        $first = is_string($name) && trim($name) !== '' ? (Text::lines(self::shorten($name))[0] ?? '') : '';
+        return $first === '' ? 'no name supplied' : self::shorten($first);
+    }
+
+    /** Lowercased when valid; an invalid address is shown as it arrived, since it is evidence. */
+    private static function displayAddress(mixed $address): string
+    {
+        $parsed = is_string($address) ? trim($address) : '';
+        if ($parsed === '') {
+            return 'Unknown';
+        }
+        return filter_var($parsed, FILTER_VALIDATE_EMAIL) === false ? $parsed : strtolower($parsed);
     }
 
     /** @return list<mixed> the candidate's decoded notes */

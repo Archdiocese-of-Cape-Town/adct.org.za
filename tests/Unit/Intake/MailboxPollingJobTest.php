@@ -24,6 +24,7 @@ use ADCT\ParishIntake\Intake\InboundMessageRecord;
 use ADCT\ParishIntake\Intake\InboundMessageStore;
 use ADCT\ParishIntake\Intake\InboundMessageStoreResult;
 use ADCT\ParishIntake\Intake\MailboxCheckpoint;
+use ADCT\ParishIntake\Intake\MailboxCheckReport;
 use ADCT\ParishIntake\Intake\MailboxPollingJob;
 use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\Intake\MailboxSettings;
@@ -171,6 +172,80 @@ final class MailboxPollingJobTest extends TestCase
         self::assertCount(2, $fixture['messages']->records);
         self::assertSame(2, $fixture['checkpoints']->checkpoints[self::SOURCE_ID]->lastUid);
         self::assertTrue($fixture['checkpoints']->checkpoints[self::SOURCE_ID]->scanComplete);
+    }
+
+    /** #264: a mailbox saved on the Mailboxes screen starts at this interval, not the daily default of other sources. */
+    public function testANewMailboxIsDueAgainTenMinutesAfterASuccessfulCheck(): void
+    {
+        self::assertSame(MailboxPollingJob::DEFAULT_INTERVAL_SECONDS, MailboxSettings::NEW_MAILBOX_POLL_INTERVAL_MINUTES * 60);
+
+        foreach (['2026-09-25 02:50:01' => 0, '2026-09-25 02:50:00' => 1] as $lastCheckedAt => $connections) {
+            $server = new PollingMailboxServer();
+            $fixture = $this->fixture($server, settings: $this->settings(
+                pollIntervalMinutes: MailboxSettings::NEW_MAILBOX_POLL_INTERVAL_MINUTES,
+                lastCheckedAt: $lastCheckedAt
+            ));
+            $this->finish($fixture['job']);
+
+            self::assertSame($connections, $server->connectionCount, $lastCheckedAt);
+        }
+    }
+
+    /** #266 */
+    public function testAManualRunChecksAMailboxBeforeItsIntervalAndCronStillWaits(): void
+    {
+        $server = new PollingMailboxServer();
+        $server->inbox[1] = $this->rawMessage('manual@example.test', 'Checked by hand.');
+        $fixture = $this->fixture($server, settings: $this->settings(lastCheckedAt: '2026-09-25 02:59:00'));
+
+        $fixture['job']->beginRun();
+        $this->finish($fixture['job']);
+        self::assertSame(0, $server->connectionCount);
+
+        $fixture['job']->beginManualRun();
+        $this->finish($fixture['job']);
+        self::assertSame([1], $server->movedTo['Processed']);
+        self::assertEquals(new MailboxCheckReport(1), $fixture['job']->report());
+
+        $connections = $server->connectionCount;
+        $fixture['job']->beginRun();
+        $this->finish($fixture['job']);
+        self::assertSame($connections, $server->connectionCount, 'The manual permission must not leak into the next run.');
+    }
+
+    /** #266: a wait after a failure protects the mail server, so a person does not skip it either. */
+    public function testAManualRunKeepsTheRetryWaitAndReportsIt(): void
+    {
+        $server = new PollingMailboxServer();
+        $fixture = $this->fixture($server, settings: $this->settings(lastCheckedAt: '2026-09-25 02:55:00', consecutiveFailures: 1));
+
+        $fixture['job']->beginManualRun();
+        $this->finish($fixture['job']);
+
+        self::assertSame(0, $server->connectionCount);
+        self::assertEquals(new MailboxCheckReport(0, waitingToRetry: 1), $fixture['job']->report());
+    }
+
+    public function testTheReportSeparatesFailedUnreachedAndSwitchedOffMailboxes(): void
+    {
+        $server = new PollingMailboxServer();
+        $server->failNextSearch = true;
+        $fixture = $this->fixture($server, settingsList: [$this->settings(sourceId: 16), $this->settings(), $this->settings(sourceId: 18)]);
+        $fixture['checkpoints']->switchedOff = 2;
+        $fixture['health']->known = [16, self::SOURCE_ID, 18];
+        $job = $fixture['job'];
+
+        $job->beginManualRun();
+        self::assertNull($job->report(), 'A run that never listed the mailboxes has nothing to say.');
+        $first = $job->processNext(null);
+        self::assertEquals(new MailboxCheckReport(0, failed: 1, notReached: 2, switchedOff: 2), $job->report());
+        $this->finish($job, $first?->checkpoint());
+        self::assertEquals(new MailboxCheckReport(2, failed: 1, switchedOff: 2), $job->report());
+
+        $fixture['checkpoints']->mailboxes = [];
+        $job->beginManualRun();
+        $this->finish($job);
+        self::assertEquals(new MailboxCheckReport(0, switchedOff: 2), $job->report());
     }
 
     public function testFailedPollUsesShortRetryBackoffInsteadOfTheSourceInterval(): void
@@ -986,6 +1061,14 @@ final class PollingCheckpointStore extends MailboxRepository
         return $this->mailboxes;
     }
 
+    /** How many mailboxes exist besides the active ones. */
+    public int $switchedOff = 0;
+
+    public function findAllMailboxes(): array
+    {
+        return array_merge($this->mailboxes, array_fill(0, $this->switchedOff, null));
+    }
+
     public function findCheckpoint(int $sourceId): ?MailboxCheckpoint
     {
         return $this->checkpoints[$sourceId] ?? null;
@@ -1116,13 +1199,16 @@ final class PollingHealthStore extends MailboxRepository
 {
     public ?SourceHealthState $state = null;
 
+    /** @var list<int> The sources that exist; they share $state. */
+    public array $known = [MailboxPollingJobTest::SOURCE_ID];
+
     public function __construct()
     {
     }
 
     public function findHealth(int $sourceId): ?SourceHealthState
     {
-        if ($sourceId !== MailboxPollingJobTest::SOURCE_ID) {
+        if (! in_array($sourceId, $this->known, true)) {
             return null;
         }
 
@@ -1135,7 +1221,7 @@ final class PollingHealthStore extends MailboxRepository
         SourceHealthState $replacement,
         string $updatedAt
     ): bool {
-        if ($sourceId !== MailboxPollingJobTest::SOURCE_ID) {
+        if (! in_array($sourceId, $this->known, true)) {
             return false;
         }
 

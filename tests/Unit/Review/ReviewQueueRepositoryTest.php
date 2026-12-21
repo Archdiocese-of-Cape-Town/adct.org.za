@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Review;
 
+use ADCT\ParishIntake\Core\Matching\MatchReviewPolicy;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
@@ -134,6 +135,17 @@ final class ReviewQueueRepositoryTest extends TestCase
             'Every queue query must classify candidates with one and the same expression, otherwise a '
             . 'tab and its badge count could disagree about which candidates are queued.'
         );
+    }
+
+    /** #258: WordPress Playground runs on SQLite, which has neither function; only a title search differs by database. */
+    public function testTheQueueUsesNoJsonFunctionThatSqliteLacks(): void
+    {
+        $database = new ReviewQueueRecordingDatabase();
+        $this->repository($database)->counts(7, 'reviewer@example.test', true, '');
+
+        self::assertNotSame([], $database->queries);
+        self::assertStringContainsString(MatchReviewPolicy::PENDING_MATCH_SQL, implode("\n", $database->queries));
+        self::assertDoesNotMatchRegularExpression('/JSON_(?!VALID|EXTRACT)/', implode("\n", $database->queries));
     }
 
     public function testTheCategoryIsAFirstMatchCaseWithATerminalElse(): void
@@ -1872,11 +1884,12 @@ final class ReviewQueueRepositoryTest extends TestCase
             return $row['confidence'] < (float) trim(substr($atom, strlen('c.confidence < ')));
         }
         if (str_starts_with($atom, 'CASE WHEN JSON_VALID(c.notes)')) {
-            Assert::assertStringContainsString('JSON_CONTAINS(c.notes', $atom, 'Unrecognised notes condition.');
-            Assert::assertSame(1, preg_match(
-                '/\A[A-Za-z_ ().,\'"]*ELSE 0 END\z/D',
-                $atom
-            ), 'Unrecognised notes condition: ' . $atom);
+            // Exact, because this is the verified-sender boundary; QueueClassificationCheck runs it on real databases.
+            Assert::assertSame(
+                "CASE WHEN JSON_VALID(c.notes) THEN INSTR(c.notes, '\"unknown_sender\"') > 0 ELSE 0 END",
+                $atom,
+                'Unrecognised notes condition.'
+            );
 
             return $row['unknown_sender'];
         }

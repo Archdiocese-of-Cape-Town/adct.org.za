@@ -11,6 +11,8 @@ use Throwable;
 
 final class JobRunner
 {
+    /** The trigger of a run started by a person pressing Run now or Check now. */
+    public const MANUAL = 'manual';
     public const DEFAULT_TIME_BUDGET_SECONDS = 60;
     public const DEFAULT_ITEM_BUDGET = 100;
     public const DEFAULT_LOCK_TTL_SECONDS = 180;
@@ -59,7 +61,7 @@ final class JobRunner
         }
 
         try {
-            $job->beginRun();
+            $trigger === self::MANUAL ? $job->beginManualRun() : $job->beginRun();
 
             $state = $this->stateStore->load($jobId);
 

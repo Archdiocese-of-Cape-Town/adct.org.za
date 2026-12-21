@@ -53,6 +53,14 @@ class DatabaseConnection
         return $this->wpdb()->esc_like($text);
     }
 
+    /** SQL for the text at a JSON path. SQLite (WordPress Playground) already returns it unquoted and has no JSON_UNQUOTE. */
+    public function jsonText(string $column, string $path): string
+    {
+        $value = "JSON_EXTRACT({$column}, '{$path}')";
+
+        return is_a($this->wpdb ?? $GLOBALS['wpdb'] ?? null, 'WP_SQLite_DB') ? $value : "JSON_UNQUOTE({$value})";
+    }
+
     public function insertId(): int
     {
         return (int) $this->wpdb()->insert_id;

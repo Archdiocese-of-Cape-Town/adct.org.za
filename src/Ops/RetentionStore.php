@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Ops;
 
+use ADCT\ParishIntake\Core\Matching\MatchReviewPolicy;
 use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
 use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use InvalidArgumentException;
@@ -37,9 +38,8 @@ final class RetentionStore
         'duplicate',
     ];
     /** A duplicate the review queue lists: it points at another candidate, or a person must resolve the match. */
-    private const REVIEWABLE_DUPLICATE = "c.status = %s AND c.approved_by IS NULL AND c.decided_at IS NULL AND CASE WHEN JSON_VALID(c.fields) THEN"
-        . " (JSON_EXTRACT(c.fields, '\$.matched_candidate_id') > 0 OR JSON_UNQUOTE(JSON_EXTRACT(c.fields, '\$.match_review_required')) = 'true')"
-        . ' ELSE 0 END';
+    private const REVIEWABLE_DUPLICATE = "c.status = %s AND c.approved_by IS NULL AND c.decided_at IS NULL AND "
+        . MatchReviewPolicy::PENDING_MATCH_SQL;
 
     public function __construct(
         private DatabaseConnection $database,

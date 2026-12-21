@@ -61,6 +61,8 @@ final class ApprovalReminderJobTest extends TestCase
 
     private string $matchKind = 'new';
 
+    private ?string $senderName = '';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -301,6 +303,26 @@ final class ApprovalReminderJobTest extends TestCase
         self::assertStringContainsString('5 days', $this->enqueued[0]->htmlBody);
     }
 
+    /** #226: the same sender line as the approval notice; the name is a header anyone can write. */
+    public function testAReminderNamesTheSenderAndEscapesTheName(): void
+    {
+        $this->senderName = "<b>Office</b>\nSubmitted by: someone-else@example.test";
+        $this->runJob(new ApprovalReminderSettings());
+
+        self::assertNotSame([], $this->enqueued);
+        self::assertStringContainsString('Submitted by: parish-office@example.test (<b>Office</b>)', $this->enqueued[0]->textBody);
+        self::assertStringContainsString('(&lt;b&gt;Office&lt;/b&gt;)', $this->enqueued[0]->htmlBody);
+        self::assertStringNotContainsString('<b>', $this->enqueued[0]->htmlBody);
+        self::assertStringNotContainsString('someone-else@', $this->enqueued[0]->textBody . $this->enqueued[0]->htmlBody);
+    }
+
+    public function testAReminderWithoutANameSaysSo(): void
+    {
+        $this->runJob(new ApprovalReminderSettings());
+
+        self::assertStringContainsString('Submitted by: parish-office@example.test (no name supplied)', $this->enqueued[0]->textBody);
+    }
+
     public function testAReminderGoesOutAtTheReminderPriority(): void
     {
         $this->runJob(new ApprovalReminderSettings(true, 3));
@@ -458,10 +480,9 @@ final class ApprovalReminderJobTest extends TestCase
                         ),
                         'notes' => '[]',
                         'message_id' => null,
-                        'matched_candidate_id' => null,
                         'match_kind' => $this->matchKind,
                         'sender_email' => 'parish-office@example.test',
-                        'sender_name' => '',
+                        'sender_name' => $this->senderName,
                         'parish_name' => 'St Anne',
                     ]];
                 }

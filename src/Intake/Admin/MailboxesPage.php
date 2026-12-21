@@ -75,7 +75,7 @@ final class MailboxesPage extends AdminScreen
             <?php if (isset($_GET['saved'])) : ?>
                 <div class="notice notice-success is-dismissible"><p>Mailbox settings saved.</p></div>
             <?php endif; ?>
-            <p>Each active mailbox is polled in bounded batches. Successfully stored messages move to the Processed folder; oversized messages move to Too large; a message that cannot be read after <?php echo esc_html((string) MailboxPollingJob::MAX_MESSAGE_ATTEMPTS); ?> attempts moves to <?php echo esc_html(MailboxPollingJob::FAILED_FOLDER); ?>. Skipped messages and attachments are listed below.</p>
+            <p>Each active mailbox is polled in bounded batches. A new mailbox is due every <?php echo esc_html((string) MailboxSettings::NEW_MAILBOX_POLL_INTERVAL_MINUTES); ?> minutes; to change that, edit its email source under Sources. Successfully stored messages move to the Processed folder; oversized messages move to Too large; a message that cannot be read after <?php echo esc_html((string) MailboxPollingJob::MAX_MESSAGE_ATTEMPTS); ?> attempts moves to <?php echo esc_html(MailboxPollingJob::FAILED_FOLDER); ?>. Skipped messages and attachments are listed below.</p>
             <table class="widefat striped">
                 <thead><tr><th scope="col">Mailbox</th><th scope="col">Server</th><th scope="col">Folders</th><th scope="col">Status and health</th><th scope="col">Actions</th></tr></thead>
                 <tbody>
@@ -447,7 +447,7 @@ final class MailboxesPage extends AdminScreen
 
         return $this->sources->save(new Source(
             $source->id ?? 0, null, SourceType::EMAIL, $identifier, SourceRole::OFFICIAL, $source->status ?? SourceStatus::ACTIVE,
-            $source?->pollIntervalMinutes, $source?->lastCheckedAt, $source?->lastSuccessAt, $source?->lastItemAt,
+            $source === null ? MailboxSettings::NEW_MAILBOX_POLL_INTERVAL_MINUTES : $source->pollIntervalMinutes, $source?->lastCheckedAt, $source?->lastSuccessAt, $source?->lastItemAt,
             $source->consecutiveFailures ?? 0, $source?->lastError
         ));
     }

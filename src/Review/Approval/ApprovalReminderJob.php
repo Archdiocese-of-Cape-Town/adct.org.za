@@ -90,7 +90,7 @@ final class ApprovalReminderJob extends Job
     private function remind(int $candidateId, ?int $parishId, int $days): void
     {
         $event = $this->rows($this->database->prepare(
-            'SELECT c.id, c.fields, c.notes, c.message_id, c.matched_candidate_id, c.match_kind,'
+            'SELECT c.id, c.fields, c.notes, c.message_id, c.match_kind,'
             . ' COALESCE(m.sender_email, c.confirmed_by) AS sender_email, m.sender_name, p.name AS parish_name'
             . ' FROM ' . $this->table('adct_pi_event_candidates') . ' c'
             . ' LEFT JOIN ' . $this->table('adct_pi_inbound_messages') . ' m ON m.id = c.message_id'
@@ -106,12 +106,12 @@ final class ApprovalReminderJob extends Job
             throw new RuntimeException('An approval candidate has invalid preview fields.');
         }
         // Still waiting on a manual match decision: not ready for an approver.
-        if (MatchReviewPolicy::requiresManualReview($fields) || (int) ($event['matched_candidate_id'] ?? 0) > 0) {
+        if (MatchReviewPolicy::requiresManualReview($fields)) {
             return;
         }
         $title = is_string($fields['title'] ?? null) && trim($fields['title']) !== '' ? $fields['title'] : 'Untitled event';
         $summary = ApprovalPreview::lines($fields, $event['parish_name'] ?? null, ['event_date', 'event_time', 'venue']);
-        $summary[] = 'Submitted by: ' . (string) ($event['sender_email'] ?? 'Unknown');
+        $summary[] = ApprovalPreview::submittedBy($event['sender_email'] ?? null, $event['sender_name'] ?? null);
         $intro = 'This event has been waiting for a decision for ' . $days . ' days.';
         // Approve and Edit only work for a new event (ApprovalDecisionHandler, ApprovalEditHandler); a change to a
         // published event is decided from the approval queue, so the email offers only what its links can do.

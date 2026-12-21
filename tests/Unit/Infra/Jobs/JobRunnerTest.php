@@ -201,6 +201,21 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Jobs {
             self::assertSame(2, $job->beginRunCalls);
         }
 
+        /** #266: only a run a person asked for may skip a wait that cron must keep. */
+        public function testOnlyAManualTriggerBeginsAManualRun(): void
+        {
+            $runner = $this->runner();
+            $job = new LifecycleAwareTestJob();
+
+            $runner->run($job, true, null, null, 'cron');
+            $runner->run($job, true);
+            self::assertSame(0, $job->beginManualRunCalls);
+
+            $runner->run($job, true, null, null, JobRunner::MANUAL);
+            self::assertSame(1, $job->beginManualRunCalls);
+            self::assertSame(3, $job->beginRunCalls, 'A manual run still resets the per-run state.');
+        }
+
         private function runner(int $timeBudget = 60, int $itemBudget = 10, int $lockTtl = 180): JobRunner
         {
             return new JobRunner($this->lock, $this->states, $this->clock, $timeBudget, $itemBudget, $lockTtl);
@@ -286,6 +301,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Jobs {
     final class LifecycleAwareTestJob extends Job
     {
         public int $beginRunCalls = 0;
+        public int $beginManualRunCalls = 0;
 
         public function __construct()
         {
@@ -295,6 +311,12 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Jobs {
         public function beginRun(): void
         {
             ++$this->beginRunCalls;
+        }
+
+        public function beginManualRun(): void
+        {
+            ++$this->beginManualRunCalls;
+            parent::beginManualRun();
         }
 
         public function processNext(?string $checkpoint): ?JobStepResult

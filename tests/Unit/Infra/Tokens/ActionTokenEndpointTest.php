@@ -154,6 +154,18 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
             );
         }
 
+        /** #226: the sender's display name reaches this page, and anyone can write one. */
+        public function testPreviewDetailsAreEscaped(): void
+        {
+            $handler = new EndpointTestHandler(ActionTokenPurpose::REVERT_CHANGE);
+            $handler->details = ['Submitted by: office@example.test (<script>alert(1)</script>)'];
+
+            $body = $this->endpoint($handler)->respond('GET', $this->issue(ActionTokenPurpose::REVERT_CHANGE), '', '', '', '203.0.113.5')->body;
+
+            self::assertStringContainsString('(&lt;script&gt;alert(1)&lt;/script&gt;)', $body);
+            self::assertStringNotContainsString('<script>alert', $body);
+        }
+
         public function testGetShowsThePreviewWithoutConsumingTheToken(): void
         {
             $handler = new EndpointTestHandler(ActionTokenPurpose::LOGIN);
@@ -396,6 +408,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
         public int $previews = 0;
         public int $performed = 0;
         public int $recovered = 0;
+        /** @var list<string> */
+        public array $details = [];
 
         public function __construct(private ActionTokenPurpose $purpose, private ?\Throwable $failure = null)
         {
@@ -410,7 +424,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Infra\Tokens {
         {
             ++$this->previews;
 
-            return new ActionTokenPreview('Event preview', 'Submitted by submitter@example.test', 'Go');
+            return new ActionTokenPreview('Event preview', 'Submitted by submitter@example.test', 'Go', $this->details);
         }
 
         public function perform(ActionTokenBinding $binding): ActionTokenOutcome

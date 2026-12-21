@@ -16,6 +16,7 @@ use ADCT\ParishIntake\Infra\Mail\MailQueue;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
 use ADCT\ParishIntake\Intake\MailboxPollingJob;
+use ADCT\ParishIntake\Intake\MailboxSettings;
 use ADCT\ParishIntake\Intake\Ocr\OcrSettings;
 use ADCT\ParishIntake\Intake\Ocr\OcrTextEnrichmentService;
 use ADCT\ParishIntake\Intake\Pdf\PdfTextEnrichmentService;
@@ -148,6 +149,13 @@ final class AdminGuideClaimsTest extends TestCase
     self::OPERATOR_GUIDE,
     'default to 1,440 minutes (24 hours)',
     '1440',
+    ],
+    [
+    'new mailbox poll interval',
+    MailboxSettings::NEW_MAILBOX_POLL_INTERVAL_MINUTES,
+    self::OPERATOR_GUIDE,
+    'A mailbox you add under **Mailboxes** starts at 10 minutes',
+    '10',
     ],
     [
     'minimum poll interval',

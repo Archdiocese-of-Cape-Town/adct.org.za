@@ -12,6 +12,8 @@ final readonly class MailboxSettings
 {
     public const DEFAULT_PORT = 993;
     public const DEFAULT_MAX_MESSAGE_SIZE_BYTES = 30 * 1024 * 1024;
+    /** For a mailbox set up here, so a parish's email is read soon; a monitored source keeps Source's daily default. */
+    public const NEW_MAILBOX_POLL_INTERVAL_MINUTES = 10;
 
     public int $pollIntervalMinutes;
 

@@ -5438,6 +5438,12 @@ require_once __DIR__ . '/AiProvenanceCheck.php';
 AiProvenanceCheck::run($fail);
 require_once __DIR__ . '/WebFeedCheck.php';
 WebFeedCheck::run($fail);
+require_once __DIR__ . '/QueueClassificationCheck.php';
+QueueClassificationCheck::run($fail);
+require_once __DIR__ . '/ApprovalReminderCheck.php';
+ApprovalReminderCheck::run($fail);
+require_once __DIR__ . '/MailboxTimingCheck.php';
+MailboxTimingCheck::run($fail);
 
 if (! defined('WP_UNINSTALL_PLUGIN')) {
     define('WP_UNINSTALL_PLUGIN', $pluginBasename);

@@ -10,6 +10,8 @@ use ADCT\ParishIntake\Infra\Jobs\JobRunner;
 use ADCT\ParishIntake\Infra\Jobs\JobRunStatus;
 use ADCT\ParishIntake\Infra\Jobs\JobScheduler;
 use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
+use ADCT\ParishIntake\Intake\MailboxCheckReport;
+use ADCT\ParishIntake\Intake\MailboxPollingJob;
 use DateTimeImmutable;
 
 /** Each registered job's last run, success and error, with a nonce-guarded Run now per job. */
@@ -58,8 +60,10 @@ final class ScheduledJobsPage extends AdminScreen
         }
 
         check_admin_referer(self::ACTION . '_' . $jobId);
-        $result = $this->runner->run($job, true, null, null, 'manual');
-        $this->redirect(['adct_pi_job_id' => $jobId, 'adct_pi_job_result' => $result->status->value]);
+        $result = $this->runner->run($job, true, null, null, JobRunner::MANUAL);
+        $report = $job instanceof MailboxPollingJob && $result->status !== JobRunStatus::LOCKED ? $job->report() : null;
+        $mailboxes = $report === null ? [] : ['adct_pi_mailboxes' => $report->toQuery()];
+        $this->redirect(['adct_pi_job_id' => $jobId, 'adct_pi_job_result' => $result->status->value] + $mailboxes);
     }
 
     public function render(): void
@@ -132,6 +136,12 @@ final class ScheduledJobsPage extends AdminScreen
         }
 
         [$class, $message] = self::NOTICES[$status->value];
+        $report = MailboxCheckReport::fromQuery($this->getText('adct_pi_mailboxes'));
+        if ($report !== null) {
+            // A run that finished without reading a mailbox is not a success.
+            $class = $class === 'notice-success' && ! $report->isClean() ? 'notice-warning' : $class;
+            $message = ($status === JobRunStatus::COMPLETED ? 'The mailbox job finished.' : $message) . ' ' . $report->sentence();
+        }
         ?>
         <div class="notice <?php echo esc_attr($class); ?> is-dismissible">
             <p><?php echo esc_html($message); ?></p>

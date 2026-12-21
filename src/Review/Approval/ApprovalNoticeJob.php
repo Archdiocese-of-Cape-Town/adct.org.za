@@ -6,7 +6,6 @@ namespace ADCT\ParishIntake\Review\Approval;
 
 use ADCT\ParishIntake\Core\Approval\Approver;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Support\Text;
 use ADCT\ParishIntake\Infra\Jobs\Job;
 use ADCT\ParishIntake\Infra\Jobs\JobStepResult;
 use ADCT\ParishIntake\Infra\Mail\MailerInterface;
@@ -180,8 +179,7 @@ final class ApprovalNoticeJob extends Job
                 }
                 // #170: who sent it is identity only; the warnings are the whole trust signal.
                 $lines = ApprovalPreview::lines($fields, $notice['parish_name'] ?? null);
-                $lines[] = 'Submitted by: ' . self::displayAddress($notice['sender_email'] ?? null)
-                    . ' (' . self::displayName($notice['sender_name'] ?? null) . ')';
+                $lines[] = ApprovalPreview::submittedBy($notice['sender_email'] ?? null, $notice['sender_name'] ?? null);
                 if ($warning !== '') {
                     $lines[] = $warning;
                 }
@@ -211,23 +209,6 @@ final class ApprovalNoticeJob extends Job
             . ' WHERE group_key = %s AND recipient = %s AND queued_at IS NULL',
             $this->utcNow(), $this->utcNow(), $key, $email
         ));
-    }
-
-    /** A header we did not write: bounded, one line, and "no name supplied" rather than a trust-laden "Unknown". */
-    private static function displayName(mixed $name): string
-    {
-        $first = is_string($name) && trim($name) !== '' ? (Text::lines(ApprovalPreview::shorten($name))[0] ?? '') : '';
-        return $first === '' ? 'no name supplied' : ApprovalPreview::shorten($first);
-    }
-
-    /** Lowercased when valid; an invalid address is shown as it arrived, since it is evidence. */
-    private static function displayAddress(mixed $address): string
-    {
-        $parsed = is_string($address) ? trim($address) : '';
-        if ($parsed === '') {
-            return 'Unknown';
-        }
-        return filter_var($parsed, FILTER_VALIDATE_EMAIL) === false ? $parsed : strtolower($parsed);
     }
 
     /**

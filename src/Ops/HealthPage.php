@@ -15,6 +15,8 @@ use ADCT\ParishIntake\Infra\Jobs\JobScheduler;
 use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
 use ADCT\ParishIntake\Infra\Mail\MailQueue;
 use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Intake\MailboxCheckReport;
+use ADCT\ParishIntake\Intake\MailboxPollingJob;
 use ADCT\ParishIntake\Intake\MailboxRepository;
 use ADCT\ParishIntake\Review\Approval\ApprovalReminderSettings;
 use ADCT\ParishIntake\Review\ReviewQueueRepository;
@@ -62,15 +64,21 @@ final class HealthPage extends AdminScreen
         $this->requireCapability(Capabilities::MANAGE_SETTINGS, 'You do not have permission to check intake now.');
         check_admin_referer(self::ACTION);
         $results = [];
+        $mailboxes = [];
         foreach (['poll_mailboxes', 'process_inbound_messages', 'send_mail'] as $id) {
             $job = $this->scheduler->findJob($id);
             if ($job === null) {
                 wp_die('An intake job is not registered.', '', ['response' => 500]);
             }
-            $results[] = $this->runner->run($job, true, 25, 100, 'manual')->status->value;
+            $status = $this->runner->run($job, true, 25, 100, JobRunner::MANUAL)->status;
+            $results[] = $status->value;
+            $report = $job instanceof MailboxPollingJob && $status !== JobRunStatus::LOCKED ? $job->report() : null;
+            if ($report !== null) {
+                $mailboxes = ['mailboxes' => $report->toQuery()];
+            }
         }
         $this->alerts->check();
-        $this->redirect(['checked' => implode(',', $results)]);
+        $this->redirect(['checked' => implode(',', $results)] + $mailboxes);
     }
 
     public function render(): void
@@ -121,7 +129,7 @@ final class HealthPage extends AdminScreen
                     <?php wp_nonce_field(self::ACTION); ?>
                     <button type="submit" class="button button-primary">Check now</button>
                 </form>
-                <p>Checks mailboxes, processes saved messages and sends queued email in three limited batches (up to 25 seconds each). It does not wait for the next cron run.</p>
+                <p>Checks mailboxes, processes saved messages and sends queued email in three limited batches (up to 25 seconds each). It does not wait for the next cron run or for a mailbox's own interval, but a mailbox that just failed keeps its waiting time.</p>
             <?php endif; ?>
             <h2>Background jobs</h2>
             <p><a href="<?php echo esc_url($cronHelp); ?>">What to do if a job fails</a></p>
@@ -242,15 +250,23 @@ final class HealthPage extends AdminScreen
     {
         $results = explode(',', sanitize_text_field($this->getText('checked')));
         $labels = [];
-        foreach (['Mailbox check', 'Saved-message parsing', 'Outbound email'] as $index => $label) {
+        foreach (['Mailbox job', 'Saved-message parsing', 'Outbound email'] as $index => $label) {
             $status = JobRunStatus::tryFrom($results[$index] ?? '');
             if ($status !== null) {
                 $labels[] = $label . ': ' . str_replace('_', ' ', $status->value);
             }
         }
+        $report = MailboxCheckReport::fromQuery($this->getText('mailboxes'));
+        $mailboxes = match (true) {
+            $report !== null => $report->sentence(),
+            ($results[0] ?? '') === JobRunStatus::LOCKED->value => 'No mailbox was checked: another run is already in progress.',
+            default => '',
+        };
+        $class = in_array('failed', $results, true) ? 'notice-error' : ($report?->isClean() ? 'notice-info' : 'notice-warning');
         if (count($labels) === 3) : ?>
-            <div class="notice <?php echo esc_attr(in_array('failed', $results, true) ? 'notice-error' : 'notice-info'); ?>">
+            <div class="notice <?php echo esc_attr($class); ?>">
                 <p>Check now results: <?php echo esc_html(implode('; ', $labels)); ?>. Review the jobs and queues below.</p>
+                <?php if ($mailboxes !== '') : ?><p><?php echo esc_html($mailboxes); ?></p><?php endif; ?>
             </div>
         <?php endif;
     }

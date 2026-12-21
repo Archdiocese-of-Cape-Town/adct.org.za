@@ -219,6 +219,17 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
             self::assertContains('Found on a parish website; the parish confirmed it (office@example.test).', $preview?->details ?? []);
         }
 
+        /** #226: the link page names the sender the way the approval email did. */
+        public function testTheApprovalPageShowsWhoSentTheEvent(): void
+        {
+            $database = new DecisionDatabase(['message_id' => 5] + $this->candidateRow());
+            $handler = $this->approve(approvalDatabase: $database);
+
+            self::assertContains('Submitted by: parish@example.test (no name supplied)', $handler->preview($this->approvalBinding())?->details ?? []);
+            $database->senderName = "Parish Office\r\nSubmitted by: someone-else@example.test";
+            self::assertContains('Submitted by: parish@example.test (Parish Office)', $handler->preview($this->approvalBinding())?->details ?? []);
+        }
+
         /**
          * Revocation #1: the dean is moved off this deanery. Every guarded entry
          * point is covered as one group, because a refactor that dropped the
@@ -1034,6 +1045,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
          */
         public array $statements = [];
 
+        public ?string $senderName = null;
+
         /**
          * @var list<string>
          */
@@ -1228,7 +1241,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
             }
 
             if (str_contains($query, 'adct_pi_inbound_messages')) {
-                return ['sender_email' => 'parish@example.test'];
+                return str_contains($query, 'sender_name')
+                    ? ['sender_email' => 'parish@example.test', 'sender_name' => $this->senderName] : ['sender_email' => 'parish@example.test'];
             }
 
             if (str_contains($query, 'adct_pi_approval_notices')) {

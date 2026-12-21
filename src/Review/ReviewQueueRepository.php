@@ -712,17 +712,14 @@ final class ReviewQueueRepository
     {
         [$scope, $args] = $this->scope($userId, $reviewer);
         $where = "WHERE {$scope} AND c.status != 'superseded' "
-            . "AND (c.status != 'duplicate' OR CASE WHEN JSON_VALID(c.fields) THEN "
-            . "JSON_EXTRACT(c.fields, '$.matched_candidate_id') > 0 "
-            . "OR JSON_UNQUOTE(JSON_EXTRACT(c.fields, '$.match_review_required')) = 'true' "
-            . "ELSE 0 END) "
+            . "AND (c.status != 'duplicate' OR " . MatchReviewPolicy::PENDING_MATCH_SQL . ') '
             . "AND (c.status NOT IN ('published','rejected','expired') OR c.updated_at >= %s)";
         $args[] = $this->clock->now()->setTimezone(new DateTimeZone('UTC'))
             ->modify('-30 days')->format('Y-m-d H:i:s');
         if ($search !== '') {
             $like = '%' . $this->database->escapeLike($search) . '%';
             $where .= " AND (m.sender_email LIKE %s OR p.name LIKE %s OR "
-                . "CASE WHEN JSON_VALID(c.fields) THEN JSON_UNQUOTE(JSON_EXTRACT(c.fields, '$.title')) "
+                . "CASE WHEN JSON_VALID(c.fields) THEN {$this->database->jsonText('c.fields', '$.title')} "
                 . "ELSE '' END LIKE %s)";
             array_push($args, $like, $like, $like);
         }
@@ -732,8 +729,10 @@ final class ReviewQueueRepository
     /** One first-match CASE that files every candidate under exactly one tab. */
     private function category(): string
     {
+        // Notes are a list of strings, and a quote inside one is stored escaped, so the quoted word is always a whole
+        // note. INSTR because WordPress Playground's SQLite has no JSON_CONTAINS (#258).
         $unknown = "(c.parish_id IS NULL OR m.sender_email IS NULL "
-            . "OR CASE WHEN JSON_VALID(c.notes) THEN JSON_CONTAINS(c.notes, '\"unknown_sender\"') ELSE 0 END "
+            . "OR CASE WHEN JSON_VALID(c.notes) THEN INSTR(c.notes, '\"unknown_sender\"') > 0 ELSE 0 END "
             . "OR NOT EXISTS (SELECT 1 FROM {$this->contacts} contact "
             . "WHERE contact.parish_id = c.parish_id AND contact.email = m.sender_email "
             . "AND contact.trust = 'verified'))";

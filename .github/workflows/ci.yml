@@ -101,6 +101,10 @@ jobs:
       - name: Build the installable plugin zip
         run: sh scripts/build-release.sh
 
+      # The pull request preview runs on SQLite, so it can break while MySQL passes (#258).
+      - name: Open the zip in WordPress Playground
+        run: npm run test:playground
+
       - name: Run WordPress integration tests
         run: composer test:integration
 

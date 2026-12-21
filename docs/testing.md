@@ -242,7 +242,8 @@ a real bulletin into a test site.
    with their display name in parentheses; when the source email carries no name it reads
    `(no name supplied)`. The name is there so the approver can check it against the parish's known
    contact — it is **not** a sign the sender is verified, and the `Unknown sender`/DMARC warning line
-   is the trust signal (see [architecture.md](architecture.md#confirmation-review-and-approval)).
+   is the trust signal (see [architecture.md](architecture.md#confirmation-review-and-approval)). The link
+   page in the next step and the later reminder email show the same line.
 6. Dean opens their **Approve** link. Record the preview page (title *Review event*, `Parish:`, the event
    fields, `Submitted by:`), then press the button. Expect the success page and a **View published event**
    link that resolves.
@@ -286,6 +287,7 @@ From [ADR 0010](decisions/0010-scheduled-jobs-with-2-hour-cron-limit.md) and [AD
 - Unit tests verify that exceptions release the lock and record the last error, and that `last_success_at` advances only after a successful batch.
 - The WordPress adapters are checked for non-autoloaded state, option-backed lock creation, expiry and malformed-lock recovery, token-guarded release, action-token hash-only persistence and atomic consumption, and fail-closed rate-limit decisions independent of affected-row semantics.
 - WP-Cron scheduling and cleanup failures are logged without escaping the scheduler; unexpected cron callback failures are logged and recorded when job state can still be saved.
+- `MailboxTimingCheck` saves a mailbox through the real form and drives **Check now** and **Run now** with an in-memory mailbox: the 10-minute start interval, a kept 24-hour interval, retry waits, a paused source and a held lock. `ApprovalReminderCheck` runs the reminder job's real queries.
 - WordPress integration tests cover the custom ten-minute cron hook, deactivation cleanup, Run now capability/nonce flow, mailbox polling and occurrence job scheduling, the fresh-install schema and the refusal to touch an older pre-release database.
 - The scheduled-jobs page reports per-job state. The health screen warns, and `HealthAlerts` emails, when no job has run for 2 h 15 min.
 - Mail queue: the successful-recipient cap is enforced across runs with reservations for concurrent sends; priority 1 goes before priorities 2–3; identical composed per-recipient notices are idempotent by `group_key`; changed content under the same key errors; retries use exponential backoff and stop after 5 attempts; suppressed allowlist recipients never reach `wp_mail()` or count against the cap.
@@ -367,7 +369,9 @@ All of these use the **same zip that CI builds**. The plugin bundles prefixed Co
     - `pr-preview-build.yml` uses the Action's read-only build workflow to run `scripts/build-release.sh` and bundle the release zip plus the Blueprint.
     - `pr-preview-publish.yml` uses the Action's `workflow_run` publisher to upload the bundle's zip to a public `ci-artifacts` prerelease and add the button. GitHub reads this privileged workflow from `main`, so the publisher only takes effect after it is merged there. It never checks out or executes pull request code; it treats the artifact as untrusted data.
   - The blueprint `.github/playground/blueprint.json` installs and activates the release zip, logs in as `admin`, and opens the Manual parser page. **TODO (follow-up now that #22 has landed):** add anonymised parish and event records through a fixture/seed mechanism; the current blueprint intentionally does not load application data until that mechanism exists.
-  - Limitation: no raw socket connections, so IMAP polling can't be tested there.
+  - `npm run test:playground` opens the same zip with the same blueprint in a real Playground (the pinned `@wp-playground/cli`). It fails if the landing page or any Parish Intake screen its menu links to shows an error, and runs `QueueClassificationCheck` and `MailboxTimingCheck` there. CI runs it in the WordPress integration job, straight after building the zip; it downloads the latest WordPress.
+  - Database difference: Playground runs on SQLite, not MySQL. SQLite has no `JSON_UNQUOTE` or `JSON_CONTAINS`, so queue and retention SQL uses only `JSON_VALID` and `JSON_EXTRACT` (`DatabaseConnection::jsonText()` covers the one difference). The same two checks run on the wp-env database.
+  - Limitations: no raw socket connections, so IMAP polling can't be tested there. Queueing email and emailed links do not work there either: the mail queue and the link rate limiter need MySQL's `GET_LOCK()` and `LAST_INSERT_ID()`.
 - **InstaWP / TasteWP**: free temporary WordPress sites on real servers.
   - Install the CI-built zip by URL and enable **Parish Intake → Outbound email → Test mode** before testing delivery. Use a test mailbox and allow-list only its exact address/domain; verify the admin banner and suppressed-mail log. The safeguard affects Parish Intake queue mail only, not other plugins.
   - InstaWP can also deploy from a GitHub branch and has a per-PR GitHub Action. Its Composer step is a paid feature, so the zip is simpler.
@@ -497,6 +501,6 @@ Issue #71's revert is covered by `RevertChangeHandlerTest` rather than an instal
 
 The test runner creates an isolated `wp-env` project and Docker data directory per checkout. Local runs leave the environment running, even on failure; CI stops its environment after the run. Set an unused absolute `WP_ENV_HOME` and distinct `WP_ENV_PORT` and `WP_ENV_TESTS_PORT` values for parallel runs, and never reuse another session's environment. `composer test` remains the unit/smoke suite and does not start WordPress. CI (`.github/workflows/ci.yml`) runs `composer validate`, a `php -l` lint and `composer test` on PHP 8.2, 8.3 and 8.4 for every PR and push to `main`, with PHP 8.5 as an advisory `continue-on-error` job, plus separate WordPress and GreenMail integration jobs on PHP 8.2.
 
-`wp-env` is used instead of the Playground CLI for integration tests because it supplies a normal WordPress/MySQL environment and WP-CLI in Docker. That lets CI install the exact release zip and exercise the admin menu/page without browser automation.
+`wp-env` is used instead of the Playground CLI for the full integration tests because it supplies a normal WordPress/MySQL environment and WP-CLI in Docker. That lets CI install the exact release zip and exercise the admin menu/page without browser automation.
 
 The PHP 8.2 CI matrix job appends the fixture-score table to the GitHub Actions step summary. The score command exits successfully for parser mismatches so it reports quality without hiding failures from the PHPUnit golden tests; it exits unsuccessfully only if a fixture cannot be loaded or parsed.
