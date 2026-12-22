@@ -268,7 +268,7 @@ namespace {
     }
 
     if (! function_exists('get_post_thumbnail_id')) {
-            // WordPress takes a post object as well as an id, and `PublicEventPage`
+            // WordPress takes a post object as well as an id, and `Public\EventPage`
             // passes one. This stub was `int`-only, which made a correct call site
             // look like a type error.
             function get_post_thumbnail_id($post = null): int

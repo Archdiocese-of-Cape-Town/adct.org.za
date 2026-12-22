@@ -13,7 +13,7 @@ Parishes send free-form English text, bulletins and posters (PDF/image). AI mode
 4. **AI is optional** and off by default. It goes through `AiProviderInterface`, and the first adapter is any **OpenAI-compatible** endpoint (base URL, model, key), which covers OpenRouter `:free` models, Groq, and Ollama locally. AI is only called for low-confidence candidates. There is a daily call cap, a timeout, and strict JSON schema validation. Email text is sent as quoted untrusted data. AI never decides publishing, and results are recorded with provider/model provenance.
 5. **Text from documents**:
    - PDFs with a text layer: pure-PHP extraction (e.g. `smalot/pdfparser`).
-   - Images or scanned PDFs: optional `OcrProviderInterface` (OCR.space free tier, or an AI vision model). Off by default.
+   - Images or scanned PDFs: an optional OCR provider (OCR.space free tier, or an AI vision model; implemented as `Intake\Ocr\OcrSpaceProvider`, ADR 0021). Off by default.
    - **Always fall back** to showing the attachment to the submitter/admin for manual entry.
 6. Candidates store `parser_version`, so they can be re-parsed when rules improve.
 

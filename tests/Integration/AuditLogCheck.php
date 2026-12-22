@@ -2,23 +2,24 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\Core\Audit\AuditAction;
-use ADCT\ParishIntake\Core\Audit\AuditQuery;
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Core\Ingestion\MailboxMoveReceipt;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettings;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxSettingsStoreInterface;
-use ADCT\ParishIntake\Core\Ports\ProcessedMailboxMessageStoreInterface;
-use ADCT\ParishIntake\WordPress\Admin\AuditLogPage;
-use ADCT\ParishIntake\WordPress\Admin\SubjectAuditPanel;
-use ADCT\ParishIntake\WordPress\Audit\AuditLogRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Jobs\RetentionCleanupJob;
-use ADCT\ParishIntake\WordPress\Jobs\RetentionSettings;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Infra\Audit\AuditAction;
+use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
+use ADCT\ParishIntake\Infra\Audit\AuditQuery;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
+use ADCT\ParishIntake\Intake\Imap\MailboxMoveReceipt;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettings;
+use ADCT\ParishIntake\Intake\ProcessedMailboxMessageStore;
+use ADCT\ParishIntake\Ops\AuditLogPage;
+use ADCT\ParishIntake\Ops\RetentionCleanupJob;
+use ADCT\ParishIntake\Ops\RetentionSettings;
+use ADCT\ParishIntake\Ops\RetentionStore;
+use ADCT\ParishIntake\Ops\SubjectAuditPanel;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Plugin;
 
 /**
  * The audit log screen, against the real table.
@@ -38,7 +39,7 @@ final class AuditLogCheck
         global $wpdb;
 
         $audit = $wpdb->prefix . 'adct_pi_audit_log';
-        $repository = Plugin::auditLog();
+        $repository = Plugin::context()->auditLog();
         $page = new AuditLogPage($repository, new AuditCheckClock(), new DateTimeZone('Africa/Johannesburg'));
         $suffix = strtolower((string) random_int(100000, 999999));
         $stamp = 'audit-check-' . $suffix;
@@ -370,9 +371,8 @@ final class AuditLogCheck
             }
 
             $job = new RetentionCleanupJob(
-                new WordPressDatabaseConnection($wpdb),
+                new RetentionStore(new DatabaseConnection($wpdb), new AuditCheckStorage()),
                 new AuditCheckProcessedMessages(),
-                new AuditCheckStorage(),
                 new AuditCheckMailboxSettings(),
                 static fn (): RetentionSettings => RetentionSettings::fromValues(
                     '0',
@@ -492,8 +492,12 @@ final class AuditCheckFixedClock implements ClockInterface
  * than quietly returning something plausible, so a retention phase that starts
  * opening mailboxes or storing messages cannot pass unnoticed.
  */
-final class AuditCheckProcessedMessages implements ProcessedMailboxMessageStoreInterface
+final class AuditCheckProcessedMessages extends ProcessedMailboxMessageStore
 {
+    public function __construct()
+    {
+    }
+
     public function recordMoved(
         MailboxSettings $settings,
         MailboxMoveReceipt $receipt,
@@ -523,7 +527,7 @@ final class AuditCheckProcessedMessages implements ProcessedMailboxMessageStoreI
     }
 }
 
-final class AuditCheckStorage implements InboundMailStorageReaderInterface
+final class AuditCheckStorage extends PrivateStorage
 {
     public function storeRawMessage(string $rawMessage): string
     {
@@ -551,8 +555,12 @@ final class AuditCheckStorage implements InboundMailStorageReaderInterface
     }
 }
 
-final class AuditCheckMailboxSettings implements MailboxSettingsStoreInterface
+final class AuditCheckMailboxSettings extends MailboxRepository
 {
+    public function __construct()
+    {
+    }
+
     public function findActiveMailboxes(): array
     {
         return [];

@@ -1,90 +1,79 @@
 <?php
 
-use ADCT\ParishIntake\Core\Auth\Capabilities;
+use ADCT\ParishIntake\Confirm\ConfirmationRepository;
 use ADCT\ParishIntake\Core\Approval\ApprovalRoute;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
 use ADCT\ParishIntake\Core\Approval\ApproverSettings;
-use ADCT\ParishIntake\Core\Directory\ContactService;
-use ADCT\ParishIntake\Core\Directory\SenderTrust;
+use ADCT\ParishIntake\Core\Auth\Capabilities;
+use ADCT\ParishIntake\Infra\Auth\RoleInstaller;
+use ADCT\ParishIntake\Core\Database\SchemaDefinitions;
+use ADCT\ParishIntake\Directory\ContactService;
 use ADCT\ParishIntake\Core\Directory\DirectorySnapshot;
-use ADCT\ParishIntake\Core\Directory\DeaneryCsvImporter;
 use ADCT\ParishIntake\Core\Directory\ImportRow;
-use ADCT\ParishIntake\Core\Directory\ParishCsvImporter;
+use ADCT\ParishIntake\Core\Directory\SenderTrust;
 use ADCT\ParishIntake\Core\Directory\Venue;
-use ADCT\ParishIntake\Core\Directory\VenueAdministrationService;
-use ADCT\ParishIntake\Core\Directory\VenueDirectoryImporter;
+use ADCT\ParishIntake\Directory\Venues;
 use ADCT\ParishIntake\Core\Directory\VenueLookup;
 use ADCT\ParishIntake\Core\Events\EventValidator;
 use ADCT\ParishIntake\Core\Events\OccurrenceExpander;
 use ADCT\ParishIntake\Core\Events\OccurrenceWindow;
 use ADCT\ParishIntake\Core\Events\RRulePresetMapper;
 use ADCT\ParishIntake\Core\Events\RRuleValidator;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxEncryption;
+use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResult;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
-use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
-use ADCT\ParishIntake\Core\Ingestion\InboundAttachmentRecord;
-use ADCT\ParishIntake\Core\Ingestion\InboundMessageRecord;
 use ADCT\ParishIntake\Core\Ingestion\MimeMessageParser;
-use ADCT\ParishIntake\Core\Jobs\InboundMessageProcessingJob;
-use ADCT\ParishIntake\Core\Jobs\JobRunner;
 use ADCT\ParishIntake\Core\Parsing\Pipeline;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSettingsValidator;
-use ADCT\ParishIntake\Core\Mail\MailPriority;
-use ADCT\ParishIntake\Core\Mail\MailQueueClaimStatus;
-use ADCT\ParishIntake\Core\Mail\MailQueueConfiguration;
-use ADCT\ParishIntake\Core\Mail\MailQueueDispatchStatus;
-use ADCT\ParishIntake\Core\Mail\MailQueueDispatcher;
-use ADCT\ParishIntake\Core\Mail\MailQueueStatus;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailPreviewService;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
-use ADCT\ParishIntake\Core\Mail\OutboundEmail;
-use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Security\SecretRegistry;
+use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
 use ADCT\ParishIntake\Core\Sources\Source;
-use ADCT\ParishIntake\Core\Sources\SourceHealthRecorder;
-use ADCT\ParishIntake\Core\Sources\SourceRegistryService;
 use ADCT\ParishIntake\Core\Sources\SourceRole;
 use ADCT\ParishIntake\Core\Sources\SourceStatus;
 use ADCT\ParishIntake\Core\Sources\SourceType;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\Core\Auth\VersionedRoleInstaller;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\EventCandidateRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\ParishRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\MailboxRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\SourceRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\VenueRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\OccurrenceRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\WordPressMailQueueRepository;
-use ADCT\ParishIntake\WordPress\Admin\OutboundMailPage;
-use ADCT\ParishIntake\WordPress\Plugin;
-use ADCT\ParishIntake\WordPress\Database\WordPressInboundMessageStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressEventCandidateStore;
-use ADCT\ParishIntake\WordPress\Directory\DirectoryImportService;
-use ADCT\ParishIntake\WordPress\Directory\DeaneryApproverAssignmentService;
-use ADCT\ParishIntake\WordPress\Directory\WordPressDirectoryVersionStore;
-use ADCT\ParishIntake\WordPress\Change\ChangeHistoryBox;
-use ADCT\ParishIntake\WordPress\Events\EventEditor;
-use ADCT\ParishIntake\WordPress\Events\EventPostType;
-use ADCT\ParishIntake\WordPress\Events\WordPressEventOccurrenceMaintenance;
-use ADCT\ParishIntake\WordPress\Mail\WordPressMailDeliveryAdapter;
-use ADCT\ParishIntake\WordPress\Mail\WordPressTestModeRecipientPolicy;
-use ADCT\ParishIntake\WordPress\Mail\WordPressTestModeSettings;
-use ADCT\ParishIntake\WordPress\Auth\WordPressConfirmationActionLinkProvider;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
-use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailJobSource;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressJobLock;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressJobStateStore;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressInboundMessageProcessingFailureLogger;
+use ADCT\ParishIntake\Infra\Jobs\JobLock;
+use ADCT\ParishIntake\Infra\Jobs\JobRunner;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
+use ADCT\ParishIntake\Infra\Mail\MailPriority;
+use ADCT\ParishIntake\Infra\Mail\MailQueue;
+use ADCT\ParishIntake\Infra\Mail\MailQueueDispatchStatus;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRecord;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
+use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
+use ADCT\ParishIntake\Infra\Settings\Secrets;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
+use ADCT\ParishIntake\Intake\EventCandidateStore;
+use ADCT\ParishIntake\Intake\Imap\MailboxEncryption;
+use ADCT\ParishIntake\Intake\InboundAttachmentRecord;
+use ADCT\ParishIntake\Intake\InboundMessageProcessingJob;
+use ADCT\ParishIntake\Intake\InboundMessageRecord;
+use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Intake\InboundMessageStore;
+use ADCT\ParishIntake\Intake\MailboxRepository;
+use ADCT\ParishIntake\Intake\MailboxSettingsValidator;
+use ADCT\ParishIntake\Intake\SourceHealthRecorder;
+use ADCT\ParishIntake\Ops\OutboundMailPage;
+use ADCT\ParishIntake\Publish\ChangeHistoryBox;
+use ADCT\ParishIntake\Directory\ApprovalRouteRepository;
+use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
+use ADCT\ParishIntake\Directory\DeaneryRepository;
+use ADCT\ParishIntake\Intake\EventCandidateRepository;
+use ADCT\ParishIntake\Directory\ParishContactRepository;
+use ADCT\ParishIntake\Directory\ParishRepository;
+use ADCT\ParishIntake\Intake\SourceRepository;
+use ADCT\ParishIntake\Directory\VenueRepository;
+use ADCT\ParishIntake\Infra\Database\SchemaInstaller;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Directory\DirectoryImport;
+use ADCT\ParishIntake\Directory\DirectoryVersion;
+use ADCT\ParishIntake\Publish\Events\EventEditor;
+use ADCT\ParishIntake\Publish\Events\EventPostType;
+use ADCT\ParishIntake\Publish\Events\Occurrences;
+use ADCT\ParishIntake\Plugin;
 
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-admin/includes/user.php';
@@ -141,17 +130,17 @@ if (! is_plugin_active($pluginBasename)) {
 }
 
 if (
-    get_option(WordPressTestModeSettings::TEST_MODE_OPTION) !== WordPressTestModeSettings::MODE_DISABLED
-    || get_option(WordPressTestModeSettings::ALLOWLIST_OPTION) !== []
+    get_option(TestModeSettings::TEST_MODE_OPTION) !== TestModeSettings::MODE_DISABLED
+    || get_option(TestModeSettings::ALLOWLIST_OPTION) !== []
 ) {
     $fail('Fresh plugin activation did not default outbound test mode to off with an empty allow-list.');
 }
 
-if ((int) get_option('adct_pi_db_version', 0) !== 11) {
-    $fail('Activation did not set the parish intake schema version to 11.');
+if ((int) get_option(SchemaInstaller::VERSION_OPTION, 0) !== SchemaDefinitions::VERSION) {
+    $fail('Activation did not set the current parish intake schema version.');
 }
 
-if ((int) get_option('adct_pi_roles_version', 0) !== VersionedRoleInstaller::CURRENT_VERSION) {
+if ((int) get_option('adct_pi_roles_version', 0) !== RoleInstaller::CURRENT_VERSION) {
     $fail('Activation did not set the parish intake roles version.');
 }
 
@@ -286,11 +275,13 @@ $expectedTableSuffixes = [
     'adct_pi_parish_contacts',
     'adct_pi_parishes',
     'adct_pi_processed_mail_ownership',
+    'adct_pi_provider_usage',
     'adct_pi_sources',
+    'adct_pi_source_items',
     'adct_pi_venues',
 ];
-if (count($expectedTableSuffixes) !== 19) {
-    $fail('The schema v11 integration fixture must enumerate all 19 plugin tables.');
+if (count($expectedTableSuffixes) !== 21) {
+    $fail('The schema integration fixture must enumerate all 21 plugin tables.');
 }
 
 $expectedTables = array_map(
@@ -308,7 +299,7 @@ if ($actualTables !== $expectedTables) {
     $missingTables = array_diff($expectedTables, $actualTables);
     $unexpectedTables = array_diff($actualTables, $expectedTables);
     $fail(sprintf(
-        'Schema v11 tables differ. Missing: [%s]; unexpected: [%s].',
+        'Schema tables differ. Missing: [%s]; unexpected: [%s].',
         implode(', ', $missingTables),
         implode(', ', $unexpectedTables)
     ));
@@ -391,55 +382,6 @@ $assertSenderSuggestionColumns = static function (string $migrationPath) use (
         }
     }
 };
-$dropSenderSuggestionColumns = static function (string $migrationPath) use (
-    $wpdb,
-    $contactTable,
-    $senderSuggestionColumnTypes,
-    $fail
-): void {
-    foreach (array_keys($senderSuggestionColumnTypes) as $columnName) {
-        if ($wpdb->query("ALTER TABLE {$contactTable} DROP COLUMN `{$columnName}`") === false) {
-            $fail('The ' . $migrationPath . ' path could not prepare the pre-v10 sender-contact schema.');
-        }
-    }
-
-        // Dropping columns leaves the table's recorded row-size bookkeeping behind.
-        // That alone is harmless, but this table is dropped and re-created by every
-        // earlier migration path, so by the time the v10 step adds the columns back
-        // the surviving handle carries enough stale InnoDB metadata for MariaDB to
-        // reject the ADD with "Row size too large" — even though the very same DDL
-        // succeeds on a fresh table, on a clone, and after the same columns are
-        // dropped from a clone. The table's declared shape is unchanged, so a
-        // rebuild is exactly what a real install (which creates the table once with
-        // both columns) would have. It keeps the migration assertion honest: it
-        // still has to add both columns and still has to preserve the row data.
-        if ($wpdb->query("ALTER TABLE {$contactTable} FORCE") === false) {
-            $fail('The ' . $migrationPath . ' path could not rebuild the pre-v10 sender-contact schema.');
-        }
-        };
-
-        // Same reasoning as the contact-table rebuild above, generalised to the
-        // confirmation-preview columns: these paths drop columns so the migrations have
-        // to add them back, and MariaDB refuses the re-add on a table whose dropped
-        // columns left stale row-size bookkeeping behind.
-        $dropConfirmationPreviewColumns = static function (string $migrationPath) use (
-        $wpdb,
-        $confirmationSchemaColumns,
-        $fail
-        ): void {
-        $touched = [];
-        foreach ($confirmationSchemaColumns as [$table, $columnName]) {
-            if ($wpdb->query("ALTER TABLE {$table} DROP COLUMN `{$columnName}`") === false) {
-                $fail('The ' . $migrationPath . ' path could not prepare the legacy confirmation-preview schema.');
-            }
-            $touched[$table] = true;
-        }
-        foreach (array_keys($touched) as $table) {
-            if ($wpdb->query("ALTER TABLE {$table} FORCE") === false) {
-                $fail('The ' . $migrationPath . ' path could not rebuild the legacy confirmation-preview schema.');
-            }
-        }
-    };
 
 foreach ($confirmationSchemaColumns as [$table, $columnName, $expectedType]) {
     $column = $wpdb->get_row(
@@ -467,14 +409,14 @@ if ($approvalNoticeColumns !== [
     'created_at',
     'updated_at',
 ]) {
-    $fail('A fresh install did not create the expected v8 approval-notice table.');
+    $fail('A fresh install did not create the expected approval-notice table.');
 }
 
 $processedOwnershipColumns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$processedOwnershipTable}", 0);
 if ($processedOwnershipColumns !== $expectedProcessedOwnershipColumns) {
-    $fail('A fresh install did not create the expected v9 processed-mail ownership table.');
+    $fail('A fresh install did not create the expected processed-mail ownership table.');
 }
-$assertSenderSuggestionColumns('fresh v11 install');
+$assertSenderSuggestionColumns('fresh install');
 
 $freshMailQueueIndexRows = (array) $wpdb->get_results(
     $wpdb->prepare("SHOW INDEX FROM {$mailQueueTable} WHERE Key_name = %s", 'recipient_group'),
@@ -498,510 +440,45 @@ if (
     $fail('A fresh install did not create the unique recipient/group_key mail queue index.');
 }
 
-$forcedNotNull = $wpdb->query(
-    "ALTER TABLE {$occurrencesTable} MODIFY COLUMN parish_id bigint(20) unsigned NOT NULL"
-);
-
-if ($forcedNotNull === false) {
-    $fail('The v3-to-v4 migration test could not restore the v3 occurrences column definition.');
-}
-
-$rateLimitTable = $wpdb->prefix . 'adct_pi_action_token_rate_limits';
-$dropRateLimitTableForV3Upgrade = $wpdb->query("DROP TABLE {$rateLimitTable}");
-$dropProcessedOwnershipTableForV3Upgrade = $wpdb->query("DROP TABLE {$processedOwnershipTable}");
-$dropSenderSuggestionColumns('v3-to-v10');
-
-if ($dropRateLimitTableForV3Upgrade === false || $dropProcessedOwnershipTableForV3Upgrade === false) {
-    $fail('The v3-to-v10 migration test could not restore the pre-v6 and pre-v9 schema.');
-}
-
-update_option('adct_pi_db_version', 3, false);
+// ADR 0026: there is no pre-release migration chain. An older pre-release
+// database is reported and left alone; the retired chain's last version (11)
+// already has the baseline schema and is simply re-stamped.
+update_option(SchemaInstaller::VERSION_OPTION, 7, false);
+delete_option(SchemaInstaller::ERROR_OPTION);
 do_action('admin_init');
-$occurrenceParishColumn = $wpdb->get_row(
-    $wpdb->prepare("SHOW COLUMNS FROM {$occurrencesTable} LIKE %s", 'parish_id'),
-    ARRAY_A
-);
-$processedOwnershipColumns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$processedOwnershipTable}", 0);
 
 if (
-    (int) get_option('adct_pi_db_version', 0) !== 11
-    || ! is_array($occurrenceParishColumn)
-    || strtoupper((string) ($occurrenceParishColumn['Null'] ?? '')) !== 'YES'
-    || $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $processedOwnershipTable)) !== $processedOwnershipTable
-    || $processedOwnershipColumns !== $expectedProcessedOwnershipColumns
+    (int) get_option(SchemaInstaller::VERSION_OPTION, 0) !== 7
+    || ! str_contains((string) get_option(SchemaInstaller::ERROR_OPTION, ''), 'schema version 7')
 ) {
-    $fail('The v3-to-v10 upgrade did not restore the nullable occurrence column and ownership schema.');
-}
-$assertSenderSuggestionColumns('v3-to-v10');
-
-$dropMailQueueIndex = $wpdb->query(
-    "ALTER TABLE {$mailQueueTable} DROP INDEX `recipient_group`"
-);
-
-if ($dropMailQueueIndex === false) {
-    $fail('The v4-to-v5 migration test could not prepare the pre-v5 mail queue schema.');
+    $fail('An older pre-release database was not reported and left untouched.');
 }
 
-$queueMigrationPrefix = 'integration:mail-queue:v5:' . bin2hex(random_bytes(8));
-$preservedQueueGroupKey = $queueMigrationPrefix . ':preserved';
-$duplicateQueueGroupKey = $queueMigrationPrefix . ':duplicate';
-$queueMigrationTimestamp = (new SystemClock())->now()
-    ->setTimezone(new DateTimeZone('UTC'))
-    ->format('Y-m-d H:i:s');
-$queueMigrationFields = [
-    'subject' => 'Synthetic migration fixture',
-    'body_html' => '<p>Fictional migration fixture.</p>',
-    'body_text' => 'Fictional migration fixture.',
-    'priority' => MailPriority::REMINDER_OR_DIGEST->value,
-    'status' => MailQueueStatus::QUEUED->value,
-    'attempts' => 0,
-    'next_attempt_at' => null,
-    'sent_at' => null,
-    'error' => null,
-    'created_at' => $queueMigrationTimestamp,
-    'updated_at' => $queueMigrationTimestamp,
-];
-$insertQueueMigrationFixture = static function (string $recipient, string $groupKey) use (
-    $wpdb,
-    $mailQueueTable,
-    $queueMigrationFields
-): int|false {
-    return $wpdb->insert(
-        $mailQueueTable,
-        array_merge($queueMigrationFields, [
-            'recipient' => $recipient,
-            'group_key' => $groupKey,
-        ])
-    );
-};
-$preservedQueueRowResult = $insertQueueMigrationFixture(
-    'migration-preserved@example.test',
-    $preservedQueueGroupKey
-);
-$duplicateQueueRowOneResult = $insertQueueMigrationFixture(
-    'migration-duplicate@example.test',
-    $duplicateQueueGroupKey
-);
-$duplicateQueueRowTwoResult = $insertQueueMigrationFixture(
-    'migration-duplicate@example.test',
-    $duplicateQueueGroupKey
-);
+update_option(SchemaInstaller::VERSION_OPTION, 11, false);
+do_action('admin_init');
 
 if (
-    $preservedQueueRowResult !== 1
-    || $duplicateQueueRowOneResult !== 1
-    || $duplicateQueueRowTwoResult !== 1
+    (int) get_option(SchemaInstaller::VERSION_OPTION, 0) !== SchemaDefinitions::VERSION
+    || get_option(SchemaInstaller::ERROR_OPTION, '') !== ''
 ) {
-    $fail('The synthetic v4 mail queue migration fixtures could not be created.');
+    $fail('A database at the retired chain version 11 was not re-stamped to the baseline schema version.');
 }
 
-update_option('adct_pi_db_version', 4, false);
-do_action('admin_init');
-$queueRowsAfterDuplicateCheck = (int) $wpdb->get_var($wpdb->prepare(
-    "SELECT COUNT(*) FROM {$mailQueueTable} WHERE group_key LIKE %s",
-    $queueMigrationPrefix . ':%'
-));
-$indexAfterDuplicateCheck = (array) $wpdb->get_results(
-    $wpdb->prepare("SHOW INDEX FROM {$mailQueueTable} WHERE Key_name = %s", 'recipient_group'),
-    ARRAY_A
-);
-$migrationError = get_option('adct_pi_db_migration_error', '');
+// WP-Cron never fires admin_init: a cron request upgrades the schema on init before any job runs.
+update_option(SchemaInstaller::VERSION_OPTION, 12, false);
+add_filter('wp_doing_cron', '__return_true');
 
-if (
-    (int) get_option('adct_pi_db_version', 0) !== 4
-    || $queueRowsAfterDuplicateCheck !== 3
-    || $indexAfterDuplicateCheck !== []
-    || ! is_string($migrationError)
-    || strpos($migrationError, 'schema version 5') === false
-) {
-    $fail('The v5 migration did not report duplicate legacy keys while preserving all queue rows.');
-}
-
-$removedDuplicateQueueRows = $wpdb->delete(
-    $mailQueueTable,
-    [
-        'recipient' => 'migration-duplicate@example.test',
-        'group_key' => $duplicateQueueGroupKey,
-    ]
-);
-
-if ($removedDuplicateQueueRows !== 2) {
-    $fail('The duplicate mail queue migration fixtures could not be removed for upgrade retry.');
-}
-
-do_action('admin_init');
-$upgradedMailQueueIndexRows = (array) $wpdb->get_results(
-    $wpdb->prepare("SHOW INDEX FROM {$mailQueueTable} WHERE Key_name = %s", 'recipient_group'),
-    ARRAY_A
-);
-$upgradedMailQueueIndexColumns = [];
-$upgradedMailQueueIndexIsUnique = count($upgradedMailQueueIndexRows) === 2;
-
-foreach ($upgradedMailQueueIndexRows as $index) {
-    $upgradedMailQueueIndexIsUnique = $upgradedMailQueueIndexIsUnique
-        && (int) ($index['Non_unique'] ?? 1) === 0;
-    $upgradedMailQueueIndexColumns[(int) ($index['Seq_in_index'] ?? 0)] = (string) ($index['Column_name'] ?? '');
-}
-
-ksort($upgradedMailQueueIndexColumns, SORT_NUMERIC);
-$preservedQueueRowCount = (int) $wpdb->get_var($wpdb->prepare(
-    "SELECT COUNT(*) FROM {$mailQueueTable} WHERE recipient = %s AND group_key = %s",
-    'migration-preserved@example.test',
-    $preservedQueueGroupKey
-));
-
-if (
-    (int) get_option('adct_pi_db_version', 0) !== 11
-    || ! $upgradedMailQueueIndexIsUnique
-    || array_values($upgradedMailQueueIndexColumns) !== ['recipient', 'group_key']
-    || $preservedQueueRowCount !== 1
-    || get_option('adct_pi_db_migration_error', '') !== ''
-) {
-    $fail('The v4-to-v5 migration did not add the unique key while preserving the existing queue row.');
-}
-
-$deletedPreservedQueueRows = $wpdb->delete(
-    $mailQueueTable,
-    [
-        'recipient' => 'migration-preserved@example.test',
-        'group_key' => $preservedQueueGroupKey,
-    ]
-);
-
-if ($deletedPreservedQueueRows !== 1) {
-    $fail('The preserved v4-to-v5 mail queue fixture could not be removed.');
-}
-
-$droppedRateLimitTable = $wpdb->query("DROP TABLE {$rateLimitTable}");
-$droppedProcessedOwnershipTable = $wpdb->query("DROP TABLE {$processedOwnershipTable}");
-
-if ($droppedRateLimitTable === false || $droppedProcessedOwnershipTable === false) {
-    $fail('The v5-to-v10 migration test could not prepare the pre-v6 and pre-v9 schema.');
-}
-
-$dropSenderSuggestionColumns('v5-to-v10');
-update_option('adct_pi_db_version', 5, false);
-do_action('admin_init');
-$recreatedRateLimitTable = $wpdb->get_var($wpdb->prepare(
-    'SHOW TABLES LIKE %s',
-    $rateLimitTable
-));
-$rateLimitColumns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$rateLimitTable}", 0);
-$rateLimitIndexes = (array) $wpdb->get_results("SHOW INDEX FROM {$rateLimitTable}", ARRAY_A);
-$processedOwnershipColumns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$processedOwnershipTable}", 0);
-$scopeHashIsPrimaryKey = false;
-$windowStartedAtIsIndexed = false;
-
-foreach ($rateLimitIndexes as $index) {
-    if (
-        ($index['Key_name'] ?? '') === 'PRIMARY'
-        && ($index['Column_name'] ?? '') === 'scope_hash'
-        && (int) ($index['Non_unique'] ?? 1) === 0
-    ) {
-        $scopeHashIsPrimaryKey = true;
-    }
-
-    if (
-        ($index['Key_name'] ?? '') === 'window_started_at'
-        && ($index['Column_name'] ?? '') === 'window_started_at'
-    ) {
-        $windowStartedAtIsIndexed = true;
+foreach ($GLOBALS['wp_filter']['init']->callbacks[1] ?? [] as $callback) {
+    if (is_array($callback['function']) && ($callback['function'][1] ?? null) === 'maybeRunDatabaseMigrationsForCron') {
+        call_user_func($callback['function']);
     }
 }
 
-if (
-    (int) get_option('adct_pi_db_version', 0) !== 11
-    || $recreatedRateLimitTable !== $rateLimitTable
-    || ! in_array('scope_hash', $rateLimitColumns, true)
-    || ! in_array('window_started_at', $rateLimitColumns, true)
-    || ! in_array('hit_count', $rateLimitColumns, true)
-    || in_array('id', $rateLimitColumns, true)
-    || count($rateLimitIndexes) !== 2
-    || ! $scopeHashIsPrimaryKey
-    || ! $windowStartedAtIsIndexed
-    || $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $processedOwnershipTable)) !== $processedOwnershipTable
-    || $processedOwnershipColumns !== $expectedProcessedOwnershipColumns
-) {
-    $fail('The v5-to-v10 migrations did not create the rate-limit and processed-mail ownership tables.');
+remove_filter('wp_doing_cron', '__return_true');
+
+if ((int) get_option(SchemaInstaller::VERSION_OPTION, 0) !== SchemaDefinitions::VERSION) {
+    $fail('A cron request did not upgrade a version 12 database before running jobs.');
 }
-$assertSenderSuggestionColumns('v5-to-v10');
-
-$droppedProcessedOwnershipTableForV6Upgrade = $wpdb->query("DROP TABLE {$processedOwnershipTable}");
-
-if ($droppedProcessedOwnershipTableForV6Upgrade === false) {
-    $fail('The v6-to-v10 migration test could not prepare the pre-v9 schema.');
-}
-
-$dropSenderSuggestionColumns('v6-to-v10');
-update_option('adct_pi_db_version', 6, false);
-do_action('admin_init');
-$recreatedProcessedOwnershipTable = $wpdb->get_var($wpdb->prepare(
-    'SHOW TABLES LIKE %s',
-    $processedOwnershipTable
-));
-$processedOwnershipColumns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$processedOwnershipTable}", 0);
-
-if (
-    (int) get_option('adct_pi_db_version', 0) !== 11
-    || $recreatedProcessedOwnershipTable !== $processedOwnershipTable
-    || $processedOwnershipColumns !== $expectedProcessedOwnershipColumns
-    || get_option('adct_pi_db_migration_error', '') !== ''
-) {
-    $fail('The v6-to-v10 migration did not recreate the processed-mail ownership table.');
-}
-$assertSenderSuggestionColumns('v6-to-v10 ownership upgrade');
-
-$dropConfirmationPreviewColumns('v6-to-v10 full upgrade');
-
-if ($wpdb->query("DROP TABLE {$approvalNoticesTable}") === false) {
-    $fail('The v6-to-v10 migration test could not prepare the pre-v8 approval-notice schema.');
-}
-
-if ($wpdb->query("DROP TABLE {$processedOwnershipTable}") === false) {
-    $fail('The v6-to-v10 migration test could not prepare the pre-v9 ownership schema.');
-}
-
-$dropSenderSuggestionColumns('v6-to-v10 full upgrade');
-$legacyPendingSenderEmail = 'legacy-v6-pending@example.test';
-$legacyPendingContactInserted = $wpdb->insert($contactTable, [
-    'parish_id' => 0,
-    'email' => $legacyPendingSenderEmail,
-    'display_name' => 'Migration Fixture',
-    'role_label' => 'Office',
-    'trust' => 'pending',
-    'verified_at' => null,
-    'receives_reminders' => 0,
-    'created_at' => '2026-09-25 00:00:00',
-    'updated_at' => '2026-09-25 00:00:00',
-]);
-if ($legacyPendingContactInserted !== 1) {
-    $fail('The v6-to-v10 contact-preservation fixture could not be created.');
-}
-
-update_option('adct_pi_db_version', 6, false);
-do_action('admin_init');
-
-if (
-    (int) get_option('adct_pi_db_version', 0) !== 11
-    || get_option('adct_pi_db_migration_error', '') !== ''
-) {
-    $fail('The v6-to-v10 migrations did not advance the schema version.');
-}
-$assertSenderSuggestionColumns('v6-to-v10 full upgrade');
-$preservedPendingContact = $wpdb->get_row($wpdb->prepare(
-    "SELECT parish_id, email, trust, verified_at, receives_reminders, suggested_parish_id, suggestion_source "
-    . "FROM {$contactTable} WHERE email = %s",
-    $legacyPendingSenderEmail
-), ARRAY_A);
-if (
-    ! is_array($preservedPendingContact)
-    || (int) $preservedPendingContact['parish_id'] !== 0
-    || $preservedPendingContact['email'] !== $legacyPendingSenderEmail
-    || $preservedPendingContact['trust'] !== 'pending'
-    || $preservedPendingContact['verified_at'] !== null
-    || (int) $preservedPendingContact['receives_reminders'] !== 0
-    || $preservedPendingContact['suggested_parish_id'] !== null
-    || $preservedPendingContact['suggestion_source'] !== null
-) {
-    $fail('The v6-to-v10 upgrade did not preserve the existing unlinked pending contact.');
-}
-$deletedLegacyPendingContact = $wpdb->delete($contactTable, [
-    'parish_id' => 0,
-    'email' => $legacyPendingSenderEmail,
-]);
-if ($deletedLegacyPendingContact !== 1) {
-    $fail('The v6-to-v10 contact-preservation fixture could not be removed.');
-}
-
-$recreatedApprovalNoticesTable = $wpdb->get_var($wpdb->prepare(
-    'SHOW TABLES LIKE %s',
-    $approvalNoticesTable
-));
-$approvalNoticeColumns = $recreatedApprovalNoticesTable === $approvalNoticesTable
-    ? (array) $wpdb->get_col("SHOW COLUMNS FROM {$approvalNoticesTable}", 0)
-    : [];
-if (
-    $recreatedApprovalNoticesTable !== $approvalNoticesTable
-    || $approvalNoticeColumns !== [
-        'id',
-        'candidate_id',
-        'recipient',
-        'group_key',
-        'notify_mode',
-        'queued_at',
-        'created_at',
-        'updated_at',
-    ]
-) {
-    $fail('The v6-to-v10 migration did not recreate the expected approval-notice table.');
-}
-
-$recreatedProcessedOwnershipTable = $wpdb->get_var($wpdb->prepare(
-    'SHOW TABLES LIKE %s',
-    $processedOwnershipTable
-));
-$processedOwnershipColumns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$processedOwnershipTable}", 0);
-if (
-    $recreatedProcessedOwnershipTable !== $processedOwnershipTable
-    || $processedOwnershipColumns !== $expectedProcessedOwnershipColumns
-) {
-    $fail('The v6-to-v10 migration did not recreate the expected processed-mail ownership schema.');
-}
-
-foreach ($confirmationSchemaColumns as [$table, $columnName, $expectedType]) {
-    $column = $wpdb->get_row(
-        $wpdb->prepare("SHOW COLUMNS FROM {$table} LIKE %s", $columnName),
-        ARRAY_A
-    );
-
-    if (
-        ! is_array($column)
-        || strtolower((string) ($column['Type'] ?? '')) !== $expectedType
-        || strtoupper((string) ($column['Null'] ?? '')) !== 'YES'
-    ) {
-        $fail('The v6-to-v10 migrations did not restore the nullable ' . $columnName . ' column.');
-    }
-}
-
-$droppedOwnershipTableForV8Upgrade = $wpdb->query("DROP TABLE {$processedOwnershipTable}");
-if ($droppedOwnershipTableForV8Upgrade === false) {
-    $fail('The installed v8-to-v10 migration test could not prepare the pre-v9 ownership schema.');
-}
-
-$dropSenderSuggestionColumns('v8-to-v10');
-update_option('adct_pi_db_version', 8, false);
-do_action('admin_init');
-
-$recreatedProcessedOwnershipTable = $wpdb->get_var($wpdb->prepare(
-    'SHOW TABLES LIKE %s',
-    $processedOwnershipTable
-));
-$processedOwnershipColumns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$processedOwnershipTable}", 0);
-$approvalNoticeColumns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$approvalNoticesTable}", 0);
-if (
-    (int) get_option('adct_pi_db_version', 0) !== 11
-    || $recreatedProcessedOwnershipTable !== $processedOwnershipTable
-    || $processedOwnershipColumns !== $expectedProcessedOwnershipColumns
-    || $approvalNoticeColumns !== [
-        'id',
-        'candidate_id',
-        'recipient',
-        'group_key',
-        'notify_mode',
-        'queued_at',
-        'created_at',
-        'updated_at',
-    ]
-    || get_option('adct_pi_db_migration_error', '') !== ''
-) {
-    $fail('The installed v8-to-v10 migration did not add ownership and sender suggestions while preserving v7-v9 schema objects.');
-}
-$assertSenderSuggestionColumns('v8-to-v10');
-
-foreach ($confirmationSchemaColumns as [$table, $columnName, $expectedType]) {
-    $column = $wpdb->get_row(
-        $wpdb->prepare("SHOW COLUMNS FROM {$table} LIKE %s", $columnName),
-        ARRAY_A
-    );
-
-    if (
-        ! is_array($column)
-        || strtolower((string) ($column['Type'] ?? '')) !== $expectedType
-        || strtoupper((string) ($column['Null'] ?? '')) !== 'YES'
-    ) {
-        $fail('The installed v8-to-v10 migration did not preserve the nullable v7 column ' . $columnName . '.');
-    }
-}
-
-$dropConfirmationPreviewColumns('v6-to-v10 final upgrade');
-
-$dropSenderSuggestionColumns('v6-to-v10 final upgrade');
-update_option('adct_pi_db_version', 6, false);
-do_action('admin_init');
-
-if ((int) get_option('adct_pi_db_version', 0) !== 11) {
-    $fail('The v6-to-v10 migration did not advance the schema version.');
-}
-
-foreach ($confirmationSchemaColumns as [$table, $columnName, $expectedType]) {
-    $column = $wpdb->get_row(
-        $wpdb->prepare("SHOW COLUMNS FROM {$table} LIKE %s", $columnName),
-        ARRAY_A
-    );
-
-    if (
-        ! is_array($column)
-        || strtolower((string) ($column['Type'] ?? '')) !== $expectedType
-        || strtoupper((string) ($column['Null'] ?? '')) !== 'YES'
-    ) {
-        $fail('The v6-to-v10 migration did not restore the nullable ' . $columnName . ' column.');
-    }
-}
-$assertSenderSuggestionColumns('v6-to-v10 final upgrade');
-
-$droppedApprovalNoticesForV7Upgrade = $wpdb->query("DROP TABLE {$approvalNoticesTable}");
-$droppedOwnershipForV7Upgrade = $wpdb->query("DROP TABLE {$processedOwnershipTable}");
-if ($droppedApprovalNoticesForV7Upgrade === false || $droppedOwnershipForV7Upgrade === false) {
-    $fail('The installed v7-to-v10 migration test could not prepare the pre-v8/v9 schema.');
-}
-$dropSenderSuggestionColumns('v7-to-v10');
-update_option('adct_pi_db_version', 7, false);
-do_action('admin_init');
-$approvalNoticeColumns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$approvalNoticesTable}", 0);
-$processedOwnershipColumns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$processedOwnershipTable}", 0);
-if (
-    (int) get_option('adct_pi_db_version', 0) !== 11
-    || $approvalNoticeColumns !== [
-        'id',
-        'candidate_id',
-        'recipient',
-        'group_key',
-        'notify_mode',
-        'queued_at',
-        'created_at',
-        'updated_at',
-    ]
-    || $processedOwnershipColumns !== $expectedProcessedOwnershipColumns
-    || get_option('adct_pi_db_migration_error', '') !== ''
-) {
-    $fail('The installed v7-to-v10 migration did not create v8/v9 tables in order.');
-}
-$assertSenderSuggestionColumns('installed v7-to-v10');
-foreach ($confirmationSchemaColumns as [$table, $columnName, $expectedType]) {
-    $column = $wpdb->get_row(
-        $wpdb->prepare("SHOW COLUMNS FROM {$table} LIKE %s", $columnName),
-        ARRAY_A
-    );
-    if (
-        ! is_array($column)
-        || strtolower((string) ($column['Type'] ?? '')) !== $expectedType
-        || strtoupper((string) ($column['Null'] ?? '')) !== 'YES'
-    ) {
-        $fail('The installed v7-to-v10 migration did not preserve the nullable v7 column ' . $columnName . '.');
-    }
-}
-
-$dropSenderSuggestionColumns('v9-to-v10');
-update_option('adct_pi_db_version', 9, false);
-do_action('admin_init');
-if (
-    (int) get_option('adct_pi_db_version', 0) !== 11
-    || get_option('adct_pi_db_migration_error', '') !== ''
-    || (array) $wpdb->get_col("SHOW COLUMNS FROM {$approvalNoticesTable}", 0) !== [
-        'id',
-        'candidate_id',
-        'recipient',
-        'group_key',
-        'notify_mode',
-        'queued_at',
-        'created_at',
-        'updated_at',
-    ]
-    || (array) $wpdb->get_col("SHOW COLUMNS FROM {$processedOwnershipTable}", 0) !== $expectedProcessedOwnershipColumns
-) {
-    $fail('The installed v9-to-v10 migration did not preserve the v8/v9 schema objects.');
-}
-$assertSenderSuggestionColumns('installed v9-to-v10');
 
 require_once __DIR__ . '/ActionTokenEndpointCheck.php';
 ActionTokenEndpointCheck::run($fail);
@@ -1101,7 +578,7 @@ if (! get_role('adct_pi_intake_reviewer')->has_cap(Capabilities::VIEW_REPORTS)) 
     $fail('An admin_init role-version upgrade did not restore the missing reviewer capability.');
 }
 
-if ((int) get_option('adct_pi_roles_version', 0) !== VersionedRoleInstaller::CURRENT_VERSION) {
+if ((int) get_option('adct_pi_roles_version', 0) !== RoleInstaller::CURRENT_VERSION) {
     $fail('The admin_init role upgrade did not advance the roles version.');
 }
 
@@ -1154,8 +631,8 @@ if (has_action($outboundMailHook) === false) {
     $fail('The Outbound email page callback was not registered.');
 }
 
-$outboundMailPage = new OutboundMailPage(new WordPressMailQueueRepository(
-    new WordPressDatabaseConnection()
+$outboundMailPage = new OutboundMailPage(new MailQueueRepository(
+    new DatabaseConnection()
 ));
 ob_start();
 try {
@@ -1181,13 +658,12 @@ set_current_screen('dashboard');
 $_POST = [
     'adct_pi_save_outbound_mail' => '1',
     'outbound_mail_nonce' => wp_create_nonce('adct_pi_save_outbound_mail'),
-    'test_mode' => WordPressTestModeSettings::MODE_ENABLED,
+    'test_mode' => TestModeSettings::MODE_ENABLED,
     'allowlist' => "approved@example.test\n@qa.example.test",
 ];
 $_REQUEST = $_POST;
 do_action('admin_init');
 
-$outboundPolicy = new WordPressTestModeRecipientPolicy();
 ob_start();
 try {
     do_action($outboundMailHook);
@@ -1196,14 +672,14 @@ try {
 }
 
 if (
-    get_option(WordPressTestModeSettings::TEST_MODE_OPTION) !== WordPressTestModeSettings::MODE_ENABLED
-    || get_option(WordPressTestModeSettings::ALLOWLIST_OPTION) !== [
+    get_option(TestModeSettings::TEST_MODE_OPTION) !== TestModeSettings::MODE_ENABLED
+    || get_option(TestModeSettings::ALLOWLIST_OPTION) !== [
         'approved@example.test',
         '@qa.example.test',
     ]
-    || ! $outboundPolicy->allows('approved@example.test')
-    || ! $outboundPolicy->allows('tester@qa.example.test')
-    || $outboundPolicy->allows('parish@example.test')
+    || ! TestModeSettings::current()->allowsRecipient('approved@example.test')
+    || ! TestModeSettings::current()->allowsRecipient('tester@qa.example.test')
+    || TestModeSettings::current()->allowsRecipient('parish@example.test')
     || strpos($validSettingsPageHtml, 'Outbound email settings saved.') === false
 ) {
     $fail('The Outbound email form did not save settings or enforce its exact address/domain allow-list.');
@@ -1222,7 +698,7 @@ $previewMail = new OutboundEmail(
     MailPriority::REMINDER_OR_DIGEST,
     'integration:test-mode:preview:' . $previewSuffix
 );
-$previewEnqueue = Plugin::mailer()->enqueue($previewMail);
+$previewEnqueue = Plugin::context()->mailer()->enqueue($previewMail);
 
 if ($previewEnqueue->status !== MailQueueStatus::SUPPRESSED) {
     $fail('A non-allow-listed queue recipient was not recorded as suppressed.');
@@ -1297,14 +773,14 @@ $originalUnauthorizedRequest = $_REQUEST;
 $_POST = [
     'adct_pi_save_outbound_mail' => '1',
     'outbound_mail_nonce' => wp_create_nonce('adct_pi_save_outbound_mail'),
-    'test_mode' => WordPressTestModeSettings::MODE_DISABLED,
+    'test_mode' => TestModeSettings::MODE_DISABLED,
     'allowlist' => '',
 ];
 $_REQUEST = $_POST;
 $outboundMailPage->maybeHandleSettings();
-$unauthorizedSettingsChanged = get_option(WordPressTestModeSettings::TEST_MODE_OPTION)
-    !== WordPressTestModeSettings::MODE_ENABLED
-    || get_option(WordPressTestModeSettings::ALLOWLIST_OPTION) !== [
+$unauthorizedSettingsChanged = get_option(TestModeSettings::TEST_MODE_OPTION)
+    !== TestModeSettings::MODE_ENABLED
+    || get_option(TestModeSettings::ALLOWLIST_OPTION) !== [
         'approved@example.test',
         '@qa.example.test',
     ];
@@ -1348,8 +824,8 @@ if ($deletedPreview !== 1) {
     $fail('The synthetic suppressed-preview queue fixture could not be removed.');
 }
 
-update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [], false);
-if ($outboundPolicy->allows('approved@example.test')) {
+update_option(TestModeSettings::ALLOWLIST_OPTION, [], false);
+if (TestModeSettings::current()->allowsRecipient('approved@example.test')) {
     $fail('An empty enabled test-mode allow-list did not fail closed.');
 }
 
@@ -1367,8 +843,8 @@ if (
     $fail('An empty enabled allow-list did not produce a conspicuous, clear admin error.');
 }
 
-update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, ['not-a-valid-address'], false);
-if ($outboundPolicy->allows('approved@example.test')) {
+update_option(TestModeSettings::ALLOWLIST_OPTION, ['not-a-valid-address'], false);
+if (TestModeSettings::current()->allowsRecipient('approved@example.test')) {
     $fail('An invalid test-mode allow-list did not fail closed.');
 }
 
@@ -1386,7 +862,7 @@ if (strpos($invalidAllowlistNotice, 'allow-list is invalid') === false) {
 $invalidSettingsPost = [
     'adct_pi_save_outbound_mail' => '1',
     'outbound_mail_nonce' => wp_create_nonce('adct_pi_save_outbound_mail'),
-    'test_mode' => WordPressTestModeSettings::MODE_ENABLED,
+    'test_mode' => TestModeSettings::MODE_ENABLED,
     'allowlist' => 'not-a-valid-address',
 ];
 $_POST = $invalidSettingsPost;
@@ -1415,7 +891,7 @@ add_filter('pre_update_option_adct_pi_test_allowlist', $rejectAllowlistWrite, 10
 $_POST = [
     'adct_pi_save_outbound_mail' => '1',
     'outbound_mail_nonce' => wp_create_nonce('adct_pi_save_outbound_mail'),
-    'test_mode' => WordPressTestModeSettings::MODE_ENABLED,
+    'test_mode' => TestModeSettings::MODE_ENABLED,
     'allowlist' => 'write-failure@example.test',
 ];
 $_REQUEST = $_POST;
@@ -1540,8 +1016,8 @@ if (get_option('adct_parish_intake_openrouter_api_key', false) !== false) {
 $constantTestApiKey = 'sk-test-wp-config-DO-NOT-ECHO-456';
 define('ADCT_PI_AI_API_KEY', $constantTestApiKey);
 update_option('adct_parish_intake_openrouter_api_key', $storedTestApiKey);
-$resolvedConstantApiKey = (new \ADCT\ParishIntake\WordPress\Security\WordPressSecretResolver())
-    ->resolve(\ADCT\ParishIntake\Core\Security\SecretRegistry::AI_API_KEY);
+$resolvedConstantApiKey = (new \ADCT\ParishIntake\Infra\Settings\Secrets())
+    ->resolve(\ADCT\ParishIntake\Infra\Settings\Secrets::AI_API_KEY);
 
 if ($resolvedConstantApiKey !== $constantTestApiKey) {
     $fail('The wp-config.php API key constant did not take precedence over the stored option.');
@@ -1592,8 +1068,8 @@ if (
     define('ADCT_PI_OCR_API_KEY', $constantTestOcrKey);
 
     if (
-        (new \ADCT\ParishIntake\WordPress\Security\WordPressSecretResolver())
-            ->resolve(\ADCT\ParishIntake\Core\Security\SecretRegistry::OCR_API_KEY)
+        (new \ADCT\ParishIntake\Infra\Settings\Secrets())
+            ->resolve(\ADCT\ParishIntake\Infra\Settings\Secrets::OCR_API_KEY)
         !== $constantTestOcrKey
     ) {
         $fail('The wp-config.php OCR key constant did not take precedence over the stored option.');
@@ -1799,11 +1275,12 @@ if ($failedManualParserChecks !== []) {
     );
 }
 
-$aiGate = new \ADCT\ParishIntake\WordPress\Ai\WordPressAiCallGate(
-    new \ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore(
-        new \ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection()
+$aiGate = new \ADCT\ParishIntake\Infra\Http\CallGate(
+    new \ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore(
+        new \ADCT\ParishIntake\Infra\Database\DatabaseConnection()
     ),
     new \ADCT\ParishIntake\Core\Support\SystemClock(),
+    \ADCT\ParishIntake\Infra\Http\CallGate::AI,
     2
 );
 if (! $aiGate->reserve() || ! $aiGate->reserve() || $aiGate->reserve()) {
@@ -1917,8 +1394,8 @@ if (! is_string($seedDeaneriesCsv) || ! is_string($seedParishesCsv)) {
     $fail('The directory seed CSV files are not mounted in the integration environment.');
 }
 
-$database = new WordPressDatabaseConnection($wpdb);
-$directoryVersions = new WordPressDirectoryVersionStore($database);
+$database = new DatabaseConnection($wpdb);
+$directoryVersions = new DirectoryVersion($database);
 $parishRepository = new ParishRepository($database, $directoryVersions);
 $deaneryRepository = new DeaneryRepository($database);
 $contactRepository = new ParishContactRepository($database, $directoryVersions);
@@ -1926,18 +1403,14 @@ $venueRepository = new VenueRepository($database, $directoryVersions);
 $sourceRepository = new SourceRepository($database);
 $clock = new SystemClock();
 $contactService = new ContactService($contactRepository, $clock);
-$sourceRegistry = new SourceRegistryService($sourceRepository, $clock);
-$sourceHealthRecorder = new SourceHealthRecorder($sourceRepository, $clock);
-$venueImporter = new VenueDirectoryImporter($venueRepository, $clock);
-$importService = new DirectoryImportService(
-    new ParishCsvImporter(),
-    new DeaneryCsvImporter(),
+$sourceHealthRecorder = new SourceHealthRecorder(new MailboxRepository($database), $clock);
+$importService = new DirectoryImport(
     $parishRepository,
     $deaneryRepository,
     $contactService,
-    $clock,
-    $sourceRegistry,
-    $venueImporter
+    $sourceRepository,
+    new Venues($venueRepository, $clock),
+    $clock
 );
 $contactTable = $wpdb->prefix . 'adct_pi_parish_contacts';
 $parishTable = $wpdb->prefix . 'adct_pi_parishes';
@@ -2155,14 +1628,14 @@ if (count($officialSources) !== 1 || $officialSources[0]->type !== SourceType::E
     $fail('The imported parish did not have exactly one official email source.');
 }
 
-$icsSource = $sourceRegistry->save(new Source(
+$icsSource = $sourceRepository->save(new Source(
     0,
     $firstParishId,
     SourceType::ICS,
     'https://example.test/calendar.ics',
     SourceRole::MONITORED
 ));
-$icsSource = $sourceRegistry->save(new Source(
+$icsSource = $sourceRepository->save(new Source(
     $icsSource->id,
     $firstParishId,
     SourceType::ICS,
@@ -2221,14 +1694,14 @@ if (
     $fail('A successful source check did not reset health while retaining the operator-controlled unreliable status.');
 }
 
-$archdioceseSourceOne = $sourceRegistry->save(new Source(
+$archdioceseSourceOne = $sourceRepository->save(new Source(
     0,
     null,
     SourceType::MANUAL,
     'Archdiocese event desk',
     SourceRole::OFFICIAL
 ));
-$archdioceseSourceTwo = $sourceRegistry->save(new Source(
+$archdioceseSourceTwo = $sourceRepository->save(new Source(
     0,
     null,
     SourceType::MANUAL,
@@ -2243,7 +1716,7 @@ if (
     $fail('Archdiocese-wide official sources were incorrectly constrained to one per type.');
 }
 
-$venueAdministration = new VenueAdministrationService($venueRepository, $clock);
+$venueAdministration = new Venues($venueRepository, $clock);
 $acceptanceVenue = $venueAdministration->save($firstParishId, 0, [
     'name' => "St Mary's Hall",
     'aliases' => "Saint Mary's Hall, St Marys",
@@ -2253,9 +1726,9 @@ $acceptanceVenue = $venueAdministration->save($firstParishId, 0, [
     'longitude' => '18.4',
     'is_default' => '1',
 ]);
-$venueLookup = new VenueLookup($venueRepository);
-$venueMatch = $venueLookup->match('The gathering will be at Saint Marys Hall.', $firstParishId);
-$defaultVenue = $venueLookup->defaultVenueFor($firstParishId);
+$venueLookup = static fn (): VenueLookup => new VenueLookup($venueRepository->findActiveVenues());
+$venueMatch = $venueLookup()->match('The gathering will be at Saint Marys Hall.', $firstParishId);
+$defaultVenue = $venueLookup()->defaultVenueFor($firstParishId);
 $defaultVenueCount = (int) $wpdb->get_var($wpdb->prepare(
     "SELECT COUNT(*) FROM {$venueTable} WHERE parish_id = %d AND status = 'active' AND is_default = 1",
     $firstParishId
@@ -2290,7 +1763,7 @@ if ($replacementVenue === null) {
 }
 
 $venueAdministration->deactivate($firstParishId, $acceptanceVenue->id);
-$defaultAfterDeactivation = $venueLookup->defaultVenueFor($firstParishId);
+$defaultAfterDeactivation = $venueLookup()->defaultVenueFor($firstParishId);
 $deactivatedVenue = $venueRepository->findVenue($acceptanceVenue->id);
 
 if (
@@ -2303,7 +1776,7 @@ if (
 }
 
 $venueAdministration->reactivate($firstParishId, $acceptanceVenue->id);
-$defaultAfterReactivation = $venueLookup->defaultVenueFor($firstParishId);
+$defaultAfterReactivation = $venueLookup()->defaultVenueFor($firstParishId);
 
 if ($defaultAfterReactivation === null || $defaultAfterReactivation->venueId !== $replacementVenue->id) {
     $fail('Reactivating a venue changed the parish default unexpectedly.');
@@ -2529,8 +2002,8 @@ $eventFilterEditor = new EventEditor(
     $eventFilterTimezone,
     $eventFilterClock
 );
-$eventFilterMaintenance = new WordPressEventOccurrenceMaintenance(
-    new OccurrenceRepository(new WordPressDatabaseConnection()),
+$eventFilterMaintenance = new Occurrences(
+    new DatabaseConnection(),
     new OccurrenceExpander($eventFilterTimezone, new RRuleValidator()),
     $eventFilterClock
 );
@@ -3552,7 +3025,7 @@ if (
 
 $manualParserVerifiedEmail = 'manual-parser@example.test';
 $contactService->linkOfficial($firstParishId, $manualParserVerifiedEmail);
-$manualParserDefaultVenue = $venueLookup->defaultVenueFor($firstParishId);
+$manualParserDefaultVenue = $venueLookup()->defaultVenueFor($firstParishId);
 
 if ($manualParserDefaultVenue === null) {
     $fail('The verified-sender parser integration fixture has no active default venue.');
@@ -3739,7 +3212,7 @@ if (
 
 $mailboxEmail = 'intake-mailbox-integration@example.test';
 $mailboxSource = $sourceRepository->findGlobalEmailSource($mailboxEmail);
-$mailboxSource = $sourceRegistry->save(new Source(
+$mailboxSource = $sourceRepository->save(new Source(
     $mailboxSource?->id ?? 0,
     null,
     SourceType::EMAIL,
@@ -3753,7 +3226,7 @@ $mailboxSource = $sourceRegistry->save(new Source(
     $mailboxSource?->consecutiveFailures ?? 0,
     $mailboxSource?->lastError
 ));
-$mailboxDatabase = new WordPressDatabaseConnection();
+$mailboxDatabase = new DatabaseConnection();
 $mailboxRepository = new MailboxRepository($mailboxDatabase);
 $existingMailbox = $mailboxRepository->findMailboxBySourceId($mailboxSource->id);
 $mailboxSettings = (new MailboxSettingsValidator())->validate([
@@ -3811,7 +3284,7 @@ if (has_action('adct_pi_job_send_mail') === false) {
 
 $inboundMessageRepository = new InboundMessageRepository($mailboxDatabase);
 $attachmentRepository = new AttachmentRepository($mailboxDatabase);
-$inboundMessageStore = new WordPressInboundMessageStore(
+$inboundMessageStore = new InboundMessageStore(
     $mailboxDatabase,
     $inboundMessageRepository,
     $attachmentRepository
@@ -3936,7 +3409,7 @@ $contactRepository->saveLink(
     null,
     $confirmationTimestamp
 );
-$confirmationStorage = new ProtectedInboundMailStorage();
+$confirmationStorage = new PrivateStorage();
 $confirmationRawPaths = [];
 $storeParsedConfirmationMessage = static function (
     string $externalId,
@@ -4135,9 +3608,9 @@ $unsafeConfirmationCandidateId = $insertConfirmationCandidate(
     'No-reply sender event',
     0.9
 );
-update_option(WordPressTestModeSettings::TEST_MODE_OPTION, WordPressTestModeSettings::MODE_ENABLED, false);
-update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [$confirmationRecipient], false);
-$confirmationSource = new WordPressConfirmationEmailJobSource(
+update_option(TestModeSettings::TEST_MODE_OPTION, TestModeSettings::MODE_ENABLED, false);
+update_option(TestModeSettings::ALLOWLIST_OPTION, [$confirmationRecipient], false);
+$confirmationSource = new ConfirmationRepository(
     $database,
     $contactRepository,
     $confirmationStorage
@@ -4192,8 +3665,8 @@ try {
     do_action('adct_pi_job_queue_confirmation_previews');
 } finally {
     remove_filter('pre_wp_mail', $confirmationMailGuard, 10);
-    update_option(WordPressTestModeSettings::TEST_MODE_OPTION, WordPressTestModeSettings::MODE_DISABLED, false);
-    update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [], false);
+    update_option(TestModeSettings::TEST_MODE_OPTION, TestModeSettings::MODE_DISABLED, false);
+    update_option(TestModeSettings::ALLOWLIST_OPTION, [], false);
 }
 
 $confirmationStatusFor = static function (int $messageId) use ($wpdb, $inboundMessageTable): ?array {
@@ -4364,14 +3837,7 @@ if ($retryBatch === null || $retryBatch->messageId !== $confirmationMessageRowId
     $fail('The confirmation preview could not be loaded for the idempotent retry integration check.');
 }
 
-$retryPreviewService = new ConfirmationEmailPreviewService(
-    Plugin::actionTokenService(),
-    new WordPressConfirmationActionLinkProvider(),
-    Plugin::mailer(),
-    new WordPressMailQueueRepository($database),
-    new ConfirmationEmailRenderer()
-);
-$retryResult = $retryPreviewService->enqueuePreview($retryBatch);
+$retryResult = Plugin::context()->confirmationPreviewJob()->enqueuePreview($retryBatch);
 $confirmationSource->recordResult($retryBatch->messageId, $retryResult, $clock->now());
 $confirmationQueueCountAfterRetry = (int) $wpdb->get_var($wpdb->prepare(
     "SELECT COUNT(*) FROM {$mailQueueTable} WHERE group_key = %s",
@@ -4393,7 +3859,7 @@ if (
 
 $secondaryMailboxEmail = 'intake-mailbox-secondary@example.test';
 $secondaryMailboxSource = $sourceRepository->findGlobalEmailSource($secondaryMailboxEmail);
-$secondaryMailboxSource = $sourceRegistry->save(new Source(
+$secondaryMailboxSource = $sourceRepository->save(new Source(
     $secondaryMailboxSource?->id ?? 0,
     null,
     SourceType::EMAIL,
@@ -4437,11 +3903,14 @@ if (
 }
 
 $mailboxPassword = 'imap-test-DO-NOT-ECHO-456';
-$mailboxPasswordOption = SecretRegistry::optionName(
-    SecretRegistry::IMAP_PASSWORD,
+$mailboxPasswordOption = Secrets::optionName(
+    Secrets::IMAP_PASSWORD,
     $savedMailbox->secretScope()
 );
-update_option($mailboxPasswordOption, $mailboxPassword, false);
+// Saved through Secrets so it carries the host+username fingerprint the page checks before calling it usable.
+if (! (new Secrets())->storeMailboxPassword($savedMailbox->secretScope(), $savedMailbox->accountFingerprint(), $mailboxPassword)) {
+    $fail('The mailbox password could not be stored for the Mailboxes page check.');
+}
 $originalGet = $_GET;
 $_GET = ['page' => $mailboxesPageSlug];
 ob_start();
@@ -4477,7 +3946,7 @@ if (
     || strpos($mailboxesListHtml, 'Secondary integration mailbox') === false
     || strpos($mailboxesListHtml, 'Source status') === false
     || strpos($mailboxesListHtml, 'Last success') === false
-    || strpos($mailboxesListHtml, 'Skipped oversized messages') === false
+    || strpos($mailboxesListHtml, 'Skipped messages (too large or unreadable)') === false
     || strpos($mailboxesListHtml, 'Message size 16000001 bytes') === false
     || strpos($mailboxesListHtml, 'Skipped attachments') === false
     || strpos($mailboxesListHtml, 'unsupported MIME type') === false
@@ -4561,7 +4030,7 @@ foreach ([$confirmationRecipient, $blockedConfirmationSender] as $email) {
 $inboundTable = $wpdb->prefix . 'adct_pi_inbound_messages';
 $attachmentsTable = $wpdb->prefix . 'adct_pi_attachments';
 $candidateTable = $wpdb->prefix . 'adct_pi_event_candidates';
-$processingStorage = new ProtectedInboundMailStorage();
+$processingStorage = new PrivateStorage();
 $reprocessRawPath = $processingStorage->storeRawMessage('');
 $reprocessExternalId = '<inbox-reprocess-' . bin2hex(random_bytes(8)) . '@example.test>';
 $reprocessMessage = new InboundMessageRecord(
@@ -4616,7 +4085,7 @@ $attachmentBeforeProcessing = $wpdb->get_row($wpdb->prepare(
     "SELECT id, status, storage_path, content_hash FROM {$attachmentsTable} WHERE message_id = %d LIMIT 1",
     $reprocessMessageId
 ), ARRAY_A);
-$jobStateStore = new WordPressJobStateStore();
+$jobStateStore = new JobStateStore();
 $pollCheckpointBeforeProcessing = $jobStateStore->load('poll_mailboxes')->checkpoint;
 $mailQueueCountBeforeProcessing = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$mailQueueTable}");
 $processingClock = new SystemClock();
@@ -4632,13 +4101,12 @@ $processingJob = new InboundMessageProcessingJob(
     $processingStorage,
     new MimeMessageParser(),
     static fn (): Pipeline => $processingPipelineFactory->create(),
-    new WordPressEventCandidateStore(new EventCandidateRepository($mailboxDatabase)),
-    new WordPressInboundMessageProcessingFailureLogger(),
+    new EventCandidateStore(new EventCandidateRepository($mailboxDatabase)),
     $processingDirectory,
     $processingClock
 );
 $processingRunner = new JobRunner(
-    new WordPressJobLock(),
+    new JobLock($mailboxDatabase),
     $jobStateStore,
     $processingClock
 );
@@ -4756,11 +4224,12 @@ if ($candidatePostLinks !== 0) {
     $fail('Inbound reprocessing published an event from a draft candidate.');
 }
 
+// An abandoned claim: its started_at is older than the stale cutoff, so the next run reclaims it.
 $reprocessStatusUpdate = $wpdb->update(
     $inboundTable,
-    ['status' => 'extracting'],
+    ['status' => 'extracting', 'started_at' => '2000-01-01 00:00:00'],
     ['id' => $reprocessMessageId],
-    ['%s'],
+    ['%s', '%s'],
     ['%d']
 );
 
@@ -4814,6 +4283,123 @@ $processingStorage->delete($reprocessRawPath);
 $wpdb->delete($candidateTable, ['message_id' => $reprocessMessageId], ['%d']);
 $wpdb->delete($attachmentsTable, ['message_id' => $reprocessMessageId], ['%d']);
 $wpdb->delete($inboundTable, ['id' => $reprocessMessageId], ['%d']);
+
+$missedEventRaw = file_get_contents(
+    WP_CONTENT_DIR . '/test-harness-fixtures/emails/unheaded-event-after-intentions.eml'
+);
+if (! is_string($missedEventRaw)) {
+    $fail('The fictional missed-event fixture could not be read.');
+}
+$missedEventWarning = 'Parser warning: 1 possible event notice(s) may have been missed after a private section. '
+    . 'Check the original email; skipped text is not shown.';
+$missedEventMailAttempts = 0;
+$missedEventMailGuard = static function ($return, $attributes) use (&$missedEventMailAttempts): bool {
+    ++$missedEventMailAttempts;
+    return true;
+};
+$missedEventMailCount = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$mailQueueTable}");
+$missedEventTokenCount = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$confirmationActionTokenTable}");
+$missedEventPostCount = (int) $wpdb->get_var($wpdb->prepare(
+    "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s",
+    'adct_event'
+));
+add_filter('pre_wp_mail', $missedEventMailGuard, 10, 2);
+try {
+    foreach ([[false, false], [true, false], [false, true], [true, true]] as [$mixed, $list]) {
+        $expectedMissedEventNote = ($list && ! $mixed
+            ? 'This automated or mailing-list message did not contain an event to review. '
+            : '') . $missedEventWarning;
+        $raw = ($list ? "List-Id: Fictional parish notices <notices.example.test>\r\nPrecedence: list\r\n" : '')
+            . $missedEventRaw . ($mixed
+            ? "\n\nCOMMUNITY EVENTS\nPlease join the community supper on 12 October 2026 at 18:30 at Example Hall.\n"
+            : '');
+        $rawPath = $processingStorage->storeRawMessage($raw);
+        $stored = $inboundMessageStore->store(new InboundMessageRecord(
+            $mailboxSource->id,
+            '<missed-event-' . bin2hex(random_bytes(8)) . '@example.test>',
+            hash('sha256', $raw),
+            'events@example.test',
+            'Fictional Intake Sender',
+            $mixed ? 'Fictional mixed notice' : 'Fictional zero-candidate notice',
+            new DateTimeImmutable('2026-09-25T04:00:00+00:00'),
+            $rawPath,
+            [],
+            InboundMessageRecord::STATUS_RECEIVED,
+            null,
+            $list
+        ), $integrationTimestamp);
+        if ($stored->duplicate) {
+            $fail('The fictional missed-event message unexpectedly matched a stored message.');
+        }
+        $processingJob->prioritizeMessageIds([$stored->messageId]);
+        try {
+            $run = $processingRunner->run($processingJob, true);
+        } finally {
+            $processingJob->clearPrioritizedMessageIds();
+        }
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT status, error, raw_path, body_text FROM {$inboundTable} WHERE id = %d",
+            $stored->messageId
+        ), ARRAY_A);
+        $candidates = $wpdb->get_results($wpdb->prepare(
+            "SELECT id, status, fields, notes FROM {$candidateTable} WHERE message_id = %d",
+            $stored->messageId
+        ), ARRAY_A);
+        if (
+            $run->status->value !== 'completed'
+            || ! is_array($row)
+            || $row['status'] !== ($list && ! $mixed ? 'ignored' : 'parsed')
+            || $row['error'] !== $expectedMissedEventNote
+            || strlen($row['error']) > 65535
+            || $row['raw_path'] !== $rawPath
+            || ($list && ! $mixed
+                ? $row['body_text'] !== null
+                : strpos((string) $row['body_text'], 'Fictional Person Alpha') === false)
+            || count($candidates) !== ($mixed ? 1 : 0)
+            || ($mixed && $candidates[0]['status'] !== 'draft')
+            || strpos(wp_json_encode($candidates), 'Fictional Person Alpha') !== false
+            || strpos(wp_json_encode($candidates), 'Parish braai') !== false
+        ) {
+            $fail('Ordinary intake lost its count-only warning, invented an event or leaked skipped text.');
+        }
+        $originalGet = $_GET;
+        $_GET = ['page' => $inboxPageSlug, 'status' => $list && ! $mixed ? 'ignored' : 'parsed'];
+        ob_start();
+        try {
+            do_action($inboxPageHook);
+        } finally {
+            $inboxHtml = (string) ob_get_clean();
+            $_GET = $originalGet;
+        }
+        if (
+            strpos($inboxHtml, $expectedMissedEventNote) === false
+            || strpos($inboxHtml, $mixed ? 'Fictional mixed notice' : 'Fictional zero-candidate notice') === false
+            || strpos($inboxHtml, 'Fictional Person Alpha') !== false
+            || strpos($inboxHtml, 'Parish braai') !== false
+            || strpos($inboxHtml, $rawPath) !== false
+            || ($list && strpos($inboxHtml, 'Automated or mailing-list message') === false)
+        ) {
+            $fail('The real Inbox did not show the warning privately for the missed-event message.');
+        }
+        $processingStorage->delete($rawPath);
+        $wpdb->delete($candidateTable, ['message_id' => $stored->messageId], ['%d']);
+        $wpdb->delete($inboundTable, ['id' => $stored->messageId], ['%d']);
+    }
+} finally {
+    remove_filter('pre_wp_mail', $missedEventMailGuard, 10);
+}
+if (
+    $missedEventMailAttempts !== 0
+    || $missedEventMailCount !== (int) $wpdb->get_var("SELECT COUNT(*) FROM {$mailQueueTable}")
+    || $missedEventTokenCount !== (int) $wpdb->get_var("SELECT COUNT(*) FROM {$confirmationActionTokenTable}")
+    || $missedEventPostCount !== (int) $wpdb->get_var($wpdb->prepare(
+        "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s",
+        'adct_event'
+    ))
+    || $pollCheckpointBeforeProcessing !== $jobStateStore->load('poll_mailboxes')->checkpoint
+) {
+    $fail('Missed-event intake sent mail, queued confirmation, published an event or changed the mailbox checkpoint.');
+}
 delete_option('adct_pi_job_state_process_inbound_messages');
 
 if ($wpdb->query($wpdb->prepare(
@@ -4893,10 +4479,10 @@ $backfillParishId = $parishRepository->insert([
     'updated_at' => $backfillTimestamp,
 ]);
 $venueCountBeforeBackfill = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$venueTable}");
-$backfillCreated = $importService->ensureVenuesFromDirectory();
+$backfillCreated = $importService->ensureVenues();
 $backfilledVenues = $venueRepository->findForParish($backfillParishId);
 $venueCountAfterBackfill = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$venueTable}");
-$repeatedBackfillCreated = $importService->ensureVenuesFromDirectory();
+$repeatedBackfillCreated = $importService->ensureVenues();
 $venueCountAfterRepeatedBackfill = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$venueTable}");
 
 if (
@@ -4949,7 +4535,6 @@ if ($parishRepository->updateDeaneryForParishes(
 }
 
 $approverRepository = new DeaneryApproverRepository($database);
-$assignmentService = new DeaneryApproverAssignmentService($approverRepository);
 $approverAssignmentIds = [];
 $approverUserIds = [];
 $mailAttemptCount = 0;
@@ -4988,14 +4573,14 @@ try {
 
         if ($existingUser instanceof WP_User) {
             $userId = (int) $existingUser->ID;
-            $assignmentId = $assignmentService->assignExistingUser(
+            $assignmentId = $approverRepository->assignExistingUser(
                 $centralDeaneryId,
                 $userId,
                 $settings,
                 $routeTimestamp
             );
         } else {
-            $assignmentId = $assignmentService->createUserAndAssign(
+            $assignmentId = $approverRepository->createUserAndAssign(
                 $centralDeaneryId,
                 $approver['login'],
                 $approver['account_email'],
@@ -5061,7 +4646,7 @@ if ($cityDeanery === null) {
 }
 
 $cityDeaneryId = (int) $cityDeanery['id'];
-$extraAssignmentId = $assignmentService->assignExistingUser(
+$extraAssignmentId = $approverRepository->assignExistingUser(
     $cityDeaneryId,
     $approverUserIds[0],
     new ApproverSettings(
@@ -5073,7 +4658,7 @@ $extraAssignmentId = $assignmentService->assignExistingUser(
     ),
     $routeTimestamp
 );
-$assignmentService->deactivateAssignment(
+$approverRepository->deactivateAssignment(
     $approverAssignmentIds[0],
     $centralDeaneryId,
     $routeTimestamp
@@ -5084,14 +4669,14 @@ if (! ($firstApproverUser instanceof WP_User) || ! in_array('deanery_approver', 
     $fail('Deactivating one assignment removed a role still needed by another active assignment.');
 }
 
-$assignmentService->deactivateAssignment($extraAssignmentId, $cityDeaneryId, $routeTimestamp);
+$approverRepository->deactivateAssignment($extraAssignmentId, $cityDeaneryId, $routeTimestamp);
 $firstApproverUser = get_user_by('id', $approverUserIds[0]);
 
 if ($firstApproverUser instanceof WP_User && in_array('deanery_approver', $firstApproverUser->roles, true)) {
     $fail('The deanery approver role remained after the user lost their final active assignment.');
 }
 
-$administratorAssignmentId = $assignmentService->assignExistingUser(
+$administratorAssignmentId = $approverRepository->assignExistingUser(
     $cityDeaneryId,
     (int) $administrators[0]->ID,
     new ApproverSettings(
@@ -5113,7 +4698,7 @@ if (
     $fail('Assigning an existing user removed one of their other WordPress roles.');
 }
 
-$assignmentService->deactivateAssignment(
+$approverRepository->deactivateAssignment(
     $administratorAssignmentId,
     $cityDeaneryId,
     $routeTimestamp
@@ -5501,11 +5086,11 @@ if ($deletedConfirmedSender !== 1) {
 }
 
 update_option(
-    WordPressTestModeSettings::TEST_MODE_OPTION,
-    WordPressTestModeSettings::MODE_DISABLED,
+    TestModeSettings::TEST_MODE_OPTION,
+    TestModeSettings::MODE_DISABLED,
     false
 );
-update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [], false);
+update_option(TestModeSettings::ALLOWLIST_OPTION, [], false);
 
 $mailQueueTestSuffix = bin2hex(random_bytes(8));
 $mailQueueRecipient = 'queue-login-' . $mailQueueTestSuffix . '@example.test';
@@ -5539,7 +5124,7 @@ add_filter('pre_wp_mail', $mailQueueIntercept, 10, 2);
 
 try {
     for ($index = 1; $index <= 200; ++$index) {
-        $digestResult = Plugin::mailer()->enqueue(new OutboundEmail(
+        $digestResult = Plugin::context()->mailer()->enqueue(new OutboundEmail(
             sprintf('%s-%03d@example.test', $digestRecipientPrefix, $index),
             'A fictional digest fixture',
             '<p>Priority integration digest.</p>',
@@ -5552,8 +5137,8 @@ try {
         }
     }
 
-    $mailQueueResult = Plugin::mailer()->enqueue($mailQueueEmail);
-    $mailQueueDuplicate = Plugin::mailer()->enqueue($mailQueueEmail);
+    $mailQueueResult = Plugin::context()->mailer()->enqueue($mailQueueEmail);
+    $mailQueueDuplicate = Plugin::context()->mailer()->enqueue($mailQueueEmail);
 } finally {
     remove_filter('pre_wp_mail', $mailQueueIntercept, 10);
 }
@@ -5608,7 +5193,7 @@ $changedMailQueueEmail = new OutboundEmail(
 $changedPayloadRejected = false;
 
 try {
-    Plugin::mailer()->enqueue($changedMailQueueEmail);
+    Plugin::context()->mailer()->enqueue($changedMailQueueEmail);
 } catch (DomainException) {
     $changedPayloadRejected = true;
 }
@@ -5632,13 +5217,13 @@ if (
     $fail('The immediate mail sender did not persist its successful attempt in the mail queue.');
 }
 
-$mailQueueStats = Plugin::mailQueueStats();
+$mailQueueStats = Plugin::context()->mailer()->stats();
 
 if ($mailQueueStats->sentInLastHour < 1) {
     $fail('The mail queue status API did not count the safely intercepted test delivery.');
 }
 
-$mailQueueRepository = new WordPressMailQueueRepository(new WordPressDatabaseConnection());
+$mailQueueRepository = new MailQueueRepository(new DatabaseConnection());
 $queueNow = (new SystemClock())->now();
 $claimOne = $mailQueueRepository->enqueue(
     new OutboundEmail(
@@ -5667,8 +5252,8 @@ $firstDatabaseClaim = $mailQueueRepository->claim($claimOne->id, $queueNow, $one
 $secondDatabaseClaim = $mailQueueRepository->claim($claimTwo->id, $queueNow, $oneRemainingSlot, 3600);
 
 if (
-    $firstDatabaseClaim->status !== MailQueueClaimStatus::CLAIMED
-    || $secondDatabaseClaim->status !== MailQueueClaimStatus::CAP_REACHED
+    ! $firstDatabaseClaim instanceof MailQueueRecord
+    || $secondDatabaseClaim !== MailQueueDispatchStatus::CAP_REACHED
 ) {
     $fail('Database-backed mail claims did not reserve the final hourly slot atomically.');
 }
@@ -5708,19 +5293,19 @@ $toggleMail = new OutboundEmail(
     MailPriority::REMINDER_OR_DIGEST,
     'integration:test-mode:toggle:' . $toggleSuffix
 );
-$toggleEnqueue = Plugin::mailer()->enqueue($toggleMail);
+$toggleEnqueue = Plugin::context()->mailer()->enqueue($toggleMail);
 
 if ($toggleEnqueue->status !== MailQueueStatus::QUEUED) {
     $fail('A production-mode test recipient was not queued before the test-mode toggle.');
 }
 
 update_option(
-    WordPressTestModeSettings::TEST_MODE_OPTION,
-    WordPressTestModeSettings::MODE_ENABLED,
+    TestModeSettings::TEST_MODE_OPTION,
+    TestModeSettings::MODE_ENABLED,
     false
 );
 update_option(
-    WordPressTestModeSettings::ALLOWLIST_OPTION,
+    TestModeSettings::ALLOWLIST_OPTION,
     ['approved@example.test'],
     false
 );
@@ -5739,14 +5324,11 @@ $testModeDispatchGuard = static function ($pre, $arguments) use (&$attemptedDuri
 
     return true;
 };
-$toggleDispatcher = new MailQueueDispatcher(
-    new WordPressMailQueueRepository(new WordPressDatabaseConnection()),
-    new WordPressMailDeliveryAdapter(),
-    new WordPressTestModeRecipientPolicy(),
-    new SystemClock(),
-    new MailQueueConfiguration()
+$toggleDispatcher = new MailQueue(
+    new MailQueueRepository(new DatabaseConnection()),
+    new SystemClock()
 );
-$sentBeforeTestModeDispatch = Plugin::mailQueueStats()->sentInLastHour;
+$sentBeforeTestModeDispatch = Plugin::context()->mailer()->stats()->sentInLastHour;
 add_filter('pre_wp_mail', $testModeDispatchGuard, 10, 2);
 
 try {
@@ -5761,24 +5343,24 @@ $toggleRow = $wpdb->get_row($wpdb->prepare(
 ), ARRAY_A);
 
 if (
-    $toggleDispatchResult->status !== MailQueueDispatchStatus::SUPPRESSED
+    $toggleDispatchResult !== MailQueueDispatchStatus::SUPPRESSED
     || $attemptedDuringSuppression !== []
     || ! is_array($toggleRow)
     || ($toggleRow['status'] ?? '') !== MailQueueStatus::SUPPRESSED->value
     || (int) ($toggleRow['attempts'] ?? -1) !== 0
     || ($toggleRow['sent_at'] ?? null) !== null
     || ($toggleRow['error'] ?? '') !== 'recipient_not_allowlisted'
-    || Plugin::mailQueueStats()->sentInLastHour !== $sentBeforeTestModeDispatch
+    || Plugin::context()->mailer()->stats()->sentInLastHour !== $sentBeforeTestModeDispatch
 ) {
     $fail('A queued non-allow-listed recipient was not suppressed at dispatch after test mode was enabled.');
 }
 
 update_option(
-    WordPressTestModeSettings::TEST_MODE_OPTION,
-    WordPressTestModeSettings::MODE_DISABLED,
+    TestModeSettings::TEST_MODE_OPTION,
+    TestModeSettings::MODE_DISABLED,
     false
 );
-update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [], false);
+update_option(TestModeSettings::ALLOWLIST_OPTION, [], false);
 $deletedToggleFixture = $wpdb->delete(
     $mailQueueTable,
     ['id' => $toggleEnqueue->id],
@@ -5789,7 +5371,7 @@ if ($deletedToggleFixture !== 1) {
     $fail('The queued test-mode toggle fixture could not be removed.');
 }
 
-$assignmentService->deactivateAssignment(
+$approverRepository->deactivateAssignment(
     $approverAssignmentIds[1],
     $centralDeaneryId,
     $routeTimestamp
@@ -5820,6 +5402,8 @@ ApprovalDecisionCheck::run($fail);
 require_once __DIR__ . '/ReviewQueueCheck.php';
 ReviewQueueCheck::run($fail);
 FrontEndApprovalQueueCheck::run($fail);
+require_once __DIR__ . '/ParishPortalCheck.php';
+ParishPortalCheck::run($fail);
 require_once __DIR__ . '/CandidateDetailCheck.php';
 CandidateDetailCheck::run($fail);
 require_once __DIR__ . '/AuditLogCheck.php';
@@ -5842,6 +5426,24 @@ foreach (['administrator', 'editor'] as $roleName) {
 
 require WP_CONTENT_DIR . '/test-harness/EventsListingCheck.php';
 require WP_CONTENT_DIR . '/test-harness/HealthCheck.php';
+require_once __DIR__ . '/JourneyCheck.php';
+JourneyCheck::run($fail);
+require_once __DIR__ . '/ConfirmationFollowUpCheck.php';
+ConfirmationFollowUpCheck::run($fail);
+require_once __DIR__ . '/ParishReminderCheck.php';
+ParishReminderCheck::run($fail);
+require_once __DIR__ . '/FeedSourceCheck.php';
+FeedSourceCheck::run($fail);
+require_once __DIR__ . '/AiProvenanceCheck.php';
+AiProvenanceCheck::run($fail);
+require_once __DIR__ . '/WebFeedCheck.php';
+WebFeedCheck::run($fail);
+require_once __DIR__ . '/QueueClassificationCheck.php';
+QueueClassificationCheck::run($fail);
+require_once __DIR__ . '/ApprovalReminderCheck.php';
+ApprovalReminderCheck::run($fail);
+require_once __DIR__ . '/MailboxTimingCheck.php';
+MailboxTimingCheck::run($fail);
 
 if (! defined('WP_UNINSTALL_PLUGIN')) {
     define('WP_UNINSTALL_PLUGIN', $pluginBasename);
@@ -5874,4 +5476,4 @@ foreach (array_keys(Capabilities::customRoleLabels()) as $roleName) {
     }
 }
 
-WP_CLI::success('Installed release ZIP checks passed: a fresh install at schema v11 plus every upgrade path from a previously released version, covering the columns each schema version introduced — v7 confirmation fields, v8 approval notices, v9 processed-mail ownership, v10 sender suggestions and v11 nullable follow-up parish fields — together with action-token, approval/review-queue/candidate-detail and confirmation flows, confirmation-to-approval routing in every deanery configuration, bounded inbound parsing and safe reprocessing, mailbox retention safety, event and directory administration, and public output.');
+WP_CLI::success('Installed release ZIP checks passed: a fresh install at the baseline schema with every table, column and index, and an older pre-release database left untouched, together with action-token, approval/review-queue/candidate-detail and confirmation flows, confirmation-to-approval routing in every deanery configuration, bounded inbound parsing and safe reprocessing, mailbox retention safety, event and directory administration, and public output.');

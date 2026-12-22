@@ -11,11 +11,11 @@ if (! defined('ABSPATH')) {
 }
 
 require_once __DIR__ . '/vendor-prefixed/autoload.php';
-require_once __DIR__ . '/src/WordPress/Autoloader.php';
+require_once __DIR__ . '/src/Autoloader.php';
 
-ADCT\ParishIntake\WordPress\Autoloader::register();
+ADCT\ParishIntake\Autoloader::register();
 
-register_activation_hook(__FILE__, ['ADCT\\ParishIntake\\WordPress\\Plugin', 'activate']);
-register_deactivation_hook(__FILE__, ['ADCT\\ParishIntake\\WordPress\\Plugin', 'deactivate']);
+register_activation_hook(__FILE__, ['ADCT\\ParishIntake\\Plugin', 'activate']);
+register_deactivation_hook(__FILE__, ['ADCT\\ParishIntake\\Plugin', 'deactivate']);
 
-ADCT\ParishIntake\WordPress\Plugin::boot(__FILE__);
+ADCT\ParishIntake\Plugin::boot(__FILE__);

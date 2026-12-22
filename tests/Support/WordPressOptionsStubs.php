@@ -3,64 +3,40 @@
 declare(strict_types=1);
 
 /**
- * The single option-store stub every test that touches a namespaced WordPress
- * option function must require.
+ * The single option-store stub every test that touches a namespaced WordPress option function must
+ * require. PHP fatals on a second declaration of the same namespaced function, so the option stubs for
+ * `ADCT\ParishIntake\Ops`, `ADCT\ParishIntake\Infra\Jobs` and `ADCT\ParishIntake\Intake\Ocr` and `ADCT\ParishIntake\Infra\Http` live here, once, and all of them
+ * read and write the one `$GLOBALS['wpdb']` fake that `new_options_database()` seeds in setUp().
  *
- * Why one file: `WordPressJobStateStore`, `WordPressJobLock`, `HealthAlerts`,
- * `RetentionSettings` and `OcrSettings` all live in
- * `ADCT\ParishIntake\WordPress\Jobs`, so their unqualified `get_option()` and
- * `add_option()` calls resolve to
- * `ADCT\ParishIntake\WordPress\Jobs\get_option()` rather than the global
- * WordPress function. Three separate test files each declared their own copy
- * of that namespaced function, and PHP fatals with "Cannot redeclare" on the
- * second one — which is exactly what PHPUnit's single-process,
- * `executionOrder="random"` run of `tests/Unit` produced. The same collision
- * already forced the shared, guarded copies in WordPressStubs.php and
- * AdminWordPressStubs.php; this file completes the set for options.
- *
- * Why the $wpdb store: WordPressJobAdaptersTest asserts against a fake `$wpdb`
- * (`rows`, `autoload`, and the `prepare()`/`get_var()`/`query()` pair that
- * `SourceRepository` writes through), and its `update_option()`/`delete_option()`
- * stubs are declared unconditionally in that file because no other test file
- * declares them in the Jobs namespace. Rather than duplicate the fake or give
- * one consumer a second, drifting store, everything routes through the
- * `$GLOBALS['wpdb']` object that each test seeds in setUp(). `newOptionsDatabase()`
- * is that one construction site, so a consumer cannot get a subtly different
- * fake from another.
- *
- * Per-consumer records stay per-consumer on purpose. Writes are mirrored into
- * the shared store and into the caller's own global when it has one — that is
- * how WordPressJobAdaptersTest still sees a non-autoload flag and how
- * ParserPageTest still sees its own `parser_page_updates` write log — while the
- * single authoritative value read back later is the shared store. So a test
- * that seeds a baseline (ParserPageTest, OcrSettingsTest) and a test that
- * exercises the raw option plumbing (WordPressJobAdaptersTest) coexist without
- * either having its assertions weakened.
+ * The fake doubles as the `DatabaseConnection` the job lock writes through, modelling only the
+ * options-table statements the lock issues (INSERT IGNORE, compare-and-swap UPDATE and DELETE, SELECT).
  */
 
 namespace {
-    /**
-     * The shared option-table double.
-     *
-     * Only the surface the plugin's Jobs namespace actually calls is modelled:
-     * the option name, the rows, and the per-row autoload flag.
-     */
-    final class FakeWordPressOptionsDatabase
+    final class FakeWordPressOptionsDatabase extends \ADCT\ParishIntake\Infra\Database\DatabaseConnection
     {
         public string $options = 'wp_options';
+        public string $prefix = 'wp_';
         public string $last_error = '';
 
-        /**
-         * @var array<string, mixed>
-         */
+        /** @var array<string, mixed> */
         public array $rows = [];
 
-        /**
-         * @var array<string, mixed>
-         */
+        /** @var array<string, mixed> */
         public array $autoload = [];
 
-        public function prepare(string $query, ...$arguments): string
+        /** @var list<array{0: string, 1: mixed}> Every update_option() call, in order. */
+        public array $writes = [];
+
+        /** Runs before each query(), so a test can interleave a competing writer. */
+        public ?\Closure $beforeQuery = null;
+
+        public function prefix(): string
+        {
+            return $this->prefix;
+        }
+
+        public function prepare(string $query, mixed ...$arguments): string
         {
             foreach ($arguments as $argument) {
                 $position = strpos($query, '%s');
@@ -75,37 +51,93 @@ namespace {
             return $query;
         }
 
-        public function get_var(string $query)
+        public function getRow(string $query): ?array
         {
-            if (preg_match("/WHERE option_name = '([^']+)'/", $query, $matches) !== 1) {
+            if (preg_match("/^SELECT option_value FROM `wp_options` WHERE option_name = '([^']+)'/", $query, $m) !== 1) {
                 throw new \RuntimeException('The SQL fixture received an unexpected select.');
             }
 
-            return $this->rows[stripslashes($matches[1])] ?? null;
+            $name = stripslashes($m[1]);
+
+            return array_key_exists($name, $this->rows) ? ['option_value' => $this->rows[$name]] : null;
         }
 
-        public function query(string $query): int
+        public function query(string $query): int|false
         {
-            if (
-                preg_match(
-                    "/WHERE option_name = '([^']+)' AND option_value = '([^']+)'/",
-                    $query,
-                    $matches
-                ) !== 1
-            ) {
-                throw new \RuntimeException('The SQL fixture received an unexpected delete.');
+            if ($this->beforeQuery !== null) {
+                ($this->beforeQuery)($query);
             }
 
-            $optionName = stripslashes($matches[1]);
-            $optionValue = stripslashes($matches[2]);
+            $value = "'((?:[^'\\\\]|\\\\.)*)'";
 
-            if (! isset($this->rows[$optionName]) || $this->rows[$optionName] !== $optionValue) {
-                return 0;
+            if (preg_match("/^INSERT IGNORE INTO `wp_options` \\(option_name, option_value, autoload\\) VALUES \\($value, $value, 'no'\\)$/", $query, $m) === 1) {
+                [$name, $new] = [stripslashes($m[1]), stripslashes($m[2])];
+
+                if (array_key_exists($name, $this->rows)) {
+                    return 0;
+                }
+
+                $this->rows[$name] = $new;
+                $this->autoload[$name] = 'no';
+
+                return 1;
             }
 
-            unset($this->rows[$optionName], $this->autoload[$optionName]);
+            if (preg_match("/^UPDATE `wp_options` SET option_value = $value WHERE option_name = $value AND option_value = $value$/", $query, $m) === 1) {
+                [$new, $name, $old] = [stripslashes($m[1]), stripslashes($m[2]), stripslashes($m[3])];
 
-            return 1;
+                if (($this->rows[$name] ?? null) !== $old) {
+                    return 0;
+                }
+
+                $this->rows[$name] = $new;
+
+                return 1;
+            }
+
+            if (preg_match("/^DELETE FROM `wp_options` WHERE option_name = $value AND option_value = $value$/", $query, $m) === 1) {
+                [$name, $old] = [stripslashes($m[1]), stripslashes($m[2])];
+
+                if (($this->rows[$name] ?? null) !== $old) {
+                    return 0;
+                }
+
+                unset($this->rows[$name], $this->autoload[$name]);
+
+                return 1;
+            }
+
+            throw new \RuntimeException('The SQL fixture received an unexpected query: ' . $query);
+        }
+
+        public function getResults(string $query): array
+        {
+            throw new \RuntimeException('The options fixture does not model getResults().');
+        }
+
+        public function escapeLike(string $text): string
+        {
+            return addcslashes($text, '_%\\');
+        }
+
+        public function insertId(): int
+        {
+            return 0;
+        }
+
+        public function charsetCollate(): string
+        {
+            return '';
+        }
+
+        public function clearLastError(): void
+        {
+            $this->last_error = '';
+        }
+
+        public function lastError(): string
+        {
+            return $this->last_error;
         }
     }
 }
@@ -131,9 +163,9 @@ namespace {
     }
 }
 
-namespace ADCT\ParishIntake\WordPress\Jobs {
+namespace ADCT\ParishIntake\Ops {
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Jobs\add_option')) {
+    if (! function_exists('ADCT\ParishIntake\Ops\add_option')) {
         function add_option(string $option, $value = '', string $deprecated = '', $autoload = 'yes'): bool
         {
             $database = $GLOBALS['wpdb'] ?? null;
@@ -153,7 +185,7 @@ namespace ADCT\ParishIntake\WordPress\Jobs {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Jobs\get_option')) {
+    if (! function_exists('ADCT\ParishIntake\Ops\get_option')) {
         function get_option(string $option, $default = false)
         {
             $database = $GLOBALS['wpdb'] ?? null;
@@ -162,10 +194,10 @@ namespace ADCT\ParishIntake\WordPress\Jobs {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Jobs\update_option')) {
+    if (! function_exists('ADCT\ParishIntake\Ops\update_option')) {
             /**
              * WordPress returns true when the stored value actually changed, and
-             * WordPressJobStateStore::save() leans on that to tell a real write
+             * JobStateStore::save() leans on that to tell a real write
              * from a no-op, so the double has to make the same distinction.
              */
             function update_option(string $option, $value, $autoload = null): bool
@@ -177,6 +209,7 @@ namespace ADCT\ParishIntake\WordPress\Jobs {
                 }
 
                 $changed = ! array_key_exists($option, $database->rows) || $database->rows[$option] !== $value;
+                $database->writes[] = [$option, $value];
                 $database->rows[$option] = $value;
                 $database->autoload[$option] = $autoload;
 
@@ -184,7 +217,7 @@ namespace ADCT\ParishIntake\WordPress\Jobs {
             }
         }
 
-        if (! function_exists('ADCT\ParishIntake\WordPress\Jobs\delete_option')) {
+        if (! function_exists('ADCT\ParishIntake\Ops\delete_option')) {
             function delete_option(string $option): bool
             {
                 $database = $GLOBALS['wpdb'] ?? null;
@@ -199,4 +232,45 @@ namespace ADCT\ParishIntake\WordPress\Jobs {
                 return $present;
             }
         }
+}
+
+namespace ADCT\ParishIntake\Infra\Jobs {
+    if (! function_exists('ADCT\ParishIntake\Infra\Jobs\get_option')) {
+        function get_option(string $option, $default = false)
+        {
+            return \ADCT\ParishIntake\Ops\get_option($option, $default);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Jobs\update_option')) {
+        function update_option(string $option, $value, $autoload = null): bool
+        {
+            return \ADCT\ParishIntake\Ops\update_option($option, $value, $autoload);
+        }
+    }
+}
+
+namespace ADCT\ParishIntake\Infra\Http {
+    if (! function_exists('ADCT\ParishIntake\Infra\Http\get_option')) {
+        function get_option(string $option, $default = false)
+        {
+            return \ADCT\ParishIntake\Ops\get_option($option, $default);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Http\update_option')) {
+        function update_option(string $option, $value, $autoload = null): bool
+        {
+            return \ADCT\ParishIntake\Ops\update_option($option, $value, $autoload);
+        }
+    }
+}
+
+namespace ADCT\ParishIntake\Intake\Ocr {
+    if (! function_exists('ADCT\ParishIntake\Intake\Ocr\get_option')) {
+        function get_option(string $option, $default = false)
+        {
+            return \ADCT\ParishIntake\Ops\get_option($option, $default);
+        }
+    }
 }

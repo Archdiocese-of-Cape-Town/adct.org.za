@@ -4,32 +4,31 @@ declare(strict_types=1);
 
 use ADCT\ParishIntake\Core\Approval\ApprovalRoute;
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenHandlerRegistry;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResult;
 use ADCT\ParishIntake\Core\Ingestion\AuthenticationResults;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalNoticeJob;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenHttpResponse;
-use ADCT\ParishIntake\WordPress\Auth\ApprovalDecisionHandler;
-use ADCT\ParishIntake\WordPress\Auth\ApprovalEditHandler;
-use ADCT\ParishIntake\WordPress\Auth\ConfirmationDecisionHandler;
-use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRenewalDelivery;
-use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\WordPressMailQueueRepository;
-use ADCT\ParishIntake\WordPress\Mail\WordPressTestModeSettings;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Review\Approval\ApprovalNoticeJob;
+use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenHttpResponse;
+use ADCT\ParishIntake\Review\Approval\ApprovalDecisionHandler;
+use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
+use ADCT\ParishIntake\Confirm\ConfirmationDecisionHandler;
+use ADCT\ParishIntake\Directory\ApprovalRouteRepository;
+use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
+use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
+use ADCT\ParishIntake\Plugin;
 
 /**
 * End-to-end confirmation routing for issue #50.
@@ -60,17 +59,17 @@ final class ConfirmationRoutingCheck
         $base = $wpdb->prefix . 'adct_pi_';
         $now = gmdate('Y-m-d H:i:s');
         $date = (new DateTimeImmutable('+5 days', new DateTimeZone('Africa/Johannesburg')))->format('Y-m-d');
-        $db = new WordPressDatabaseConnection();
+        $db = new DatabaseConnection();
         $clock = new SystemClock();
-        $tokens = new ActionTokenService(new WordPressActionTokenStore($db), $clock);
+        $tokens = new ActionTokenService(new ActionTokenStore($db), $clock);
         $resolver = new ApprovalRouteResolver(new ApprovalRouteRepository($db));
         $recipients = new ApprovalRecipients($resolver);
         $job = new ApprovalNoticeJob(
             $db,
             $recipients,
             $tokens,
-            Plugin::mailer(),
-            new WordPressMailQueueRepository($db),
+            Plugin::context()->mailer(),
+            new MailQueueRepository($db),
             $clock,
             new DeaneryApproverRepository($db)
         );
@@ -79,8 +78,8 @@ final class ConfirmationRoutingCheck
             $purpose,
             $db,
             $recipients,
-            Plugin::candidatePublisher(),
-            Plugin::mailer(),
+            Plugin::context()->candidatePublisher(),
+            Plugin::context()->mailer(),
             $clock
         );
         $confirmationHandler = static fn (ActionTokenPurpose $purpose): ConfirmationDecisionHandler
@@ -88,7 +87,7 @@ final class ConfirmationRoutingCheck
             $purpose,
             $db,
             $resolver,
-            Plugin::candidatePublisher(),
+            Plugin::context()->candidatePublisher(),
             $clock
         );
         $confirmHandler = $confirmationHandler(ActionTokenPurpose::CONFIRM);
@@ -107,11 +106,11 @@ final class ConfirmationRoutingCheck
             new ActionTokenRenewalService(
                 $tokens,
                 new ActionTokenRateLimiter(
-                    new WordPressActionTokenRateLimitStore($db),
+                    new ActionTokenRateLimitStore($db),
                     $clock,
                     wp_salt('auth')
                 ),
-                new WordPressActionTokenRenewalDelivery(Plugin::mailer())
+                Plugin::context()->mailer()
             )
         );
 
@@ -169,10 +168,10 @@ final class ConfirmationRoutingCheck
         // approvers may be notified. Force production mode with an empty allow-list so the routing under
         // test is not filtered, and put back whatever was there afterwards so a later check still sees
         // the state it expects.
-        $oldMode = get_option(WordPressTestModeSettings::TEST_MODE_OPTION, WordPressTestModeSettings::MODE_DISABLED);
-        $oldAllowlist = get_option(WordPressTestModeSettings::ALLOWLIST_OPTION, []);
-        update_option(WordPressTestModeSettings::TEST_MODE_OPTION, WordPressTestModeSettings::MODE_DISABLED, false);
-        update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, [], false);
+        $oldMode = get_option(TestModeSettings::TEST_MODE_OPTION, TestModeSettings::MODE_DISABLED);
+        $oldAllowlist = get_option(TestModeSettings::ALLOWLIST_OPTION, []);
+        update_option(TestModeSettings::TEST_MODE_OPTION, TestModeSettings::MODE_DISABLED, false);
+        update_option(TestModeSettings::ALLOWLIST_OPTION, [], false);
 
         $users = [];
         $posts = [];
@@ -1146,8 +1145,8 @@ final class ConfirmationRoutingCheck
             $check($completedMessage === 'This confirmation has already been completed.',
             'Path 18: recovering a confirmation that routed to a dean reports it as already complete.');
         } finally {
-            update_option(WordPressTestModeSettings::TEST_MODE_OPTION, $oldMode);
-            update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, $oldAllowlist);
+            update_option(TestModeSettings::TEST_MODE_OPTION, $oldMode);
+            update_option(TestModeSettings::ALLOWLIST_OPTION, $oldAllowlist);
             foreach ($posts as $id) {
                 if ($id > 0) {
                     wp_delete_post($id, true);

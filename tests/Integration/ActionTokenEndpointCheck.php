@@ -2,29 +2,28 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenHandlerRegistry;
-use ADCT\ParishIntake\Core\Auth\ActionTokenOutcome;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPreview;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalStatus;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
-use ADCT\ParishIntake\Core\Mail\MailPriority;
-use ADCT\ParishIntake\Core\Mail\MailQueueEnqueueResult;
-use ADCT\ParishIntake\Core\Mail\MailQueueStatus;
-use ADCT\ParishIntake\Core\Mail\OutboundEmail;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenOutcome;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPreview;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalStatus;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
+use ADCT\ParishIntake\Infra\Mail\MailPriority;
+use ADCT\ParishIntake\Infra\Mail\MailQueueEnqueueResult;
+use ADCT\ParishIntake\Infra\Mail\MailQueueStatus;
+use ADCT\ParishIntake\Infra\Mail\OutboundEmail;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\Core\Ports\AtomicActionTokenHandlerInterface;
-use ADCT\ParishIntake\Core\Ports\ActionTokenActionHandlerInterface;
-use ADCT\ParishIntake\Core\Ports\MailerInterface;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
-use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRenewalDelivery;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
+use ADCT\ParishIntake\Infra\Tokens\AtomicActionTokenHandlerInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenActionHandlerInterface;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 
 final class ActionTokenEndpointCheck
 {
@@ -32,11 +31,11 @@ final class ActionTokenEndpointCheck
     {
         global $wpdb;
 
-        $database = new WordPressDatabaseConnection();
-        $tokenStore = new WordPressActionTokenStore($database);
+        $database = new DatabaseConnection();
+        $tokenStore = new ActionTokenStore($database);
         $clock = new ActionTokenEndpointCheckClock();
         $tokens = new ActionTokenService($tokenStore, $clock);
-        $rateLimitStore = new WordPressActionTokenRateLimitStore($database);
+        $rateLimitStore = new ActionTokenRateLimitStore($database);
         $limiter = new ActionTokenRateLimiter($rateLimitStore, $clock, wp_salt('auth'));
         $mailer = new ActionTokenEndpointCheckMailer();
         $handler = new ActionTokenEndpointCheckHandler();
@@ -46,7 +45,7 @@ final class ActionTokenEndpointCheck
             new ActionTokenRenewalService(
                 $tokens,
                 $limiter,
-                new WordPressActionTokenRenewalDelivery($mailer)
+                $mailer
             )
         );
         $check = static function (bool $condition, string $message) use ($fail): void {
@@ -131,7 +130,7 @@ final class ActionTokenEndpointCheck
             new ActionTokenRenewalService(
                 $tokens,
                 $limiter,
-                new WordPressActionTokenRenewalDelivery($mailer)
+                $mailer
             )
         );
         $recoveringBinding = new ActionTokenBinding(
@@ -368,7 +367,7 @@ final class ActionTokenEndpointCheck
         $ipRenewals = new ActionTokenRenewalService(
             $ipTokens,
             new ActionTokenRateLimiter($rateLimitStore, $ipTestClock, wp_salt('auth')),
-            new WordPressActionTokenRenewalDelivery($ipMailer)
+            $ipMailer
         );
         $ipAddress = '198.51.100.' . random_int(1, 254);
         $ipTokenRows = [];

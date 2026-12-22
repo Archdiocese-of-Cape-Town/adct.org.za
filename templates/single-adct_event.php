@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Plugin;
 
 get_header();
 
-$event = Plugin::publicEventPage()->viewCurrentPost();
+$event = Plugin::context()->publicEventPage()->viewCurrentPost();
 $poster = $event['poster'];
 $parish = $event['parish'];
 $venue = $event['venue'];

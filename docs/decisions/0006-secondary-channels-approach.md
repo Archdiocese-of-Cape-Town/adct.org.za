@@ -1,6 +1,6 @@
 # ADR 0006: Approach to secondary channels (WhatsApp, Facebook, web)
 
-- Status: Proposed. Each channel needs a research spike before it is built.
+- Status: Proposed. Each channel needs a research spike before it is built. Note (2026-12-14): the direction is taken for web feeds by [ADR 0033](0033-web-feed-sources-and-found-on-confirmation.md); Facebook and WhatsApp remain proposed, with their options and checklists in [Phase 3 channels](../phase-3-channels.md).
 - Date: 2026-09-24
 
 ## Context

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 use ADCT\ParishIntake\Core\Events\IcsCalendar;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\WordPress\Events\EventListingGeneration;
-use ADCT\ParishIntake\WordPress\Events\EventPostType;
-use ADCT\ParishIntake\WordPress\Events\PublicIcsFeed;
+use ADCT\ParishIntake\Publish\Events\EventListingGeneration;
+use ADCT\ParishIntake\Publish\Events\EventPostType;
+use ADCT\ParishIntake\Public\IcsFeed;
 
 $feedParish = $wpdb->insert($wpdb->prefix . 'adct_pi_parishes', [
     'name' => 'Fictional feed parish',
@@ -38,7 +38,7 @@ update_post_meta($feedId, 'exdates', [$feedStart->modify('+1 week')->format('Y-m
 update_post_meta($feedId, 'contact', ['email' => 'hidden@example.test']);
 wp_set_object_terms($feedId, (int) $occurrenceType->term_id, EventPostType::TAXONOMY);
 wp_update_post(['ID' => $feedId, 'post_title' => 'Fictional feed gathering']);
-$feed = new PublicIcsFeed(new SystemClock(), new EventListingGeneration(), new IcsCalendar());
+$feed = new IcsFeed(new SystemClock(), new EventListingGeneration(), new IcsCalendar());
 delete_transient('adct_pi_ics_all');
 $unfilteredCold = $feed->response();
 if (! str_contains($unfilteredCold['body'], 'Fictional feed gathering')

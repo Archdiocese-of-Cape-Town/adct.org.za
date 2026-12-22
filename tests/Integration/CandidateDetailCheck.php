@@ -2,30 +2,28 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
+use ADCT\ParishIntake\Confirm\ConfirmationComposer;
+use ADCT\ParishIntake\Confirm\ConfirmationRenderer;
+use ADCT\ParishIntake\Confirm\ConfirmationRepository;
+use ADCT\ParishIntake\Confirm\ConfirmationResendService;
 use ADCT\ParishIntake\Core\Ingestion\InboundHeaderBlockParser;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailComposer;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailRenderer;
-use ADCT\ParishIntake\Core\Mail\ConfirmationEmailResendService;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
-use ADCT\ParishIntake\WordPress\Attachments\AttachmentImageEndpoint;
-use ADCT\ParishIntake\WordPress\Attachments\OcrControl;
-use ADCT\ParishIntake\WordPress\Attachments\WordPressPreviewableImageRepository;
-use ADCT\ParishIntake\WordPress\Auth\WordPressConfirmationActionLinkProvider;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\InboundMessageRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\ParishContactRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\WordPressMailQueueRepository;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
-use ADCT\ParishIntake\WordPress\Ingestion\WordPressConfirmationEmailResendSource;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
+use ADCT\ParishIntake\Intake\InboundMessageRepository;
+use ADCT\ParishIntake\Review\Attachments\AttachmentImageEndpoint;
+use ADCT\ParishIntake\Review\Attachments\OcrControl;
+use ADCT\ParishIntake\Review\ReviewQueuePage;
+use ADCT\ParishIntake\Directory\ParishContactRepository;
+use ADCT\ParishIntake\Review\ReviewQueueRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Plugin;
 
 /**
  * Thrown from the `wp_redirect` filter to stop a handler before it calls
@@ -54,11 +52,11 @@ final class CandidateDetailCheck
         $prefix = $wpdb->prefix . 'adct_pi_';
         $date = (new DateTimeImmutable('+14 days', new DateTimeZone('Africa/Johannesburg')))->format('Y-m-d');
 
-        $db = new WordPressDatabaseConnection();
+        $db = new DatabaseConnection();
         $queue = new ReviewQueueRepository($db, new SystemClock(), new ReviewQueuePolicy(), 0.55);
         $messages = new InboundMessageRepository($db);
         $attachments = new AttachmentRepository($db);
-        $storage = new ProtectedInboundMailStorage();
+        $storage = new PrivateStorage();
         $pluginFile = 'adct-parish-intake/adct-parish-intake.php';
         // The same collaborators Plugin.php injects, so the poster panel and
         // its hand-typed-event button are built exactly as they are in
@@ -69,12 +67,12 @@ final class CandidateDetailCheck
             plugins_url('adct-pi-parser.js', $pluginFile)
         );
         $imageEndpoint = new AttachmentImageEndpoint(
-            new WordPressPreviewableImageRepository($attachments),
+            Plugin::context()->posterImages(),
             $storage
         );
         $page = new ReviewQueuePage(
             $queue,
-            Plugin::candidatePublisher(),
+            Plugin::context()->candidatePublisher(),
             new ReviewQueuePolicy(),
             $messages,
             $attachments,
@@ -1425,7 +1423,7 @@ final class CandidateDetailCheck
             // would receive describes the candidate as it is today.
             $resendPage = new ReviewQueuePage(
                 $queue,
-                Plugin::candidatePublisher(),
+                Plugin::context()->candidatePublisher(),
                 new ReviewQueuePolicy(),
                 $messages,
                 $attachments,
@@ -1745,35 +1743,32 @@ final class CandidateDetailCheck
      * against a stand-in that would only prove the stand-in works.
      */
     private static function resendService(
-        WordPressDatabaseConnection $database,
+        DatabaseConnection $database,
         ReviewQueueRepository $queue,
         InboundMessageRepository $messages,
-        ProtectedInboundMailStorage $storage
-    ): ConfirmationEmailResendService {
+        PrivateStorage $storage
+    ): ConfirmationResendService {
         $timezone = function_exists('wp_timezone')
             ? wp_timezone()
             : new DateTimeZone('Africa/Johannesburg');
         $clock = new SystemClock();
-        $mailQueue = new WordPressMailQueueRepository($database);
 
-        return new ConfirmationEmailResendService(
+        return new ConfirmationResendService(
             $clock,
-            Plugin::mailer(),
-            new ConfirmationEmailComposer(
-                new ActionTokenService(new WordPressActionTokenStore($database), $clock),
-                new WordPressConfirmationActionLinkProvider(),
-                new ConfirmationEmailRenderer()
+            Plugin::context()->mailer(),
+            new ConfirmationComposer(
+                new ActionTokenService(new ActionTokenStore($database), $clock),
+                new ConfirmationRenderer()
             ),
-            $mailQueue,
-            new WordPressConfirmationEmailResendSource(
+            new MailQueueRepository($database),
+            new ConfirmationRepository(
                 $database,
-                $queue,
                 new ParishContactRepository($database),
                 $storage,
                 new InboundHeaderBlockParser(),
-                $timezone
-            ),
-            $timezone
+                $timezone,
+                static fn (): ReviewQueueRepository => $queue
+            )
         );
     }
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Parsing;
 
-use ADCT\ParishIntake\Core\Ocr\OcrTextEnrichmentService;
+use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Parsing\Contracts\StageInterface;
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Parsing\ParseContext;
@@ -81,7 +81,7 @@ final class PipelineContextTest extends TestCase
          */
         public function testOcrTextMarksBlocksFromTheOcrHeadingOnwards(): void
         {
-            $heading = OcrTextEnrichmentService::SECTION_HEADING;
+            $heading = OcrExtractionResult::SECTION_HEADING;
             $stage = new class implements StageInterface {
                 public function process(Message $message, ParseResult $result, ParseContext $context): ParseResult
                 {

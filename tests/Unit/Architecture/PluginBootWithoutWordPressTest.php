@@ -8,7 +8,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The release build loads the plugin under bare PHP, with no WordPress present
- * (scripts/check-release-bootstrap.php). Plugin::boot() must survive that.
+ * (scripts/check-release-bootstrap.php). Plugin::boot() must survive that, and
+ * so must building every Context service the boot-time hooks need.
  *
  * A confidence setting read during construction once called get_option()
  * unguarded and made the release zip unbuildable, while every unit test stayed
@@ -38,7 +39,18 @@ final class PluginBootWithoutWordPressTest extends TestCase
         {
         }
 
-        ADCT\ParishIntake\WordPress\Plugin::boot($argv[1] . '/adct-parish-intake.php');
+        ADCT\ParishIntake\Plugin::boot($argv[1] . '/adct-parish-intake.php');
+
+        // Services are lazy, so build them all, except the getters that need
+        // plugins_url() or $wpdb and are only built from a hook.
+        $needsWordPress = ADCT\ParishIntake\Context::NEEDS_WORDPRESS;
+        $context = ADCT\ParishIntake\Plugin::context();
+        foreach ((new ReflectionClass($context))->getMethods(ReflectionMethod::IS_PUBLIC) as $getter) {
+            if (! $getter->isStatic() && ! $getter->isConstructor() && $getter->getNumberOfParameters() === 0
+                && ! in_array($getter->getName(), $needsWordPress, true)) {
+                $getter->invoke($context);
+            }
+        }
 
         // Reaching here means no unguarded WordPress call was made.
         fwrite(STDOUT, "BOOTED\n");

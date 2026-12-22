@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use ADCT\ParishIntake\Core\Auth\Capabilities;
-use ADCT\ParishIntake\Core\Jobs\JobState;
-use ADCT\ParishIntake\WordPress\Jobs\WordPressJobStateStore;
+use ADCT\ParishIntake\Infra\Jobs\JobState;
+use ADCT\ParishIntake\Infra\Jobs\JobStateStore;
 
 $healthSlug = 'adct-parish-intake-health';
 $healthItems = array_values(array_filter(
@@ -19,7 +19,7 @@ if (has_action('admin_post_adct_pi_health_check_now') === false) {
 }
 
 $healthHook = get_plugin_page_hookname($healthSlug, 'adct-parish-intake');
-$store = new WordPressJobStateStore();
+$store = new JobStateStore();
 $previous = $store->load('framework_heartbeat');
 $store->save('framework_heartbeat', new JobState(
     lastRunAt: new DateTimeImmutable('2026-09-25T10:00:00+02:00'),

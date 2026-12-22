@@ -1,6 +1,6 @@
 # ADR 0025: Promotion is explicit, and the media-library copy is the source material
 
-- Status: Proposed
+- Status: Accepted — implemented; see `src/Publish/SourceMaterialStore.php`
 - Date: 2026-10-19
 - Issue: [#172](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/172)
 - Related: [ADR 0017](0017-library-first-protocol-and-format-handling.md), [ADR 0018](0018-client-side-ocr-for-image-posters.md), [ADR 0016](0016-pre-release-schema-changes.md)
@@ -24,7 +24,7 @@ nothing at all.
 
 The public single-event page has been rendering a poster all along, through
 `has_post_thumbnail()` and a `<figure class="adct-event__poster">` in
-`templates/single-adct_event.php`, and `PublicEventPage::jsonLd()` has been
+`templates/single-adct_event.php`, and `Public\EventPage::jsonLd()` has been
 emitting an `image` property from the same place. **That path has always been
 empty**, because nothing in the plugin ever set a featured image. So the gap is
 not a new feature bolted onto a template; it is a template waiting for a
@@ -107,7 +107,7 @@ that nobody had to justify at the time.
    the acting user, the event and the attachment. No promotion means no row and
    no audit trail, which is what makes the POPIA answer possible.
 9. **The filesystem copy stays outside the publish transaction.**
-   `WordPressPublicationStore::publish()` wraps its work in `START TRANSACTION`
+   `PublicationStore::publish()` wraps its work in `START TRANSACTION`
    / `COMMIT`; `wp_handle_sideload()` performs file I/O that a rollback cannot
    undo. Only the `post_parent` re-parenting folds into the existing
    transaction. A failed promotion leaves the event published with no source
@@ -120,7 +120,7 @@ that nobody had to justify at the time.
 11. **A media-library copy is exempt from intake retention.** The retention
     window exists because an inbox is ephemeral. A promoted copy is not: it is a
     site asset on a public page. Retention cannot reach it, and this is
-    structural rather than a flag — `ProtectedInboundMailStorage` accepts exactly
+    structural rather than a flag — `PrivateStorage` accepts exactly
     one shape of name (64 hex characters plus a known extension), the copy is
     named `adct-source-…`, and it lives in the uploads directory rather than the
     private inbound one. Deleting a parish's email after the window must not
@@ -178,3 +178,5 @@ that nobody had to justify at the time.
   rejected flag: it makes a publication policy reachable from a settings screen
   by anyone who gets there, and it gives the audit trail no way to say who
   decided.
+
+Note (2026-12, lean rewrite): there is no separate `PromotionDecision` port in the code. `CandidatePublisher` has no promotion path at all, and the copy is made only by `Publish\SourceMaterialStore`, reached from the two `admin_post_` handlers. `PostParent` above means the `post_parent` field.

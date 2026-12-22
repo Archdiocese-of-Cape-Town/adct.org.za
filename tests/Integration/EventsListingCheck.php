@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use ADCT\ParishIntake\WordPress\Events\EventPostType;
+use ADCT\ParishIntake\Publish\Events\EventPostType;
 
 $listingPreviousUser = get_current_user_id();
 wp_set_current_user(0);

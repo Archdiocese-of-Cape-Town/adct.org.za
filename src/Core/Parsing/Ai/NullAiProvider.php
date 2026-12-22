@@ -22,4 +22,9 @@ final class NullAiProvider implements AiProviderInterface
     {
         return [];
     }
+
+    public function model(): ?string
+    {
+        return null;
+    }
 }

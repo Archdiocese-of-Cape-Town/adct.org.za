@@ -115,6 +115,7 @@
             if (fallback) {
                 var field = fallback.querySelector('input[name="adct_suburb"]');
                 if (field) {
+                    field.disabled = false;
                     field.focus();
                 }
             }

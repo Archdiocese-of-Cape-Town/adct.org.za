@@ -22,12 +22,13 @@ Test inputs for the parsing pipeline.
 |---|---|---|
 | `emails/<name>.eml` + `emails/<name>.expected.json` | The golden event-parsing corpus | `tests/Unit/Parsing/EmailFixtureCorpusTest.php` |
 | `inbound-mail/<name>.eml` + `.expected.json` | Header-signal screening (bounces, no-reply, out-of-office, spoofed auth results) | `tests/Unit/Mail/RawMessageInspectorTest.php` |
-| `pdfs/*.pdf` | Re-created PDFs for text extraction and column ordering | `tests/Unit/WordPress/Pdf/PrinsFrankPdfTextExtractorTest.php` |
+| `pdfs/*.pdf` | Re-created PDFs for text extraction and column ordering | `tests/Unit/Intake/Pdf/PrinsFrankPdfTextExtractorTest.php` |
 | `posters/` | A re-created image-only poster PNG, the email carrying it, and a recorded OCR reply | `tests/Unit/Ocr/OcrPosterFixtureReplayTest.php` |
 | `directory.json` | Shared invented parish/venue/sender directory | many directory-resolution fixtures |
 | `change-notice-directory.json` | Directory used by cancellation/postponement fixtures | `cancellation`, `postponement` |
-| `confirmation-email/` | Local HTML/plain-text snapshots of the submitter preview | `ConfirmationEmailRendererTest` |
+| `confirmation-email/` | Local HTML/plain-text snapshots of the submitter preview | `ConfirmationRendererTest` |
 | `matching/notices.json` | Repeat-matching scenarios | `EventNoticeMatcherTest` |
+| `hook-registrations.txt` | Every WordPress hook the plugin registers at boot, in run order | `tests/Unit/Architecture/HookRegistrationTest.php` |
 | `pdfs/generate.php` | Regenerates the committed PDFs | run by hand: `php tests/fixtures/pdfs/generate.php` |
 | `posters/generate.php` | Regenerates the committed poster PNG | run by hand: `php tests/fixtures/posters/generate.php` |
 

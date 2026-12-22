@@ -1,6 +1,6 @@
 # ADR 0017: Library-first protocol and format handling
 
-- Status: Accepted
+- Status: Accepted; the IMAP replacement is ADR 0027, the HTML tokenizer is not yet replaced
 - Date: 2026-09-30
 - Supersedes: 0013; the HTML tokenizer choice in 0012
 

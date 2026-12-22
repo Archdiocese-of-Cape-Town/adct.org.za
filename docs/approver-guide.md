@@ -39,6 +39,21 @@ identity: check the address and heed any unknown-sender or reported DMARC
 warnings on the decision page before approving. A name that only repeats the
 address is shown as no separate name.
 
+## Fields filled in by AI
+
+Sometimes the computer cannot read a detail from the parish's email, and an
+AI service is asked to fill it in. A detail filled in this way is marked
+**(filled in by AI, please check)** in the email and on the page that opens,
+and the review screens list them ("Filled in by AI, not read by the parser:
+Date, Venue") and mark them in yellow.
+
+Check a marked detail against the parish's original notice before you
+approve. The AI can guess wrong. If you correct it, the mark goes away.
+
+An event whose title, date, time or place was filled in by AI is **never
+published without a person approving it**, even where a parish's changes
+would otherwise go live on their own. It always comes to you.
+
 ## Correcting an event before approving it
 
 **Edit** opens a form with the title, date, time and description. You can
@@ -125,4 +140,83 @@ If you have a WordPress login, you can work without email at all.
 
 The WordPress queue is always open. The email link is the short way in.
 
+## Changes and cancellations sent from My events
+
+A verified parish contact's **change or cancellation** of an event that is
+already published goes live straight away. That is so whether they use their
+**My events** page or email it and confirm the preview. You get a change
+notice (one by one or in your daily digest) with **Revert** and **Unpublish**
+links. If the change is wrong, press **Revert**.
+
+New events from **My events** arrive in your queue under **Awaiting
+approval** like any other event. They have already been confirmed by the
+person who sent them, so they never wait for an emailed preview. Some changes
+still come to the queue too, for example when the sender is not verified or
+an AI service filled in the date. A line under the title says what is asked:
+
+- *A change to published event #N.* The event is already live. Approving
+  publishes the change; until then the old details stay on the events page.
+- *A cancellation of published event #N; approving it marks the event
+  cancelled.* Approving marks the event **Cancelled** on the events page and
+  in calendars. Rejecting leaves it as it is.
+- *Sent from My events by* the address of the person who sent it.
+
+Only new events get an approval email. Changes and cancellations that need
+your approval are in the queue, and later in the reminder email, which for these offers only
+**Reject** (Approve and Edit work for new events only), so open the queue to
+approve or edit them.
+Approve, reject and **Edit before deciding** work as for any other event. An
+event can have only one change waiting at a time.
+
+You sign in to the approval queue page by link (no password). Your session
+lasts 30 days; after that, ask for a new link from the same page.
+
 See [Operator guide](operator-guide.md) for the full operating instructions.
+## Events from a calendar or a PDF
+
+Some events are read from a calendar (such as the archdiocese's Google
+Calendar) or from a parish's monthly PDF programme. Nobody has confirmed
+these, so check them as carefully as an email from someone you do not know.
+A line under the title says where they came from:
+
+- *From calendar source #N; nobody has confirmed it.*
+- *Read from PDF source #N; nobody has confirmed it.*
+
+New events from a calendar or PDF get the usual email notice and digest.
+When the calendar later changes or cancels an event that is already live,
+that arrives in the queue as *A change to published event #N* or *A
+cancellation of published event #N*. (If staff marked the parish's calendar
+as trusted, it goes live at once and you get a change notice.) Approve
+it to update or cancel the live event; reject it to leave the event as it is.
+A change or cancellation only alters what it states: the live event's venue,
+contact, featured flag, description and the rest are kept. A cancellation
+changes nothing but the status, and a postponement only the date and time.
+A repeating event that the events page cannot store comes with its dates for
+the next few months listed, and a note asking you to check them.
+
+## Events found on a parish website
+
+Some parishes' websites are watched for events ([Phase 3 channels](phase-3-channels.md)).
+When one is found, the parish is first asked by email "Found on …: publish
+it?". Only events the parish said **Yes** to reach you, marked *Found on web
+feed source #N; the parish confirmed it (address).* The parish's yes is a
+confirmation, not an approval: check and approve it as you would an email
+from that parish. If the parish could not be asked (nobody verified to ask),
+the line says *nobody has confirmed it*; check it as carefully as an email
+from someone you do not know. An event the parish already sent by email, on
+My events or in a calendar is not queued a second time; the candidate's
+history shows **Web feed item linked to an existing event** instead.
+
+## Events the parish corrected by replying
+
+A parish can reply to its preview email to correct the date, time or place
+before it confirms. The parish then confirms the updated preview, so what
+reaches you is what the parish last saw. The event's history on the candidate
+page shows a **Submitter replied with changes** entry listing the fields that
+changed. A reply never confirms or publishes anything on its own. An updated
+preview, like a preview a reviewer resends, shows one event and so has no
+**Confirm all** button; the parish's confirmation covers only what it saw.
+
+Events a parish never confirms are not sent to you. After a reminder they
+expire (10 days by default) and are listed, read-only, under **Expired** in the
+review queue.

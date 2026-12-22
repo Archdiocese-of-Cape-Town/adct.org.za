@@ -1,46 +1,89 @@
-<?php
-
-declare(strict_types=1);
-
-/**
- * Stand-ins for the WordPress capability and user surface: current_user_can(),
- * user_can(), get_users(), get_userdata(), the user-meta pair, and the WP_User
- * object and current-user accessor that guards type-check against.
- *
- * These were in WordPressStubs.php, which mixed them with escaping, admin
- * hooks, nonce helpers and asset URLs. Two capabilities and a user object do
- * not belong in the same file as esc_html() and wp_enqueue_style(): a change
- * to an escaping stub then lands in the same diff as a change to a capability
- * guard, and every merge that touches one has to resolve the other. They are
- * separate here because they answer a different question — not "how is this
- * string rendered" but "is this user allowed to do this".
- *
- * The split is a move, not a rewrite. Every body below is byte-for-byte what
- * WordPressStubs.php declared, and WordPressStubSurfaceTest pins both files, so
- * a later edit has to state which surface it changed.
- *
- * Two of these are load-order sensitive and therefore live here, required by
- * the tests that need them, rather than in a test file. Admin
- * \current_user_can() and Approval \current_user_can() each had a competing
- * copy declared in a test, and whichever file PHPUnit included first won —
- * which silently gave one suite another's behaviour and made a capability gate
- * untestable. One declaration per namespace settles that for every consumer.
- *
- * Drive them through these globals:
- *
- *     $GLOBALS['adct_test_current_user']      \WP_User              acting user
- *     $GLOBALS['adct_test_current_user_id']   int                   acting user id
- *     $GLOBALS['adct_test_wp_caps']           user id => list<string>
- *     $GLOBALS['adct_test_wp_users']          user id => \WP_User
- *     $GLOBALS['adct_test_wp_meta']           user id => key => value
- *     $GLOBALS['adct_test_wp_meta_fails']     keys whose write reports
- *                                             success and stores nothing
- *
- * adct_test_wp_caps is deliberately keyed per user rather than kept as one flat
- * list: the guards worth testing are the ones where an entitlement is granted
- * to one reviewer and withheld from another in the same test, which a flat
- * list cannot express.
- */
+<?php
+
+
+
+declare(strict_types=1);
+
+
+
+/**
+
+ * Stand-ins for the WordPress capability and user surface: current_user_can(),
+
+ * user_can(), get_users(), get_userdata(), the user-meta pair, and the WP_User
+
+ * object and current-user accessor that guards type-check against.
+
+ *
+
+ * These were in WordPressStubs.php, which mixed them with escaping, admin
+
+ * hooks, nonce helpers and asset URLs. Two capabilities and a user object do
+
+ * not belong in the same file as esc_html() and wp_enqueue_style(): a change
+
+ * to an escaping stub then lands in the same diff as a change to a capability
+
+ * guard, and every merge that touches one has to resolve the other. They are
+
+ * separate here because they answer a different question — not "how is this
+
+ * string rendered" but "is this user allowed to do this".
+
+ *
+
+ * The split is a move, not a rewrite. Every body below is byte-for-byte what
+
+ * WordPressStubs.php declared, and WordPressStubSurfaceTest pins both files, so
+
+ * a later edit has to state which surface it changed.
+
+ *
+
+ * Two of these are load-order sensitive and therefore live here, required by
+
+ * the tests that need them, rather than in a test file. Admin
+
+ * \current_user_can() and Approval \current_user_can() each had a competing
+
+ * copy declared in a test, and whichever file PHPUnit included first won —
+
+ * which silently gave one suite another's behaviour and made a capability gate
+
+ * untestable. One declaration per namespace settles that for every consumer.
+
+ *
+
+ * Drive them through these globals:
+
+ *
+
+ *     $GLOBALS['adct_test_current_user']      \WP_User              acting user
+
+ *     $GLOBALS['adct_test_current_user_id']   int                   acting user id
+
+ *     $GLOBALS['adct_test_wp_caps']           user id => list<string>
+
+ *     $GLOBALS['adct_test_wp_users']          user id => \WP_User
+
+ *     $GLOBALS['adct_test_wp_meta']           user id => key => value
+
+ *     $GLOBALS['adct_test_wp_meta_fails']     keys whose write reports
+
+ *                                             success and stores nothing
+
+ *
+
+ * adct_test_wp_caps is deliberately keyed per user rather than kept as one flat
+
+ * list: the guards worth testing are the ones where an entitlement is granted
+
+ * to one reviewer and withheld from another in the same test, which a flat
+
+ * list cannot express.
+
+ */
+
 namespace {
 
         if (! class_exists('WP_User', false)) {
@@ -52,6 +95,10 @@ namespace {
                 public int $ID = 0;
                 public string $user_email = '';
                 public int $user_status = 0;
+                /** @var list<string> */
+                public array $roles = [];
+                /** @var array<string, bool> */
+                public array $caps = [];
 
                 public function __construct(int $id, string $email, int $userStatus = 0)
                 {
@@ -72,9 +119,9 @@ namespace {
 
 }
 
-namespace ADCT\ParishIntake\WordPress\Admin {
+namespace ADCT\ParishIntake\Tests\Doubles\Admin {
 
-        if (! function_exists('ADCT\ParishIntake\WordPress\Admin\current_user_can')) {
+        if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\current_user_can')) {
             /**
              * Driven through a global, so a test can decide exactly what the user
              * holds. ParserPageTest declares its own copy that always returned true;
@@ -90,8 +137,8 @@ namespace ADCT\ParishIntake\WordPress\Admin {
 
 }
 
-namespace ADCT\ParishIntake\WordPress\Approval {
-        if (! function_exists('ADCT\ParishIntake\WordPress\Approval\current_user_can')) {
+namespace ADCT\ParishIntake\Review\Approval {
+        if (! function_exists('ADCT\ParishIntake\Review\Approval\current_user_can')) {
             /**
              * The *acting* user's own capability, as WordPress decides it from the
              * current user rather than from a target. Distinct from user_can()
@@ -116,7 +163,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
 
 
-        if (! function_exists('ADCT\ParishIntake\WordPress\Approval\get_users')) {
+        if (! function_exists('ADCT\ParishIntake\Review\Approval\get_users')) {
             /**
              * Answers the 'capability' => REVIEW query ApprovalRecipients opens
              * with. Real get_users() filters on the capability server-side; this
@@ -152,7 +199,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
 
 
-        if (! function_exists('ADCT\ParishIntake\WordPress\Approval\get_userdata')) {
+        if (! function_exists('ADCT\ParishIntake\Review\Approval\get_userdata')) {
             function get_userdata(int $userId): ?\WP_User
             {
                 return ($GLOBALS['adct_test_wp_users'] ?? [])[$userId] ?? null;
@@ -160,7 +207,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
 
 
-        if (! function_exists('ADCT\ParishIntake\WordPress\Approval\user_can')) {
+        if (! function_exists('ADCT\ParishIntake\Review\Approval\user_can')) {
             /**
              * Accepts a user object or a bare ID, because production does both:
              * ApprovalRecipients and ConfirmationDecisionHandler pass the object
@@ -182,7 +229,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
 
 
-        if (! function_exists('ADCT\ParishIntake\WordPress\Approval\get_user_meta')) {
+        if (! function_exists('ADCT\ParishIntake\Review\Approval\get_user_meta')) {
             function get_user_meta(int $userId, string $key, bool $single = false): string
             {
                 return (string) ($GLOBALS['adct_test_wp_meta'][$userId][$key] ?? '');
@@ -190,7 +237,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
 
 
-        if (! function_exists('ADCT\ParishIntake\WordPress\Approval\update_user_meta')) {
+        if (! function_exists('ADCT\ParishIntake\Review\Approval\update_user_meta')) {
             /**
              * Writes to the same global get_user_meta() reads, so a test can assert
              * what persisted without a database.
