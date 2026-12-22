@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use ADCT\ParishIntake\Core\Parsing\Input\Message;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
-use ADCT\ParishIntake\WordPress\Events\EventPostType;
-use ADCT\ParishIntake\WordPress\Events\EventTypeKeywords;
+use ADCT\ParishIntake\Publish\Events\EventPostType;
+use ADCT\ParishIntake\Publish\Events\EventTypeKeywords;
 
 final class EventTypeCheck
 {

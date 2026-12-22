@@ -206,8 +206,9 @@ final class ParishDataValidator
             return null;
         }
 
-        if (! ctype_digit($value) || (int) $value < 1 || (int) $value > 65535) {
-            $errors[] = 'Expected cadence must be a whole number from 1 to 65535 days.';
+        // ADR 0030: blank uses the site default; 0 means the parish is not monitored.
+        if (! ctype_digit($value) || (int) $value > 65535) {
+            $errors[] = 'Expected cadence must be a whole number from 0 to 65535 days.';
 
             return null;
         }

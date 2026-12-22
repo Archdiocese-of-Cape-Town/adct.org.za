@@ -240,4 +240,41 @@ final class CandidateFieldSetTest extends TestCase
         self::assertSame('scheduled', $inputs->statusFlag);
         self::assertSame('none', $inputs->recurrencePreset);
     }
+
+    /** ADR 0028: a portal change starts from the live event's meta, and an untyped event keeps an empty type. */
+    public function testFromEventMapsPublishedMetaToCandidateFields(): void
+    {
+        [$fields, $recurrence] = CandidateFieldSet::fromEvent('Fixture retreat', 'Bring lunch.', [
+            'parish_id' => '4',
+            'venue_id' => '',
+            'start_local' => '2026-10-12T09:00',
+            'end_local' => '2026-10-13T16:00',
+            'all_day' => '',
+            'rrule' => 'FREQ=WEEKLY;BYDAY=MO',
+            'exdates' => ['2026-10-19T09:00'],
+            'featured' => '1',
+            'status_flag' => 'postponed',
+            'contact' => ['name' => 'Fixture Office', 'email' => 'office@example.test', 'phone' => ''],
+        ], null);
+
+        self::assertSame('Fixture retreat', $fields['title']);
+        self::assertSame('', $fields['event_type']);
+        self::assertSame('2026-10-12', $fields['event_date']);
+        self::assertSame('09:00', $fields['event_time']);
+        self::assertSame('2026-10-13', $fields['event_end_date']);
+        self::assertSame('16:00', $fields['event_end_time']);
+        self::assertSame(4, $fields['parish_id']);
+        self::assertArrayNotHasKey('venue_id', $fields);
+        self::assertSame(['2026-10-19T09:00'], $fields['exdates']);
+        self::assertTrue($fields['featured']);
+        self::assertSame('postponed', $fields['status_flag']);
+        self::assertSame('Fixture Office', $fields['contact']['name']);
+        self::assertSame(['rrule' => 'FREQ=WEEKLY;BYDAY=MO'], $recurrence);
+
+        [$allDay, $none] = CandidateFieldSet::fromEvent('Fete', '', ['start_local' => '2026-10-12T00:00', 'all_day' => '1'], 'fete');
+        self::assertTrue($allDay['all_day']);
+        self::assertArrayNotHasKey('event_time', $allDay);
+        self::assertSame('fete', $allDay['event_type']);
+        self::assertSame([], $none);
+    }
 }

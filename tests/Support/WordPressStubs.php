@@ -27,23 +27,125 @@ declare(strict_types=1);
  * approver email shows up as a failing expectation instead of passing silently.
  */
 
-namespace ADCT\ParishIntake\WordPress\Auth {
+namespace ADCT\ParishIntake\Tests\Doubles\Auth {
 
     /**
      * Stand-ins so ActionTokenEndpoint::urlForToken() can build links in a
      * test without a WordPress runtime.
      */
-    if (! function_exists('ADCT\ParishIntake\WordPress\Auth\home_url')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\home_url')) {
         function home_url(string $path = ''): string
         {
             return 'https://adct.example.test' . $path;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Auth\add_query_arg')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\add_query_arg')) {
         function add_query_arg(string $key, string $value, string $url): string
         {
             return $url . (str_contains($url, '?') ? '&' : '?') . $key . '=' . rawurlencode($value);
+        }
+    }
+}
+
+namespace ADCT\ParishIntake\Infra\Tokens {
+
+    /*
+     * The token endpoint's WordPress calls forward to the Tests\Doubles\Auth doubles the handler tests declare
+     * (falling back to the global function), so one set of doubles serves both namespaces.
+     */
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\home_url')) {
+        function home_url(string $path = ''): string
+        {
+            return \ADCT\ParishIntake\Tests\Doubles\Auth\home_url($path);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\add_query_arg')) {
+        function add_query_arg(string $key, string $value, string $url): string
+        {
+            return \ADCT\ParishIntake\Tests\Doubles\Auth\add_query_arg($key, $value, $url);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\__')) {
+        function __(string $text, string $domain = 'default'): string
+        {
+            return function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\__')
+                ? \ADCT\ParishIntake\Tests\Doubles\Auth\__($text, $domain)
+                : \__($text, $domain);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\esc_html__')) {
+        function esc_html__(string $text, string $domain = 'default'): string
+        {
+            return function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\esc_html__')
+                ? \ADCT\ParishIntake\Tests\Doubles\Auth\esc_html__($text, $domain)
+                : \esc_html__($text, $domain);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\esc_html')) {
+        function esc_html(mixed $text): string
+        {
+            return function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\esc_html')
+                ? \ADCT\ParishIntake\Tests\Doubles\Auth\esc_html($text)
+                : \esc_html((string) $text);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\esc_attr')) {
+        function esc_attr(mixed $text): string
+        {
+            return function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\esc_attr')
+                ? \ADCT\ParishIntake\Tests\Doubles\Auth\esc_attr($text)
+                : \esc_attr((string) $text);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\esc_url')) {
+        function esc_url(mixed $url): string
+        {
+            return function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\esc_url')
+                ? \ADCT\ParishIntake\Tests\Doubles\Auth\esc_url($url)
+                : \esc_url((string) $url);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\esc_textarea')) {
+        function esc_textarea(mixed $text): string
+        {
+            return function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\esc_textarea')
+                ? \ADCT\ParishIntake\Tests\Doubles\Auth\esc_textarea($text)
+                : \esc_textarea((string) $text);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\wp_create_nonce')) {
+        function wp_create_nonce(string $action): string
+        {
+            return function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\wp_create_nonce')
+                ? \ADCT\ParishIntake\Tests\Doubles\Auth\wp_create_nonce($action)
+                : \wp_create_nonce($action);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\wp_verify_nonce')) {
+        function wp_verify_nonce(string $nonce, string $action): string|int|false
+        {
+            return function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\wp_verify_nonce')
+                ? \ADCT\ParishIntake\Tests\Doubles\Auth\wp_verify_nonce($nonce, $action)
+                : \wp_verify_nonce($nonce, $action);
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Infra\Tokens\error_log')) {
+        function error_log(string $message): bool
+        {
+            return function_exists('ADCT\ParishIntake\Tests\Doubles\Auth\error_log')
+                ? \ADCT\ParishIntake\Tests\Doubles\Auth\error_log($message)
+                : \error_log($message);
         }
     }
 }
@@ -53,7 +155,7 @@ namespace {
     if (! class_exists('WP_Screen', false)) {
         /**
          * Stand-in for the WordPress screen object, in the global namespace
-         * because that is where the real one lives and where WordPressHelp's
+         * because that is where the real one lives and where AdminHelp's
          * type hint and instanceof check look for it.
          *
          * add_help_tab() stores the tab instead of rendering it, exactly as the
@@ -230,16 +332,16 @@ namespace {
     }
 }
 
-namespace ADCT\ParishIntake\WordPress\Admin {
+namespace ADCT\ParishIntake\Tests\Doubles\Admin {
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\get_current_screen')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\get_current_screen')) {
         function get_current_screen(): ?\WP_Screen
         {
             return $GLOBALS['adct_test_wp_screen'] ?? null;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\add_action')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\add_action')) {
         /**
          * Records the hook rather than firing it, so a test can assert that
          * registration happened, exactly once, on the right hook.
@@ -252,28 +354,28 @@ namespace ADCT\ParishIntake\WordPress\Admin {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\__')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\__')) {
         function __(string $text, string $domain = 'default'): string
         {
             return $text;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\esc_html__')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\esc_html__')) {
         function esc_html__(string $text, string $domain = 'default'): string
         {
             return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\admin_url')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\admin_url')) {
         function admin_url(string $path = ''): string
         {
             return 'https://adct.example.test/wp-admin/' . ltrim($path, '/');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\add_query_arg')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\add_query_arg')) {
         /**
          * The array form, as WordPress takes it. The Auth namespace above takes
          * the (key, value, url) form instead, matching what each caller uses.
@@ -298,7 +400,7 @@ namespace ADCT\ParishIntake\WordPress\Admin {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\is_admin')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\is_admin')) {
         /**
          * Driven through a global so a test can assert that an asset enqueue
          * declines to run outside wp-admin. Defaulted to false, so a test that
@@ -310,7 +412,7 @@ namespace ADCT\ParishIntake\WordPress\Admin {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\wp_die')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\wp_die')) {
         /**
          * Ends the request by throwing instead, so a test can assert the status
          * code a guard chose. Every caller in this plugin passes a response
@@ -322,14 +424,14 @@ namespace ADCT\ParishIntake\WordPress\Admin {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\wp_unslash')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\wp_unslash')) {
         function wp_unslash(mixed $value): mixed
         {
             return is_string($value) ? stripslashes($value) : $value;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Admin\check_admin_referer')) {
+    if (! function_exists('ADCT\ParishIntake\Tests\Doubles\Admin\check_admin_referer')) {
         /**
          * Records the action and nonce name a handler demanded, and refuses only
          * when a test says it should.
@@ -348,7 +450,7 @@ namespace ADCT\ParishIntake\WordPress\Admin {
     }
 }
 
-namespace ADCT\ParishIntake\WordPress\Approval {
+namespace ADCT\ParishIntake\Review\Approval {
 
     /**
      * Stand-ins for the WordPress functions the approval surfaces call.
@@ -366,7 +468,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
      * again in tearDown().
      */
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\wp_die')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\wp_die')) {
         /**
          * Real wp_die() ends the request, which no assertion could observe.
          * Throwing \AdctTestWpDie instead carries the response status a guard
@@ -381,7 +483,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\selected')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\selected')) {
         function selected(mixed $current, mixed $value, bool $echo = true): string
         {
             $markup = (string) $current === (string) $value ? " selected='selected'" : '';
@@ -394,7 +496,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\checked')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\checked')) {
         function checked(mixed $current, mixed $value, bool $echo = true): string
         {
             $markup = (string) $current === (string) $value ? " checked='checked'" : '';
@@ -407,7 +509,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\add_action')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\add_action')) {
         /**
          * Records the hook rather than firing it, so a test can assert that
          * registration happened on the right hook with the right callable.
@@ -420,35 +522,35 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\__')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\__')) {
         function __(string $text, string $domain = 'default'): string
         {
             return $text;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\esc_html__')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\esc_html__')) {
         function esc_html__(string $text, string $domain = 'default'): string
         {
             return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\esc_html')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\esc_html')) {
         function esc_html(mixed $value): string
         {
             return htmlspecialchars(is_string($value) ? $value : '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\wp_unslash')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\wp_unslash')) {
         function wp_unslash(mixed $value): mixed
         {
             return is_string($value) ? stripslashes($value) : $value;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\wp_nonce_field')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\wp_nonce_field')) {
         /**
          * Same contract as the global copy above, declared again in this
          * namespace because FrontEndApprovalQueueTest already declared one that
@@ -467,7 +569,7 @@ namespace ADCT\ParishIntake\WordPress\Approval {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Approval\wp_verify_nonce')) {
+    if (! function_exists('ADCT\ParishIntake\Review\Approval\wp_verify_nonce')) {
         /**
          * Answers only for the nonce minted for exactly this action, so a
          * handler that verifies the wrong action — here the one carrying the

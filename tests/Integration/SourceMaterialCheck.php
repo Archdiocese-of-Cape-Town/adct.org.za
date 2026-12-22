@@ -1,18 +1,15 @@
 <?php
 
-use ADCT\ParishIntake\Core\Audit\AuditSubjectType;
-use ADCT\ParishIntake\Core\Ports\InboundMailStorageReaderInterface;
-use ADCT\ParishIntake\Core\Publishing\SourceAttachment;
+use ADCT\ParishIntake\Ops\RetentionStore;
+use ADCT\ParishIntake\Publish\SourceAttachment;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\WordPress\Audit\WordPressActorResolver;
-use ADCT\ParishIntake\WordPress\Database\Repository\AttachmentRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Audit\AuditLogRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressRetentionStore;
-use ADCT\ParishIntake\WordPress\Ingestion\ProtectedInboundMailStorage;
-use ADCT\ParishIntake\WordPress\Publishing\WordPressEventMeta;
-use ADCT\ParishIntake\WordPress\Publishing\WordPressMediaLibraryGateway;
-use ADCT\ParishIntake\WordPress\Publishing\WordPressSourceMaterialStore;
+use ADCT\ParishIntake\Infra\Audit\ActorResolver;
+use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
+use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Publish\SourceMaterialStore;
 
 /**
  * Promotion against a real WordPress runtime (#172).
@@ -52,7 +49,7 @@ final class SourceMaterialCheck
         }
 
         $storageDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'adct-source-material-' . bin2hex(random_bytes(8));
-        $storage = new ProtectedInboundMailStorage($storageDirectory);
+        $storage = new PrivateStorage($storageDirectory);
         $eventId = 0;
         $mediaIds = [];
         $attachmentIds = [];
@@ -108,13 +105,11 @@ final class SourceMaterialCheck
                 return;
             }
 
-            $connection = new WordPressDatabaseConnection($wpdb);
-            $store = new WordPressSourceMaterialStore(
+            $connection = new DatabaseConnection($wpdb);
+            $store = new SourceMaterialStore(
                 new AttachmentRepository($connection),
                 $storage,
-                new WordPressMediaLibraryGateway(),
-                new WordPressEventMeta(),
-                new WordPressActorResolver(),
+                new ActorResolver(),
                 new AuditLogRepository($connection, new SystemClock())
             );
 
@@ -364,12 +359,10 @@ final class SourceMaterialCheck
         callable $fail,
         int $eventId,
         string $uploadsBaseDir,
-                InboundMailStorageReaderInterface $storage,
+                PrivateStorage $storage,
                 string $posterRelativePath
             ): void {
-        $meta = new WordPressEventMeta();
-
-        if ($meta->readSourceAttachmentIds($eventId) !== []) {
+        if (! in_array(get_post_meta($eventId, SourceMaterialStore::META_KEY, true), [[], ''], true)) {
             $fail('A published event recorded source material nobody promoted.');
         }
 
@@ -618,7 +611,7 @@ final class SourceMaterialCheck
      * precisely what lets the private original be reclaimed without breaking the
      * public event.
      */
-    private static function runRetentionSweep($wpdb, ProtectedInboundMailStorage $storage): void
+    private static function runRetentionSweep($wpdb, PrivateStorage $storage): void
     {
         $messages = $wpdb->prefix . 'adct_pi_inbound_messages';
         $attachments = $wpdb->prefix . 'adct_pi_attachments';
@@ -649,12 +642,11 @@ final class SourceMaterialCheck
         ]);
         $expiredAttachmentId = (int) $wpdb->insert_id;
 
-        $store = new WordPressRetentionStore(new WordPressDatabaseConnection($wpdb), $storage);
+        $store = new RetentionStore(new DatabaseConnection($wpdb), $storage);
 
-        // The same two calls the retention job makes, then a repeat to show a
-        // second sweep is safe.
-        $store->removeExpiredMessageFiles($messageId, $now);
-        $store->removeExpiredMessageFiles($messageId, $now);
+        // The call the retention job makes, then a repeat to show a second sweep is safe.
+        $store->removeMessageFiles($messageId, $now, $now);
+        $store->removeMessageFiles($messageId, $now, $now);
 
         $wpdb->delete($attachments, ['id' => $expiredAttachmentId]);
         $wpdb->delete($messages, ['id' => $messageId]);

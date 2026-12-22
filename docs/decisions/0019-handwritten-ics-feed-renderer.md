@@ -1,6 +1,6 @@
 # ADR 0019: Handwritten ICS feed renderer, validated by a test-only library
 
-- Status: Proposed
+- Status: Accepted — implemented; see `src/Core/Events/IcsCalendar.php` (sabre/vobject in `require-dev`, used by `IcsCalendarTest` and `IcsFeedTest`)
 - Date: 2026-10-02
 
 ## Context
@@ -20,3 +20,6 @@ A library is also available and useful here, but only on the test side. `sabre/v
 - RFC 5545 conformance is a property of the tests, not of the writer alone: the unit tests assert CRLF endings, 75-octet folding, escaping round-trips, control-character stripping, invalid-UTF-8 handling, `TZID`/`VALUE=DATE` parameter forms and stable `UID`s, and a sabre/vobject re-parse catches structural mistakes the assertions miss.
 - `docs/testing.md` records that the feed was additionally validated outside the plugin with Python `icalendar`.
 - Reviewers who expect a library serializer should read this record first.
+
+## Note (2026-12-14)
+[ADR 0031](0031-calendar-and-pdf-sources.md) moves `sabre/vobject` from `require-dev` to `require` (prefixed by Strauss) to *read* calendar sources. The feed writer stays handwritten as decided here; the tests still re-parse its output with the library.

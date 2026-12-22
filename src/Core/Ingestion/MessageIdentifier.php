@@ -20,4 +20,12 @@ final class MessageIdentifier
 
         return 'imap:' . $uidValidity . ':' . $uid;
     }
+
+    /** A distinct identifier for a message whose Message-ID is already used by different content. */
+    public static function withContentHash(string $externalId, string $contentHash): string
+    {
+        $identifier = $externalId . '#' . substr($contentHash, 0, 16);
+
+        return strlen($identifier) <= 191 ? $identifier : 'sha256:' . hash('sha256', $identifier);
+    }
 }

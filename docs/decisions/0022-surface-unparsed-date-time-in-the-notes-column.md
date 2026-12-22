@@ -1,6 +1,6 @@
 # ADR 0022: Surface unparsed date/time in the notes column, with no schema change
 
-- Status: Proposed
+- Status: Accepted — implemented; see `src/Core/Parsing/UnparsedDateTimeCandidate.php` and `ReviewQueuePolicy::canBulkApprove()`
 - Date: 2026-10-05
 - Issue: [#167](https://github.com/Archdiocese-of-Cape-Town/adct.org.za/issues/167)
 

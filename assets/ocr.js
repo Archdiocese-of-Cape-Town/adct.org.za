@@ -31,7 +31,11 @@
      */
     var TESSERACT_VERSION = '5.1.1';
     var CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@' + TESSERACT_VERSION + '/dist/';
+    // The WebAssembly core is its own package; tesseract.js's dist/ does not contain it.
+    var CORE_PATH = 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1';
     var LANG_PATH = 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int';
+    // Subresource integrity of tesseract.min.js at TESSERACT_VERSION; change both together.
+    var TESSERACT_INTEGRITY = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
 
     var HEADING = 'Text read from the poster image';
     var NOTICE = 'Read in your browser with Tesseract.js. Nothing was sent to the server. '
@@ -67,6 +71,8 @@
             var element = document.createElement('script');
 
             element.src = CDN + 'tesseract.min.js';
+            element.integrity = TESSERACT_INTEGRITY;
+            element.crossOrigin = 'anonymous';
             element.async = true;
 
             element.onload = function () {
@@ -94,7 +100,7 @@
                 .then(function (Tesseract) {
                     return Tesseract.createWorker('eng', 1, {
                         workerPath: CDN + 'worker.min.js',
-                        corePath: CDN,
+                        corePath: CORE_PATH,
                         langPath: LANG_PATH
                     });
                 })

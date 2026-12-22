@@ -14,20 +14,14 @@ concurrency:
 
 jobs:
   test:
-    name: PHP ${{ matrix.php }}${{ matrix.experimental && ' (advisory)' || '' }}
+    name: PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
-    # 8.5 is not a supported target yet, so its failures are reported but never block a PR.
-    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
-        # 8.2 is production (xneelo); 8.3 and 8.4 guard against host upgrades.
+        # 8.2 is production (xneelo); 8.3 and 8.4 guard against host upgrades. 8.5 is left out for now (owner
+        # decision): SimplePie, a test-only dependency, is not clean on it. Add it back once SimplePie is.
         php: ['8.2', '8.3', '8.4']
-        experimental: [false]
-        include:
-          # Advisory only: surfaces PHP 8.3+ deprecations early without gating merges.
-          - php: '8.5'
-            experimental: true
     steps:
       - uses: actions/checkout@v5
 
@@ -101,6 +95,10 @@ jobs:
       - name: Build the installable plugin zip
         run: sh scripts/build-release.sh
 
+      # The pull request preview runs on SQLite, so it can break while MySQL passes (#258).
+      - name: Open the zip in WordPress Playground
+        run: npm run test:playground
+
       - name: Run WordPress integration tests
         run: composer test:integration
 
@@ -115,9 +113,11 @@ jobs:
         ports:
           - 3025:3025
           - 3143:3143
+          - 3993:3993
     env:
       IMAP_TEST_HOST: 127.0.0.1
       IMAP_TEST_PORT: 3143
+      IMAP_TEST_TLS_PORT: 3993
       IMAP_TEST_SMTP_PORT: 3025
       IMAP_TEST_USERNAME: intake@example.test
       IMAP_POLL_TEST_USERNAME: polling@example.test
@@ -135,5 +135,5 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --no-progress
 
-      - name: Run GreenMail IMAP and connection-test integration tests
+      - name: Run GreenMail IMAP and connection-test integration tests (both IMAP clients)
         run: vendor/bin/phpunit --group greenmail tests/Integration/Imap

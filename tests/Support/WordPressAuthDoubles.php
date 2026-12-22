@@ -25,7 +25,7 @@ declare(strict_types=1);
  * a second copy is skipped rather than being a fatal redeclaration.
  */
 
-namespace ADCT\ParishIntake\WordPress\Auth {
+namespace ADCT\ParishIntake\Tests\Doubles\Auth {
 
     if (! function_exists(__NAMESPACE__ . '\\get_user_by')) {
         /**
@@ -164,7 +164,7 @@ namespace ADCT\ParishIntake\WordPress\Auth {
              * `MagicLinkLoginRequestPage::register()` calls `register_block_type()`
              * unqualified, so PHP resolves it to this. But the `function_exists()`
              * in front of that call is *also* unqualified, and so is resolved from
-             * `ADCT\ParishIntake\WordPress\Auth` — which asks about the global name.
+             * `ADCT\ParishIntake\Tests\Doubles\Auth` — which asks about the global name.
              * A test that supplied only a namespaced double would therefore have
              * skipped the block registration without failing.
              * `FrontEndApprovalQueue::register()` guards the same way.
@@ -183,6 +183,10 @@ namespace ADCT\ParishIntake\WordPress\Auth {
             public int $ID = 0;
             public string $user_email = '';
             public int $user_status = 0;
+            /** @var list<string> */
+            public array $roles = [];
+            /** @var array<string, bool> */
+            public array $caps = [];
 
             public function __construct(int $id = 0, string $email = '', int $userStatus = 0)
             {
@@ -190,6 +194,17 @@ namespace ADCT\ParishIntake\WordPress\Auth {
                 $this->user_email = $email;
                 $this->user_status = $userStatus;
             }
+        }
+    }
+}
+
+namespace ADCT\ParishIntake\Review\Approval {
+
+    if (! function_exists(__NAMESPACE__ . '\\get_user_by')) {
+        /** The same live account directory, for NotifyModeChangeHandler. Capabilities come from adct_test_wp_caps. */
+        function get_user_by(string $field, mixed $value): ?\WP_User
+        {
+            return $field === 'email' ? ($GLOBALS['adct_test_users'][strtolower(trim((string) $value))] ?? null) : null;
         }
     }
 }

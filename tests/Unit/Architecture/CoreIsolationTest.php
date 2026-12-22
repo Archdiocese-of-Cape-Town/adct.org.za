@@ -5,29 +5,22 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Tests\Unit\Architecture;
 
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
-use ADCT\ParishIntake\Core\Attachments\CandidateSourceImageResolver;
-use ADCT\ParishIntake\Core\Attachments\PreviewableImage;
-use ADCT\ParishIntake\Core\Ingestion\Imap\ImapMailbox;
-use ADCT\ParishIntake\Core\Ingestion\Imap\MailboxConnectionConfig;
-use ADCT\ParishIntake\Core\Ingestion\Imap\TransportInterface;
-use ADCT\ParishIntake\Core\Ingestion\MailboxSearchCriteria;
-use ADCT\ParishIntake\Core\Ingestion\RawMailMessage;
 use ADCT\ParishIntake\Core\Parsing\PipelineFactory;
-use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
 use ADCT\ParishIntake\Core\Ports\AiProviderInterface;
-use ADCT\ParishIntake\Core\Ports\CandidateSourceMessageInterface;
+use ADCT\ParishIntake\Core\Ports\ApprovalRouteRepositoryInterface;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Ports\DirectorySnapshotProviderInterface;
-use ADCT\ParishIntake\Core\Ports\EventRepositoryInterface;
-use ADCT\ParishIntake\Core\Ports\HttpClientInterface;
-use ADCT\ParishIntake\Core\Ports\MailerInterface;
-use ADCT\ParishIntake\Core\Ports\MailboxInterface;
-use ADCT\ParishIntake\Core\Ports\OcrProviderInterface;
-use ADCT\ParishIntake\Core\Ports\PreviewableImageRepositoryInterface;
+use ADCT\ParishIntake\Infra\Mail\MailerInterface;
+use ADCT\ParishIntake\Intake\Imap\ImapEngineMailbox;
+use ADCT\ParishIntake\Intake\Imap\MailboxConnectionConfig;
+use ADCT\ParishIntake\Intake\Imap\MailboxInterface;
+use ADCT\ParishIntake\Intake\Imap\MailboxSearchCriteria;
+use ADCT\ParishIntake\Intake\Imap\RawMailMessage;
+use ADCT\ParishIntake\Intake\Imap\StreamTransport;
+use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
-use PHPUnit\Framework\TestCase;
 use Throwable;
 
 final class CoreIsolationTest extends TestCase
@@ -95,28 +88,21 @@ final class CoreIsolationTest extends TestCase
         foreach ([
             ClockInterface::class,
             ApprovalRouteRepositoryInterface::class,
-            CandidateSourceMessageInterface::class,
-            PreviewableImageRepositoryInterface::class,
             DirectorySnapshotProviderInterface::class,
             MailboxInterface::class,
             MailerInterface::class,
-            EventRepositoryInterface::class,
             AiProviderInterface::class,
-            OcrProviderInterface::class,
-            HttpClientInterface::class,
-            TransportInterface::class,
         ] as $interface) {
             self::assertTrue(interface_exists($interface), $interface);
         }
 
+        self::assertTrue(class_exists(StreamTransport::class));
         self::assertTrue(class_exists(MailboxConnectionConfig::class));
         self::assertTrue(class_exists(MailboxSearchCriteria::class));
         self::assertTrue(class_exists(RawMailMessage::class));
-        self::assertTrue(class_exists(ImapMailbox::class));
+        self::assertTrue(class_exists(ImapEngineMailbox::class));
         self::assertTrue(class_exists(PipelineFactory::class));
         self::assertTrue(class_exists(ApprovalRouteResolver::class));
-        self::assertTrue(class_exists(PreviewableImage::class));
-        self::assertTrue(class_exists(CandidateSourceImageResolver::class));
     }
 
     public function testCoreContainsNoWordPressFunctionsClassesOrGlobals(): void
@@ -208,58 +194,10 @@ final class CoreIsolationTest extends TestCase
 
         sort($callSites, SORT_STRING);
         self::assertSame(
-            ['src/WordPress/Mail/WordPressMailDeliveryAdapter.php'],
+            ['src/Infra/Mail/MailQueue.php'],
             $callSites,
-            'All plugin wp_mail() calls must use the queue delivery adapter.'
+            'All plugin wp_mail() calls must go through the mail queue.'
         );
-    }
-
-    public function testPluginConstructorRunsWithoutWordPressLoaded(): void
-    {
-        $repositoryRoot = dirname(__DIR__, 3);
-
-        $probe = <<<'PHP'
-            <?php
-            // Mirrors scripts/check-release-bootstrap.php, minus the release-only
-            // vendor-prefixed autoloader, which does not exist in a dev checkout.
-            define('ABSPATH', __DIR__ . DIRECTORY_SEPARATOR);
-            require_once __DIR__ . '/vendor/autoload.php';
-            require_once __DIR__ . '/src/WordPress/Autoloader.php';
-            ADCT\ParishIntake\WordPress\Autoloader::register();
-            ADCT\ParishIntake\WordPress\Plugin::boot(__DIR__ . '/adct-parish-intake.php');
-            echo "constructed\n";
-            PHP;
-
-        $probePath = $repositoryRoot . DIRECTORY_SEPARATOR . 'bootstrap-probe.php';
-        file_put_contents($probePath, $probe);
-
-        try {
-            $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-            $process = proc_open(
-                [PHP_BINARY, $probePath],
-                $descriptors,
-                $pipes,
-                $repositoryRoot
-            );
-
-            self::assertIsResource($process, 'Unable to start the bootstrap probe.');
-
-            $output = (string) stream_get_contents($pipes[1]);
-            $errors = (string) stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            $exitCode = proc_close($process);
-        } finally {
-            @unlink($probePath);
-        }
-
-        self::assertSame(
-            0,
-            $exitCode,
-            "The plugin constructor called a WordPress function before WordPress was loaded."
-                . PHP_EOL . $output . $errors
-        );
-        self::assertStringContainsString('constructed', $output);
     }
 
     public function testConstructorScannerIgnoresCallsOutsideConstructors(): void
@@ -409,9 +347,9 @@ final class CoreIsolationTest extends TestCase
      * Reports WordPress functions used directly inside a `__construct()` body.
      *
      * `scripts/check-release-bootstrap.php` loads the plugin bootstrap under plain
-     * PHP, with no WordPress present, and doing so runs the plugin constructor.
-     * A WordPress call there is a fatal error, not a test-only failure, so the
-     * constructor must stay plain PHP. Anything that genuinely needs WordPress
+     * PHP, with no WordPress present, and builds every Context service, which runs
+     * the plugin's constructors. A WordPress call there is a fatal error, not a
+     * test-only failure, so constructors must stay plain PHP. Anything that genuinely needs WordPress
      * is resolved later, on first use.
      *
      * @return string[]

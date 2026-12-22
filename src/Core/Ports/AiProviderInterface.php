@@ -12,4 +12,7 @@ interface AiProviderInterface
     public function isAvailable(): bool;
 
     public function enrich(Message $message, ParseResult $result): array;
+
+    /** The model that answered, recorded on the candidate; null when the provider has none. */
+    public function model(): ?string;
 }

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
 use ADCT\ParishIntake\Core\Support\SystemClock;
-use ADCT\ParishIntake\WordPress\Admin\ReviewQueuePage;
-use ADCT\ParishIntake\WordPress\Database\Repository\ReviewQueueRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Review\ReviewQueuePage;
+use ADCT\ParishIntake\Review\ReviewQueueRepository;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Plugin;
 
 final class ReviewQueueCheck
 {
@@ -18,9 +18,9 @@ final class ReviewQueueCheck
         $stamp = gmdate('Y-m-d H:i:s');
         $date = (new DateTimeImmutable('tomorrow', new DateTimeZone('Africa/Johannesburg')))->format('Y-m-d');
         $prefix = $wpdb->prefix . 'adct_pi_';
-        $db = new WordPressDatabaseConnection();
+        $db = new DatabaseConnection();
         $queue = new ReviewQueueRepository($db, new SystemClock(), new ReviewQueuePolicy(), 0.55);
-        $page = new ReviewQueuePage($queue, Plugin::candidatePublisher());
+        $page = new ReviewQueuePage($queue, Plugin::context()->candidatePublisher());
         $inserted = [];
         $users = [];
         $check = static function (bool $condition, string $message) use ($fail): void {
@@ -156,11 +156,11 @@ final class ReviewQueueCheck
             $count = $queue->counts($reviewer->ID, $reviewer->user_email, true, $suffix);
             $check($count === [
                 'awaiting_approval' => 6, 'unknown_senders' => 2, 'low_confidence' => 1,
-                'failed' => 4, 'awaiting_submitter' => 2, 'recently_published' => 1,
+                'failed' => 3, 'awaiting_submitter' => 2, 'expired' => 1, 'recently_published' => 1,
                 'recently_decided' => 1, 'recent_changes' => 0, 'primary_approval' => 2,
             ], 'the scoped tab counts must account for each non-final state exactly once.');
             $primary = [];
-            foreach (['unknown_senders', 'low_confidence', 'failed', 'awaiting_submitter'] as $tab) {
+            foreach (['unknown_senders', 'low_confidence', 'failed', 'awaiting_submitter', 'expired'] as $tab) {
                 foreach ($queue->find($tab, $reviewer->ID, $reviewer->user_email, true, $suffix, 50, 0) as $row) {
                     $primary[] = (int) $row['id'];
                 }
@@ -494,7 +494,7 @@ final class ReviewQueueCheck
             $check($queue->decide($normal, 'approve', $dean->ID, $dean->user_email, false)
                 === 'retry', 'only the original approver may retry publication after a decision.');
             wp_set_current_user($dean->ID);
-            Plugin::candidatePublisher()->publish($normal);
+            Plugin::context()->candidatePublisher()->publish($normal);
             $check($queue->decide($normal, 'approve', $dean->ID, $dean->user_email, false)
                 === 'already_decided', 'published candidates cannot receive another decision.');
             $audit = $wpdb->get_results($wpdb->prepare(
@@ -555,7 +555,7 @@ final class ReviewQueueCheck
             ]);
             $publicationFailed = false;
             try {
-                Plugin::candidatePublisher()->publish($emailLinkRetry);
+                Plugin::context()->candidatePublisher()->publish($emailLinkRetry);
             } catch (DomainException) {
                 $publicationFailed = true;
             }
@@ -608,7 +608,7 @@ final class ReviewQueueCheck
                 'the failed event must be repairable before its publication retry.');
             $check($queue->decide($emailLinkRetry, 'approve', $dean->ID, $dean->user_email, false) === 'retry',
                 'an approved candidate retry must not record a second decision.');
-            Plugin::candidatePublisher()->publish($emailLinkRetry);
+            Plugin::context()->candidatePublisher()->publish($emailLinkRetry);
             $check($wpdb->get_var($wpdb->prepare(
                 "SELECT status FROM {$prefix}event_candidates WHERE id = %d", $emailLinkRetry
             )) === 'published', 'the assigned dean must be able to publish after repairing the failed event.');

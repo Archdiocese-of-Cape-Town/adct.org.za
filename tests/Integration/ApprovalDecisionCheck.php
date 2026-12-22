@@ -3,30 +3,29 @@
 declare(strict_types=1);
 
 use ADCT\ParishIntake\Core\Approval\ApprovalRouteResolver;
-use ADCT\ParishIntake\Core\Auth\ActionTokenBinding;
-use ADCT\ParishIntake\Core\Auth\ActionTokenHandlerRegistry;
-use ADCT\ParishIntake\Core\Auth\ActionTokenPurpose;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRateLimiter;
-use ADCT\ParishIntake\Core\Auth\ActionTokenRenewalService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenService;
-use ADCT\ParishIntake\Core\Auth\ActionTokenStatus;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenHandlerRegistry;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenPurpose;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimiter;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRenewalService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenService;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStatus;
 use ADCT\ParishIntake\Core\Ports\ClockInterface;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalNoticeJob;
-use ADCT\ParishIntake\WordPress\Approval\ApprovalRecipients;
-use ADCT\ParishIntake\WordPress\Approval\ReviewerNotificationPreference;
-use ADCT\ParishIntake\WordPress\Auth\ActionTokenEndpoint;
-use ADCT\ParishIntake\WordPress\Auth\ApprovalDecisionHandler;
-use ADCT\ParishIntake\WordPress\Auth\ApprovalEditHandler;
-use ADCT\ParishIntake\WordPress\Auth\NotifyModeChangeHandler;
-use ADCT\ParishIntake\WordPress\Auth\WordPressActionTokenRenewalDelivery;
-use ADCT\ParishIntake\WordPress\Database\Repository\ApprovalRouteRepository;
-use ADCT\ParishIntake\WordPress\Database\Repository\DeaneryApproverRepository;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenRateLimitStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressActionTokenStore;
-use ADCT\ParishIntake\WordPress\Database\WordPressDatabaseConnection;
-use ADCT\ParishIntake\WordPress\Database\WordPressMailQueueRepository;
-use ADCT\ParishIntake\WordPress\Mail\WordPressTestModeSettings;
-use ADCT\ParishIntake\WordPress\Plugin;
+use ADCT\ParishIntake\Review\Approval\ApprovalNoticeJob;
+use ADCT\ParishIntake\Review\Approval\ApprovalRecipients;
+use ADCT\ParishIntake\Review\Approval\ReviewerNotificationPreference;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenEndpoint;
+use ADCT\ParishIntake\Review\Approval\ApprovalDecisionHandler;
+use ADCT\ParishIntake\Review\Approval\ApprovalEditHandler;
+use ADCT\ParishIntake\Review\Approval\NotifyModeChangeHandler;
+use ADCT\ParishIntake\Directory\ApprovalRouteRepository;
+use ADCT\ParishIntake\Directory\DeaneryApproverRepository;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenRateLimitStore;
+use ADCT\ParishIntake\Infra\Tokens\ActionTokenStore;
+use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Infra\Mail\MailQueueRepository;
+use ADCT\ParishIntake\Infra\Mail\TestModeSettings;
+use ADCT\ParishIntake\Plugin;
 
 final class ApprovalDecisionCheck
 {
@@ -35,25 +34,25 @@ final class ApprovalDecisionCheck
         global $wpdb;
         $suffix = bin2hex(random_bytes(5));
         $base = $wpdb->prefix . 'adct_pi_';
-        $db = new WordPressDatabaseConnection();
+        $db = new DatabaseConnection();
         $clock = new ApprovalDecisionCheckClock();
-        $tokens = new ActionTokenService(new WordPressActionTokenStore($db), $clock);
+        $tokens = new ActionTokenService(new ActionTokenStore($db), $clock);
         $recipients = new ApprovalRecipients(new ApprovalRouteResolver(new ApprovalRouteRepository($db)));
-        $queue = new WordPressMailQueueRepository($db);
-        $job = new ApprovalNoticeJob($db, $recipients, $tokens, Plugin::mailer(), $queue, $clock,
+        $queue = new MailQueueRepository($db);
+        $job = new ApprovalNoticeJob($db, $recipients, $tokens, Plugin::context()->mailer(), $queue, $clock,
             new DeaneryApproverRepository($db));
         $approveHandler = new ApprovalDecisionHandler(ActionTokenPurpose::APPROVE_EVENT, $db, $recipients,
-            Plugin::candidatePublisher(), Plugin::mailer(), $clock);
+            Plugin::context()->candidatePublisher(), Plugin::context()->mailer(), $clock);
         $registry = new ActionTokenHandlerRegistry([
             $approveHandler,
             new ApprovalDecisionHandler(ActionTokenPurpose::REJECT_EVENT, $db, $recipients,
-                Plugin::candidatePublisher(), Plugin::mailer(), $clock),
+                Plugin::context()->candidatePublisher(), Plugin::context()->mailer(), $clock),
             new ApprovalEditHandler($db, $recipients, $clock),
         ]);
         $endpoint = new ActionTokenEndpoint($tokens, $registry,
             new ActionTokenRenewalService($tokens,
-                new ActionTokenRateLimiter(new WordPressActionTokenRateLimitStore($db), $clock, wp_salt('auth')),
-                new WordPressActionTokenRenewalDelivery(Plugin::mailer())
+                new ActionTokenRateLimiter(new ActionTokenRateLimitStore($db), $clock, wp_salt('auth')),
+                Plugin::context()->mailer()
             )
         );
         $check = static function (bool $valid, string $message) use ($fail): void {
@@ -69,10 +68,10 @@ final class ApprovalDecisionCheck
         };
         $now = gmdate('Y-m-d H:i:s');
         $date = (new DateTimeImmutable('+3 days', new DateTimeZone('Africa/Johannesburg')))->format('Y-m-d');
-        $oldMode = get_option(WordPressTestModeSettings::TEST_MODE_OPTION);
-        $oldAllowlist = get_option(WordPressTestModeSettings::ALLOWLIST_OPTION);
-        update_option(WordPressTestModeSettings::TEST_MODE_OPTION, WordPressTestModeSettings::MODE_ENABLED);
-        update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, ['@example.test']);
+        $oldMode = get_option(TestModeSettings::TEST_MODE_OPTION);
+        $oldAllowlist = get_option(TestModeSettings::ALLOWLIST_OPTION);
+        update_option(TestModeSettings::TEST_MODE_OPTION, TestModeSettings::MODE_ENABLED);
+        update_option(TestModeSettings::ALLOWLIST_OPTION, ['@example.test']);
         $users = [];
         $posts = [];
         $candidates = [];
@@ -586,7 +585,7 @@ final class ApprovalDecisionCheck
                 $batch[20], $deanEmail
             )) === 1, 'the next run must pick up the deferred event.');
 
-            update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, []);
+            update_option(TestModeSettings::ALLOWLIST_OPTION, []);
             $suppressed = $candidate('suppressed', $parish);
             $job->beginRun();
             $job->processNext((string) ($suppressed - 1));
@@ -602,8 +601,8 @@ final class ApprovalDecisionCheck
                 )) === 'awaiting_approval',
                 'a suppressed queue item must never be actionable.');
         } finally {
-            update_option(WordPressTestModeSettings::TEST_MODE_OPTION, $oldMode);
-            update_option(WordPressTestModeSettings::ALLOWLIST_OPTION, $oldAllowlist);
+            update_option(TestModeSettings::TEST_MODE_OPTION, $oldMode);
+            update_option(TestModeSettings::ALLOWLIST_OPTION, $oldAllowlist);
             foreach ($posts as $postId) {
                 if ($postId > 0) {
                     wp_delete_post($postId, true);

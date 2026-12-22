@@ -104,6 +104,52 @@ final class CandidateFieldSet
     }
 
     /**
+     * The candidate `fields` and `recurrence` a published event stands for, so a portal change starts from
+     * what is live rather than from a stale candidate (ADR 0028). $meta is the event's post meta.
+     *
+     * @param array<string, mixed> $meta
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    public static function fromEvent(string $title, string $description, array $meta, ?string $eventType): array
+    {
+        $allDay = in_array($meta['all_day'] ?? false, [true, 1, '1'], true);
+        [$date, $time] = self::splitLocal($meta['start_local'] ?? null);
+        [$endDate, $endTime] = self::splitLocal($meta['end_local'] ?? null);
+        // An empty type is kept as '' (what the edit form posts back), so an untouched edit changes nothing.
+        $fields = ['title' => $title, 'description' => $description, 'all_day' => $allDay, 'event_type' => trim($eventType ?? '')];
+        foreach ([
+            'event_date' => $date,
+            'event_time' => $allDay ? null : $time,
+            'event_end_date' => $endDate,
+            'event_end_time' => $allDay || $endDate === null ? null : $endTime,
+            'parish_id' => self::intOrNull(is_int($meta['parish_id'] ?? null) ? $meta['parish_id'] : self::stringValue($meta['parish_id'] ?? '')),
+            'venue_id' => self::intOrNull(is_int($meta['venue_id'] ?? null) ? $meta['venue_id'] : self::stringValue($meta['venue_id'] ?? '')),
+        ] as $key => $value) {
+            if ($value !== null) {
+                $fields[$key] = $value;
+            }
+        }
+        $fields += [
+            'exdates' => self::stringList($meta['exdates'] ?? []),
+            'rdates' => self::stringList($meta['rdates'] ?? []),
+            'featured' => in_array($meta['featured'] ?? false, [true, 1, '1'], true),
+            'status_flag' => self::statusFlagOf($meta),
+            'contact' => self::contactOf($meta['contact'] ?? null),
+        ];
+        $rrule = self::stringValue($meta['rrule'] ?? '');
+
+        return [$fields, $rrule === '' ? [] : ['rrule' => $rrule]];
+    }
+
+    /** @return array{0: ?string, 1: ?string} `2026-10-12T18:00` as date and time, or nulls */
+    private static function splitLocal(mixed $value): array
+    {
+        return is_string($value) && preg_match('/\A(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})\z/D', trim($value), $m) === 1
+            ? [$m[1], $m[2]]
+            : [null, null];
+    }
+
+    /**
      * @param array{name: string, email: string, phone: string} $contact
      */
     public function __construct(

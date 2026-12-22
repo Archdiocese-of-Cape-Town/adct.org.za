@@ -110,3 +110,14 @@
 	flex-wrap: wrap;
 	gap: 8px;
 }
+
+/* ADR 0032: fields the AI filled in. */
+.adct-pi-row-ai th,
+.adct-pi-row-ai td {
+	background-color: #fff4d6;
+}
+
+.adct-pi-ai-badge {
+	font-weight: 600;
+	color: #704f00;
+}

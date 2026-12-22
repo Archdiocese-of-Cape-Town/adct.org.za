@@ -143,7 +143,8 @@ final class CandidateEditValidator
         $recurrence = $this->mergeRecurrence($storedRecurrence, $rrule, $allDay);
         $changed = $this->changedKeys($storedFields, $storedRecurrence, $values, $recurrence);
 
-        return new CandidateEditResult($values, $recurrence, [], $changed, $inputs);
+        // ADR 0032: a value a person typed is no longer the AI's.
+        return new CandidateEditResult(AiFilledFields::without($values, $changed), $recurrence, [], $changed, $inputs);
     }
 
     /**

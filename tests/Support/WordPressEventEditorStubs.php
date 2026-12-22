@@ -119,14 +119,20 @@ namespace {
                 {
                     return $this->params[$key] ?? null;
                 }
+
+                /** @return array<string, mixed> */
+                public function get_query_params(): array
+                {
+                    return $this->params;
+                }
             }
         }
 
     }
 
-    namespace ADCT\ParishIntake\WordPress\Events {
+    namespace ADCT\ParishIntake\Publish\Events {
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\add_meta_box')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\add_meta_box')) {
             /**
              * Records what was registered instead of drawing it, so a test can ask
              * whether a box exists at all — which is the whole question the audit
@@ -153,14 +159,14 @@ namespace {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\remove_meta_box')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\remove_meta_box')) {
         function remove_meta_box(string $id, string $screen, string $context): void
         {
             $GLOBALS['adct_test_meta_boxes_removed'][] = $id;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\current_user_can')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\current_user_can')) {
             /**
              * WordPress answers 'edit_post' per post: the same reviewer may edit
              * their own draft and not someone else's published event. This stub
@@ -174,7 +180,7 @@ namespace {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\check_admin_referer')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\check_admin_referer')) {
         /**
          * Answers WordPress's real question: is the nonce *for this action*?
          *
@@ -203,7 +209,7 @@ namespace {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\wp_nonce_field')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\wp_nonce_field')) {
         /**
          * Records which nonce fields a screen rendered, so a test can assert that
          * add and remove are protected by two different fields rather than one
@@ -222,7 +228,7 @@ namespace {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\get_post_type')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\get_post_type')) {
         /**
          * Driveable per id so a test can prove that an event id pointing at some
          * other post type is refused before the capability check runs.
@@ -237,49 +243,49 @@ namespace {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\admin_url')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\admin_url')) {
         function admin_url(string $path = '', string $scheme = 'admin'): string
         {
             return 'https://example.test/wp-admin/' . ltrim($path, '/');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\wp_die')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\wp_die')) {
         function wp_die(string $message = '', string $title = '', array $args = []): never
         {
             throw new \AdctTestWpDie($message, (int) ($args['response'] ?? 500));
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\wp_safe_redirect')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\wp_safe_redirect')) {
         function wp_safe_redirect(string $location, int $status = 302, string $xRedirectBy = 'WordPress'): bool
         {
             throw new \AdctTestRedirect($location);
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\__')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\__')) {
         function __(string $text, string $domain = 'default'): string
         {
             return $text;
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\esc_html__')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\esc_html__')) {
         function esc_html__(string $text, string $domain = 'default'): string
         {
             return esc_html($text);
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\esc_html_e')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\esc_html_e')) {
         function esc_html_e(string $text, string $domain = 'default'): void
         {
             echo esc_html($text);
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\selected')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\selected')) {
         function selected(mixed $selected, mixed $current = true, bool $display = true): string
         {
             $attribute = ((string) $selected === (string) $current) ? ' selected="selected"' : '';
@@ -292,35 +298,35 @@ namespace {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\esc_html')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\esc_html')) {
         function esc_html(mixed $text): string
         {
             return htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\esc_attr')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\esc_attr')) {
         function esc_attr(mixed $text): string
         {
             return htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\esc_url')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\esc_url')) {
         function esc_url(mixed $url): string
         {
             return htmlspecialchars((string) $url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\absint')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\absint')) {
         function absint(mixed $value): int
         {
             return abs((int) $value);
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\error_log')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\error_log')) {
         /**
          * The editor logs an infrastructure failure server-side before showing the
          * publisher a generic 500. A stub that recorded nothing would let a test
@@ -336,11 +342,32 @@ namespace {
         }
     }
 
-    if (! function_exists('ADCT\ParishIntake\WordPress\Events\get_post_meta')) {
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\get_post_meta')) {
         function get_post_meta(int $postId, string $key = '', bool $single = false): mixed
         {
             return $GLOBALS['adct_publishing_meta'][$postId][$key] ?? '';
         }
     }
 
+
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\esc_textarea')) {
+        function esc_textarea(mixed $text): string
+        {
+            return htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\get_transient')) {
+        function get_transient(string $key): mixed
+        {
+            return $GLOBALS['adct_test_transients'][$key] ?? false;
+        }
+    }
+
+    if (! function_exists('ADCT\ParishIntake\Publish\Events\get_current_user_id')) {
+        function get_current_user_id(): int
+        {
+            return 9;
+        }
+    }
 }

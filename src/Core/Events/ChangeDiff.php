@@ -11,9 +11,8 @@ use DateTimeZone;
  * Turns two `adct_pi_event_changes` snapshots into the before/after summary an
  * approver reads before deciding whether to undo a change ([ADR 0008](0008-approval-by-dean-or-archdiocese-reviewer.md) point 4).
  *
- * The snapshots are written by `WordPressPublicationStore::snapshot()`,
- * `RevertChangeHandler::snapshot()` and `UnpublishEventHandler::snapshot()`, and
- * all three write the same shape:
+ * The snapshots are written by `EventTrail::snapshot()`, which the publication
+ * store and both undo handlers share, so every row has the same shape:
  *
   *     ['title' => string, 'content' => string, 'excerpt' => string,
    *      'status' => string, 'event_type_term_ids' => int[], 'featured_image_id' => int,
