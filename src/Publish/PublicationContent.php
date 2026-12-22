@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Publish;
 
+use DomainException;
+
 /**
  * The text of a published event post. Titles and descriptions come from email, calendar feeds, RSS and the
  * portal, so they are untrusted whoever approves them: WordPress only filters post fields on save for a user
@@ -20,6 +22,15 @@ final class PublicationContent
 
     public static function title(string $title, ?string $live): string
     {
-        return $live !== null && $title === $live ? $title : wp_strip_all_tags($title);
+        if ($live !== null && $title === $live) {
+            return $title;
+        }
+        $text = wp_strip_all_tags($title);
+        // WordPress saves a post with a description and no title, so a title that was only markup stops here.
+        if ($text === '') {
+            throw new DomainException('The candidate needs a title before publication.');
+        }
+
+        return $text;
     }
 }

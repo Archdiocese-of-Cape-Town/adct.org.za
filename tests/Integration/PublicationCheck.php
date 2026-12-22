@@ -89,6 +89,19 @@ final class PublicationCheck
             } catch (DomainException $expected) {
             }
 
+            // WordPress would save this post: it has a description, and the title is only empty once stripped.
+            $markup = $make('new', null, 'reviewer', '<img alt="Retreat">');
+            $posts = static fn (): int => (int) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'adct_event'");
+            $postsBefore = $posts();
+            try {
+                wp_delete_post($publisher->publish($markup), true);
+                $fail('A candidate whose title is only markup was published without a title.');
+            } catch (DomainException $expected) {
+            }
+            if ($posts() !== $postsBefore || $candidates->findById($markup)['status'] !== 'awaiting_approval') {
+                $fail('A refused markup-only title left a post or changed its candidate.');
+            }
+
             $create = $make('new', null, 'reviewer', 'Sample parish event', 'social', true);
             $stale = $make('update', null);
             $eventId = $publisher->publish($create);

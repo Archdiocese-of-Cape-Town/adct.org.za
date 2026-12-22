@@ -24,6 +24,7 @@ namespace ADCT\ParishIntake\Publish {
 
 namespace ADCT\ParishIntake\Tests\Unit\Publish {
     use ADCT\ParishIntake\Publish\PublicationContent;
+    use DomainException;
     use PHPUnit\Framework\TestCase;
 
     /**
@@ -68,6 +69,15 @@ namespace ADCT\ParishIntake\Tests\Unit\Publish {
         {
             self::assertSame('Youth Massx', PublicationContent::title('Youth Mass<script>x</script>', null));
             self::assertSame('Youth Mass', PublicationContent::title('Youth Mass', 'Youth Mass'));
+        }
+
+        public function testATitleThatIsOnlyMarkupIsRefusedInsteadOfPublishedEmpty(): void
+        {
+            self::assertSame('0', PublicationContent::title('0', null));
+
+            $this->expectException(DomainException::class);
+            $this->expectExceptionMessage('needs a title');
+            PublicationContent::title('<img alt="Retreat">', 'Live title');
         }
     }
 }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use ADCT\ParishIntake\Core\Matching\MatchReviewPolicy;
 use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Ops\RetentionStore;
 use ADCT\ParishIntake\Plugin;
@@ -54,10 +55,21 @@ final class QueueClassificationCheck
                 'fields that are not JSON' => [$contact, '[]', '{"title":', 'awaiting_approval', 'approval'],
                 'duplicate of a candidate' => [$contact, '[]', '{"title":"D1","matched_candidate_id":58}', 'duplicate', 'failed'],
                 'duplicate to resolve' => [$contact, '[]', '{"title":"D2","match_review_required":true}', 'duplicate', 'failed'],
+                // Not written today, but publication is blocked on them, so they must stay visible and keep their files.
+                'duplicate of candidate 0' => [$contact, '[]', '{"title":"D5","matched_candidate_id":0}', 'duplicate', 'failed'],
+                'duplicate of candidate null' => [$contact, '[]', '{"title":"D6","matched_candidate_id":null}', 'duplicate', 'failed'],
+                'duplicate with a text flag' => [$contact, '[]', '{"title":"D7","match_review_required":"false"}', 'duplicate', 'failed'],
+                'duplicate with a null flag' => [$contact, '[]', '{"title":"D8","match_review_required":null}', 'duplicate', 'failed'],
+                'duplicate that only quotes a key' => [$contact, '[]', $title('"matched_candidate_id":5'), 'duplicate', null],
                 'duplicate already resolved' => [$contact, '[]', '{"title":"D3","match_review_required":false}', 'duplicate', null],
                 'unchanged repeat' => [$contact, '[]', '{"title":"D4"}', 'duplicate', null],
                 'duplicate that is not JSON' => [$contact, '[]', 'match_review_required', 'duplicate', null],
             ];
+            foreach ($cases as $label => [, , $fields, $status, $tab]) {
+                $decoded = json_decode($fields, true);
+                $check($status !== 'duplicate' || ! is_array($decoded) || MatchReviewPolicy::requiresManualReview($decoded) === ($tab === 'failed'),
+                    'the publication rule disagrees with this table on: ' . $label . '.');
+            }
             $expected = [];
             $messages = [];
             $candidates = [];
@@ -99,7 +111,7 @@ final class QueueClassificationCheck
             $store = new RetentionStore(new DatabaseConnection(), Plugin::context()->storage());
             $expired = $store->expiredMessageIds(min($messages) - 1, $now, $now, 100);
             $kept = array_keys(array_diff(array_intersect_key($messages, array_filter($cases, static fn (array $case): bool => $case[3] === 'duplicate')), $expired));
-            $check($kept === ['duplicate of a candidate', 'duplicate to resolve'], 'retention kept the files of ' . json_encode($kept) . '.');
+            $check($kept === array_keys(array_filter($cases, static fn (array $case): bool => $case[3] === 'duplicate' && $case[4] === 'failed')), 'retention kept the files of ' . json_encode($kept) . '.');
         } finally {
             foreach ($ids as $table => $rows) {
                 foreach ($rows as $id) {

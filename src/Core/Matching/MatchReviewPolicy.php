@@ -7,13 +7,15 @@ namespace ADCT\ParishIntake\Core\Matching;
 final class MatchReviewPolicy
 {
     /**
-     * SQL: candidate `c` points at another candidate, or a person must resolve its match. JSON true reads as
-     * 'true' on MySQL and MariaDB and as 1 on SQLite (WordPress Playground, #258); JSON_UNQUOTE exists only on
-     * the first two.
+     * requiresManualReview() in SQL, for candidate `c`: retention deletes files by it, so the two must agree on
+     * every value (QueueClassificationCheck compares them). It looks for the key as text because databases differ
+     * on JSON null and booleans (#258). Every writer uses compact JSON, and a quote inside a value is escaped, so
+     * `"name":` can only be a key.
      */
     public const PENDING_MATCH_SQL = "CASE WHEN JSON_VALID(c.fields) THEN"
-        . " (JSON_EXTRACT(c.fields, '$.matched_candidate_id') > 0"
-        . " OR CAST(JSON_EXTRACT(c.fields, '$.match_review_required') AS CHAR) IN ('true','1'))"
+        . " (INSTR(c.fields, '\"matched_candidate_id\":') > 0"
+        . " OR (INSTR(c.fields, '\"match_review_required\":') > 0"
+        . " AND INSTR(c.fields, '\"match_review_required\":false') = 0))"
         . ' ELSE 0 END';
 
     /**
