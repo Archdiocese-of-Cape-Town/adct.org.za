@@ -60,7 +60,7 @@ Only one of these is actually contacted by the server today, and the plugin's ow
 
 ## Design consequences
 
-- **PHP 8.2 is the minimum, and nothing deprecated in PHP 8.3 or later may be used.** CI enforces 8.3 and 8.4 so a host upgrade won't break the plugin, and runs 8.5 as an advisory `continue-on-error` job. The version is a floor, never a ceiling: don't cap `composer.json` with an upper bound, or the plugin would refuse to install after a host upgrade.
+- **PHP 8.2 is the minimum, and nothing deprecated in PHP 8.3 or later may be used.** CI enforces 8.3 and 8.4 so a host upgrade won't break the plugin; 8.5 is not run for now. The version is a floor, never a ceiling: don't cap `composer.json` with an upper bound, or the plugin would refuse to install after a host upgrade.
 - **No `ext-imap`.** It isn't installed and was removed from PHP core in 8.4. `MailboxInterface` is implemented over the pure-PHP `directorytree/imapengine` library (prefixed into `vendor-prefixed/`) on PHP stream sockets, verifying TLS peers by default ([ADR 0027](decisions/0027-imap-client-library.md)).
 - **Mailbox settings and connection checks.** The Parish Intake → Mailboxes screen uses port 993 with SSL/TLS by default and always verifies the server certificate in production. Use the exact hostname shown on the certificate, not a custom alias; the screen's Test connection action checks access and folder configuration but does not poll or process mail.
 - **90 s time limit.** Every job has a ~60 s time budget, a lock and a checkpoint (see [architecture](architecture.md#scheduled-jobs)). Web requests never do polling or AI calls synchronously.
