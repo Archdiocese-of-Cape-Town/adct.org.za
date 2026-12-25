@@ -37,6 +37,7 @@ use ADCT\ParishIntake\Review\Approval\ApprovalReminderJob;
 use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use WP_User;
 
@@ -62,6 +63,9 @@ final class ApprovalReminderJobTest extends TestCase
     private string $matchKind = 'new';
 
     private ?string $senderName = '';
+
+    /** @var list<int> */
+    private array $routeParishes = [];
 
     protected function setUp(): void
     {
@@ -323,6 +327,50 @@ final class ApprovalReminderJobTest extends TestCase
         self::assertStringContainsString('Submitted by: parish-office@example.test (no name supplied)', $this->enqueued[0]->textBody);
     }
 
+    public function testAReminderDoesNotRepeatTheAddressAsTheName(): void
+    {
+        $this->senderName = 'Parish-Office@Example.test';
+        $this->runJob(new ApprovalReminderSettings());
+
+        self::assertStringContainsString('Submitted by: parish-office@example.test (no name supplied)', $this->enqueued[0]->textBody);
+    }
+
+    public function testTheReminderUsesTheLatestParishRatherThanTheScannedParish(): void
+    {
+        $this->runJob(new ApprovalReminderSettings(true, 3), eventOverrides: ['parish_id' => 6]);
+
+        self::assertSame([6], $this->routeParishes);
+        self::assertSame([6, 6], array_column($this->audited, 'parishId'));
+    }
+
+    public function testNoDeanIsRemindedWhenTheLatestCandidateHasNoParish(): void
+    {
+        $this->runJob(new ApprovalReminderSettings(true, 3), eventOverrides: ['parish_id' => null]);
+
+        self::assertSame([], $this->routeParishes);
+        self::assertSame([self::REVIEWER], $this->recipients());
+    }
+
+    /** @param array<string, mixed> $eventOverrides */
+    #[DataProvider('decidedAfterTheScan')]
+    public function testNoReminderIsSentWhenTheItemWasDecidedAfterTheScan(array $eventOverrides): void
+    {
+        $result = $this->runJob(new ApprovalReminderSettings(true, 3), eventOverrides: $eventOverrides);
+
+        self::assertNotNull($result);
+        self::assertSame('12', $result->checkpoint());
+        self::assertSame([], $this->enqueued);
+        self::assertSame([], $this->audited);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function decidedAfterTheScan(): iterable
+    {
+        yield 'published' => [['status' => 'published']];
+        yield 'approved' => [['approved_by' => 'reviewer@example.test']];
+        yield 'decided' => [['decided_at' => '2026-09-24 06:00:00']];
+    }
+
     public function testAReminderGoesOutAtTheReminderPriority(): void
     {
         $this->runJob(new ApprovalReminderSettings(true, 3));
@@ -419,11 +467,17 @@ final class ApprovalReminderJobTest extends TestCase
         ];
 
         $routes = $this->createMock(ApprovalRouteRepositoryInterface::class);
-        $routes->method('findForParish')->willReturn(new ApprovalRouteSnapshot(
-            7,
-            true,
-            [new Approver(4, 9, self::DEAN, 'Dean Test', Approver::NOTIFY_EACH, $deanReminders, true)]
-        ));
+        $routes->method('findForParish')->willReturnCallback(
+            function (int $parishId) use ($deanReminders): ApprovalRouteSnapshot {
+                $this->routeParishes[] = $parishId;
+
+                return new ApprovalRouteSnapshot(
+                    7,
+                    true,
+                    [new Approver(4, 9, self::DEAN, 'Dean Test', Approver::NOTIFY_EACH, $deanReminders, true)]
+                );
+            }
+        );
 
         return $routes;
     }
@@ -433,6 +487,7 @@ final class ApprovalReminderJobTest extends TestCase
      * @param bool $reminderAlreadyQueued the mail queue already holds the reminder
      * @param list<array<string, mixed>> $waiting the rows the scan returns
      * @param bool $scanRuns whether the scan query is answered with $waiting
+     * @param array<string, mixed> $eventOverrides the candidate's state when the reminder is sent
      */
     private function runJob(
         ApprovalReminderSettings $settings,
@@ -446,7 +501,8 @@ final class ApprovalReminderJobTest extends TestCase
             'status' => 'awaiting_approval',
             'decided_at' => null,
         ]],
-        bool $scanRuns = true
+        bool $scanRuns = true,
+        array $eventOverrides = []
     ): ?JobStepResult {
         $rows = $scanRuns && $waiting !== []
                     ? [array_replace($waiting[0], [
@@ -466,14 +522,18 @@ final class ApprovalReminderJobTest extends TestCase
             }
         );
         $database->method('getResults')->willReturnCallback(
-            function (string $sql) use ($rows): array {
+            function (string $sql) use ($rows, $eventOverrides): array {
                             if (str_contains($sql, 'FROM `wp_adct_pi_event_candidates` c')
                     && str_contains($sql, 'c.updated_at < %s')) {
                     return $rows;
                 }
                 if (str_contains($sql, 'FROM `wp_adct_pi_event_candidates` c')) {
-                    return [[
+                    return [array_replace([
                         'id' => 12,
+                        'parish_id' => 5,
+                        'status' => 'awaiting_approval',
+                        'approved_by' => null,
+                        'decided_at' => null,
                         'fields' => json_encode(
                             ['title' => 'Retreat day', 'event_date' => '2026-10-12'],
                             JSON_THROW_ON_ERROR
@@ -484,7 +544,7 @@ final class ApprovalReminderJobTest extends TestCase
                         'sender_email' => 'parish-office@example.test',
                         'sender_name' => $this->senderName,
                         'parish_name' => 'St Anne',
-                    ]];
+                    ], $eventOverrides)];
                 }
 
                 return [];

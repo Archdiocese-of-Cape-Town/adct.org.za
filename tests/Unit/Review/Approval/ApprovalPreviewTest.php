@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Tests\Unit\Review\Approval;
 
+use ADCT\ParishIntake\Core\Ingestion\RawMessageInspector;
 use ADCT\ParishIntake\Core\Parsing\UnparsedDateTimeCandidate;
 use ADCT\ParishIntake\Review\Approval\ApprovalPreview;
+use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 
 final class ApprovalPreviewTest extends TestCase
@@ -55,6 +57,24 @@ final class ApprovalPreviewTest extends TestCase
             ApprovalPreview::submittedBy('office@example.test', "Parish Office\r\nSubmitted by: someone-else@example.test")
         );
         self::assertLessThan(1100, strlen(ApprovalPreview::submittedBy('office@example.test', str_repeat('x', 5000))));
+    }
+
+    /** Intake stores the address as the name for an address-only header; that is not a separate name. */
+    public function testANameThatOnlyRepeatsTheAddressIsNotShownAsAName(): void
+    {
+        self::assertSame(
+            'Submitted by: office@example.test (no name supplied)',
+            ApprovalPreview::submittedBy(' Office@Example.test ', ' office@example.test ')
+        );
+
+        $message = (new RawMessageInspector())->inspect(
+            "From: office@example.test\r\nSubject: Example\r\n\r\nAn invented notice.",
+            new DateTimeImmutable('2026-10-01T00:00:00+00:00')
+        );
+        self::assertSame(
+            'Submitted by: office@example.test (no name supplied)',
+            ApprovalPreview::submittedBy($message->senderEmail, $message->senderName)
+        );
     }
 
     public function testOnlyUnreadableDateNotesAreDescribed(): void

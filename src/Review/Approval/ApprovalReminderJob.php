@@ -81,16 +81,17 @@ final class ApprovalReminderJob extends Job
             $after = (int) $candidate['id'];
             // A decision can land between the scan and the send.
             if ((string) ($candidate['status'] ?? '') === 'awaiting_approval' && ($candidate['decided_at'] ?? null) === null) {
-                $this->remind($after, (int) ($candidate['parish_id'] ?? 0) ?: null, $settings->days);
+                $this->remind($after, $settings->days);
             }
         }
         return JobStepResult::continueAt((string) $after);
     }
 
-    private function remind(int $candidateId, ?int $parishId, int $days): void
+    private function remind(int $candidateId, int $days): void
     {
         $event = $this->rows($this->database->prepare(
-            'SELECT c.id, c.fields, c.notes, c.message_id, c.match_kind,'
+            'SELECT c.id, c.parish_id, c.status, c.approved_by, c.decided_at,'
+            . ' c.fields, c.notes, c.message_id, c.match_kind,'
             . ' COALESCE(m.sender_email, c.confirmed_by) AS sender_email, m.sender_name, p.name AS parish_name'
             . ' FROM ' . $this->table('adct_pi_event_candidates') . ' c'
             . ' LEFT JOIN ' . $this->table('adct_pi_inbound_messages') . ' m ON m.id = c.message_id'
@@ -98,9 +99,14 @@ final class ApprovalReminderJob extends Job
             . ' WHERE c.id = %d LIMIT 1',
             $candidateId
         ))[0] ?? null;
-        if ($event === null) {
+        // Re-read at send time: the item may have been decided or moved parish since the scan.
+        if ($event === null
+            || ($event['status'] ?? null) !== 'awaiting_approval'
+            || ($event['approved_by'] ?? null) !== null
+            || ($event['decided_at'] ?? null) !== null) {
             return;
         }
+        $parishId = (int) ($event['parish_id'] ?? 0) ?: null;
         $fields = json_decode((string) $event['fields'], true);
         if (! is_array($fields)) {
             throw new RuntimeException('An approval candidate has invalid preview fields.');

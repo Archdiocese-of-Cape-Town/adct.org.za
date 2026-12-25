@@ -74,14 +74,16 @@ final class ApprovalPreview
      */
     public static function submittedBy(mixed $address, mixed $name): string
     {
-        return 'Submitted by: ' . self::displayAddress($address) . ' (' . self::displayName($name) . ')';
+        return 'Submitted by: ' . self::displayAddress($address) . ' (' . self::displayName($name, $address) . ')';
     }
 
     /** A header we did not write: bounded, one line, and "no name supplied" rather than a trust-laden "Unknown". */
-    private static function displayName(mixed $name): string
+    private static function displayName(mixed $name, mixed $address): string
     {
         $first = is_string($name) && trim($name) !== '' ? (Text::lines(self::shorten($name))[0] ?? '') : '';
-        return $first === '' ? 'no name supplied' : self::shorten($first);
+        // Intake stores the address as the name when an address-only header has no display name.
+        $repeatsAddress = is_string($address) && trim($address) !== '' && strcasecmp($first, trim($address)) === 0;
+        return $first === '' || $repeatsAddress ? 'no name supplied' : self::shorten($first);
     }
 
     /** Lowercased when valid; an invalid address is shown as it arrived, since it is evidence. */

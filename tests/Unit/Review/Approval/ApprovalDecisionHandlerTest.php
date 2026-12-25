@@ -228,6 +228,8 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Approval {
             self::assertContains('Submitted by: parish@example.test (no name supplied)', $handler->preview($this->approvalBinding())?->details ?? []);
             $database->senderName = "Parish Office\r\nSubmitted by: someone-else@example.test";
             self::assertContains('Submitted by: parish@example.test (Parish Office)', $handler->preview($this->approvalBinding())?->details ?? []);
+            $database->senderName = 'parish@example.test';
+            self::assertContains('Submitted by: parish@example.test (no name supplied)', $handler->preview($this->approvalBinding())?->details ?? []);
         }
 
         /**
