@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Review\Portal;
 
 use ADCT\ParishIntake\Core\Directory\SenderLookup;
+use ADCT\ParishIntake\Core\Ingestion\PreparedEmailAttachment;
+use ADCT\ParishIntake\Core\Ports\ClockInterface;
 use ADCT\ParishIntake\Core\Review\CandidateEditResult;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
@@ -43,7 +45,9 @@ final class ParishPortal
         private readonly CandidatePublisher $publisher,
         private readonly PublicationAuthorityInterface $authority,
         private readonly ParishContactRepository $contacts,
-        private readonly MagicLinkLoginRequestPage $login
+        private readonly MagicLinkLoginRequestPage $login,
+        private readonly ?PosterUpload $posters = null,
+        private readonly ?ClockInterface $clock = null
     ) {
     }
 
@@ -109,6 +113,10 @@ final class ParishPortal
     public function handleSubmit(): void
     {
         [$user, $parishes] = $this->requireContact();
+        // PHP drops every field, the nonce included, when the request is over post_max_size.
+        if ($this->posters !== null && $_POST === [] && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            CandidateReview::fail($this->posters->tooLarge(), 413);
+        }
         $this->verifyNonce(self::SUBMIT_ACTION);
         $eventId = absint(CandidateReview::postText('event_id'));
         $event = null;
@@ -131,6 +139,16 @@ final class ParishPortal
         if ($errors === [] && $venueId > 0 && ! $this->portal->venueIn($venueId, $parishId)) {
             $errors['venue_id'] = __('That venue does not belong to the parish you chose. Leave it blank if unsure.', 'adct-parish-intake');
         }
+        if ($event === null && $errors === [] && $this->isOver($result->values, $result->recurrence)) {
+            $errors['event_date'] = __('That date has already passed. Please check the date.', 'adct-parish-intake');
+        }
+        // Only a new event takes a poster: a change goes live without anyone looking at it first (ADR 0036, 0037).
+        $poster = $event === null ? $this->posters?->read() : null;
+        if (is_string($poster)) {
+            $errors[PosterUpload::FIELD] = $poster;
+        } elseif ($poster !== null && $errors !== []) {
+            $errors[PosterUpload::FIELD] = __('Please choose the poster again: a browser does not keep it when the form comes back.', 'adct-parish-intake');
+        }
         if ($errors !== []) {
             echo $this->form($result->submittedInputs() ?: $form, $errors, $parishes, $event === null ? null : $eventId); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped by the form
 
@@ -142,7 +160,21 @@ final class ParishPortal
         $kind = $event === null ? 'new' : 'update';
         $this->redirect($this->save($user, $parishId, $result->values, $result->recurrence, $kind, $event === null ? null : $eventId, [
             'changed_fields' => $result->changedFields,
-        ]));
+        ], $poster));
+    }
+
+    /**
+     * A one-off event that ended before today in the archdiocese's timezone; a series may start in the past.
+     *
+     * @param array<string, mixed> $fields
+     * @param array<string, mixed> $recurrence
+     */
+    private function isOver(array $fields, array $recurrence): bool
+    {
+        $last = (string) (($fields['event_end_date'] ?? '') ?: ($fields['event_date'] ?? ''));
+
+        return $this->clock !== null && $last !== '' && $recurrence === [] && ($fields['rdates'] ?? []) === []
+            && $last < $this->clock->now()->setTimezone(new DateTimeZone('Africa/Johannesburg'))->format('Y-m-d');
     }
 
     /** Cancels a published event: at once for a verified contact (approvers are told and can revert), else an approver decides. */
@@ -170,7 +202,7 @@ final class ParishPortal
      * @param array<string, mixed> $recurrence
      * @param array<string, mixed> $details
      */
-    private function save(\WP_User $user, int $parishId, array $fields, array $recurrence, string $kind, ?int $eventId, array $details): string
+    private function save(\WP_User $user, int $parishId, array $fields, array $recurrence, string $kind, ?int $eventId, array $details, ?PreparedEmailAttachment $poster = null): string
     {
         if (! $this->limiter->allowPortalSubmission((int) $user->ID)) {
             CandidateReview::fail('You have sent a lot of events in the last hour. Please wait a while and try again.', 429);
@@ -180,12 +212,17 @@ final class ParishPortal
             ['parish_id' => $parishId, 'match_kind' => $kind, 'match_event_id' => $eventId, 'approved_by' => $email, 'source' => 'portal'],
             SenderLookup::fromRows($email, $this->contacts->findByEmail($email))
         );
+        $stored = null;
         try {
-            $id = $this->portal->submit($parishId, $fields, $recurrence, $kind, $eventId, $email, $instant, $details);
+            $stored = $poster === null ? null : $this->posters?->store($poster);
+            $id = $this->portal->submit($parishId, $fields, $recurrence, $kind, $eventId, $email, $instant, $details, $stored);
         } catch (DomainException $refusal) {
             CandidateReview::fail($refusal->getMessage(), 409);
         } catch (Throwable $failure) {
             error_log('[ADCT Parish Intake] Portal submission failed: ' . $failure->getMessage());
+            if ($stored !== null) {
+                $this->posters?->discard($stored); // no row points at it
+            }
             CandidateReview::fail('Your event could not be saved. Please try again in a moment.', 500);
         }
         if ($instant) {
@@ -310,14 +347,20 @@ final class ParishPortal
             $inputs,
             $errors,
             $choices,
-            ['action' => self::SUBMIT_ACTION, 'event_id' => $eventId ?? 0],
+            ['action' => self::SUBMIT_ACTION, 'event_id' => $eventId ?? 0, CandidateEditForm::RETURN_FIELD => $this->url([])],
             self::SUBMIT_ACTION,
             self::NONCE,
             true,
             false,
             null,
             'Reject',
-            $eventId === null ? __('Send for approval', 'adct-parish-intake') : __('Save change', 'adct-parish-intake')
+            $eventId === null ? __('Send for approval', 'adct-parish-intake') : __('Save change', 'adct-parish-intake'),
+            [],
+            $eventId !== null || $this->posters === null ? null : sprintf(
+                /* translators: %d: size in megabytes. */
+                __('Optional. A JPG, PNG or WebP picture up to %d MB, shown with the event once it is approved. Still type the details above: nothing is read from the picture.', 'adct-parish-intake'),
+                $this->posters->maxMegabytes()
+            )
         );
         echo '<p><a href="' . esc_url($this->url([])) . '">' . esc_html__('Back to My events', 'adct-parish-intake') . '</a></p></div>';
 
@@ -359,7 +402,11 @@ final class ParishPortal
     /** @param array{0?: string, 1?: int} $view the page, or one form on it */
     private function url(array $view): string
     {
-        $referer = wp_get_referer();
+        // The page being shown is its own address. A post comes from it: by its referrer, or, when the form came back
+        // with errors and was sent again from admin-post.php, by the address that form carries.
+        $shown = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET';
+        $carried = CandidateReview::postText(CandidateEditForm::RETURN_FIELD);
+        $referer = $shown ? '' : (CandidateEditForm::isLocalPath($carried) ? $carried : wp_get_referer());
         $base = is_string($referer) && $referer !== ''
             ? remove_query_arg([self::VIEW, 'event', 'adct_pi_portal_done'], $referer)
             : remove_query_arg([self::VIEW, 'event', 'adct_pi_portal_done']);

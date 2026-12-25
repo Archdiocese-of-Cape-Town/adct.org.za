@@ -58,7 +58,9 @@ final class CandidateEditValidator
             'description'
         );
 
-        $allDay = $this->isChecked($form['all_day'] ?? null);
+        // The form says it: a blank time is an all-day event. Without this it was published as starting at 00:00.
+        $allDay = $this->isChecked($form['all_day'] ?? null)
+            || ($submitted['event_time'] === '' && $submitted['event_end_time'] === '');
         $date = $this->date($submitted['event_date'], $errors, 'event_date', 'Enter a valid date (DD/MM/YYYY).');
         $endDate = $this->optionalDate($submitted['event_end_date'], $errors, 'event_end_date');
         $time = $this->time($submitted['event_time'], $errors, 'event_time');

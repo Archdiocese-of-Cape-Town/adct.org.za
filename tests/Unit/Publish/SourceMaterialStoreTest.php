@@ -171,6 +171,16 @@ final class SourceMaterialStoreTest extends TestCase
      * rebuilding one from the parish's filename, which is the whole of ADR 0025's
      * sanitisation rule.
      */
+    /** WordPress deletes the file it sideloads, so it must never be handed the stored original (ADR 0025). */
+    public function testWordPressIsGivenAWorkingCopyAndNotTheStoredOriginal(): void
+    {
+        $this->store(attachments: [7 => $this->row(7, 'poster.jpg', 'image/jpeg')])->promote(42, 7, SourceAttachment::ROLE_POSTER);
+
+        $given = (string) $GLOBALS['adct_test_sideloads'][0]['file']['tmp_name'];
+        self::assertStringStartsWith('adct', basename($given));
+        self::assertFileDoesNotExist($given, 'Nothing is left behind.');
+    }
+
     public function testTheArrayHandedToWordPressCarriesTheGeneratedNameNotTheParishName(): void
     {
         $store = $this->store(attachments: [7 => $this->row(7, 'parish-poster.jpg', 'image/jpeg')]);

@@ -62,7 +62,7 @@ final class EventListing
 
     public function styles(): void
     {
-        wp_enqueue_style('adct-events', plugins_url('assets/events.css', $this->pluginFile), [], '1.1.0');
+        wp_enqueue_style('adct-events', plugins_url('assets/events.css', $this->pluginFile), [], '1.2.0');
         wp_enqueue_script('adct-events-filters');
     }
 

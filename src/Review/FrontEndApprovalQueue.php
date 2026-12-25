@@ -11,6 +11,9 @@ use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Review\ReviewQueuePolicy;
+use ADCT\ParishIntake\Infra\Storage\PrivateStorage;
+use ADCT\ParishIntake\Review\Attachments\PosterImages;
+use ADCT\ParishIntake\Review\Attachments\PreviewableImage;
 use DateTimeImmutable;
 use DateTimeZone;
 use Throwable;
@@ -32,6 +35,7 @@ final class FrontEndApprovalQueue
     public const SAVE_NONCE = 'adct_pi_front_queue_save';
     public const BULK_NONCE = 'adct_pi_front_queue_bulk';
     public const REVERT_ACTION = 'adct_pi_front_queue_revert';
+    public const POSTER_ACTION = 'adct_pi_front_queue_poster';
 
     private const PAGE_SIZE = 25;
     private const QUEUE_NAME = 'approval queue';
@@ -43,7 +47,9 @@ final class FrontEndApprovalQueue
         CandidatePublisher $publisher,
         ReviewQueuePolicy $policy = new ReviewQueuePolicy(),
         ?CandidateEditValidator $validator = null,
-        private readonly ?RevertRequest $reverts = null
+        private readonly ?RevertRequest $reverts = null,
+        private readonly ?PosterImages $posters = null,
+        private readonly ?PrivateStorage $storage = null
     ) {
         $this->review = new CandidateReview($queue, $publisher, $policy, $validator ?? new CandidateEditValidator());
     }
@@ -128,6 +134,50 @@ final class FrontEndApprovalQueue
     }
 
     /**
+     * Streams the poster of one event in the caller's own queue (ADR 0037). The request names the candidate, never
+     * a file, and the deanery scope is applied again here, so a link cannot reach another deanery's poster.
+     */
+    public function handlePoster(): void
+    {
+        [$userId, $email, $reviewer] = CandidateReview::identity(self::QUEUE_NAME);
+        $raw = $_GET['candidate'] ?? null;
+        $id = is_string($raw) && preg_match('/\A[0-9]{1,18}\z/', $raw) === 1 ? (int) $raw : 0;
+        $nonce = is_string($_GET['_wpnonce'] ?? null) ? sanitize_text_field(wp_unslash($_GET['_wpnonce'])) : '';
+        if ($id < 1 || ! wp_verify_nonce($nonce, self::POSTER_ACTION . '_' . $id)) {
+            CandidateReview::fail('That poster link has expired. Please reload the page and try again.', 403);
+        }
+        $image = $this->review->scoped($id, $userId, $email, $reviewer) === null ? null : ($this->posters?->forCandidate($id)[0] ?? null);
+        try {
+            $path = $image === null ? null : $this->storage?->resolveAttachmentPath($image->storageName);
+        } catch (Throwable) {
+            $path = null;
+        }
+        if ($image === null || $path === null) {
+            CandidateReview::fail('That poster is not available.', 404);
+        }
+        $image->send($path, 'poster');
+    }
+
+    private function posterOf(int $candidateId): ?PreviewableImage
+    {
+        return $this->storage === null ? null : ($this->posters?->forCandidate($candidateId)[0] ?? null);
+    }
+
+    /** '' when the event has no poster a browser can show. */
+    private function posterUrl(int $candidateId): string
+    {
+        if ($this->posterOf($candidateId) === null) {
+            return '';
+        }
+
+        return add_query_arg([
+            'action' => self::POSTER_ACTION,
+            'candidate' => $candidateId,
+            '_wpnonce' => wp_create_nonce(self::POSTER_ACTION . '_' . $candidateId),
+        ], admin_url('admin-post.php'));
+    }
+
+    /**
      * The shortcode and block output; a suspended or unreadable viewer gets a sentence, never a wp_die()
      * in the middle of a page.
      *
@@ -209,7 +259,9 @@ final class FrontEndApprovalQueue
                 . (($kind = CandidateReview::kindSentence($row)) !== null ? '<br /><span class="description">' . esc_html($kind) . '</span>' : '')
                 . (($ai = CandidateReview::aiSentence($row)) !== null ? '<br /><strong class="adct-pi-ai-filled">' . esc_html($ai) . '</strong>' : '')
                 . ($editable ? '<br /><a href="' . esc_url(add_query_arg(['adct_pi_edit' => $id], $this->currentUrl())) . '">'
-                    . esc_html__('Edit before deciding', 'adct-parish-intake') . '</a>' : '') . '</td>'
+                    . esc_html__('Edit before deciding', 'adct-parish-intake') . '</a>' : '')
+                . (($poster = $this->posterUrl($id)) !== '' ? '<br /><a href="' . esc_url($poster) . '" target="_blank" rel="noopener">'
+                    . esc_html__('View the poster', 'adct-parish-intake') . '</a>' : '') . '</td>'
                 . '<td>' . esc_html((string) ($row['parish_name'] ?: __('Unassigned parish', 'adct-parish-intake')))
                 . '<br /><span class="description">' . esc_html((string) ($row['sender_email'] ?: __('No inbound sender', 'adct-parish-intake'))) . '</span></td>'
                 . '<td>' . esc_html(self::statusLabel((string) $row['status']))
@@ -310,11 +362,18 @@ final class FrontEndApprovalQueue
         foreach ($unreadTimes as $sentence) {
             echo '<div class="notice notice-warning"><p>' . esc_html($sentence) . '</p></div>';
         }
+        if (($poster = $this->posterUrl($id)) !== '') {
+            echo '<p><a href="' . esc_url($poster) . '" target="_blank" rel="noopener"><img src="' . esc_url($poster) . '" alt="'
+                . esc_attr__('The poster sent with this event', 'adct-parish-intake') . '" style="max-width:100%;max-height:28rem;height:auto;width:auto;" /></a><br />'
+                . esc_html__('Check the details against the poster. Select it to see it at full size.', 'adct-parish-intake')
+                . ($this->posterOf($id)?->goesLiveWithItsEvent() === true
+                    ? ' ' . esc_html__('Approving the event also puts this poster on its page.', 'adct-parish-intake') : '') . '</p>';
+        }
         (new CandidateEditForm())->render(
             $inputs,
             $attempt?->errors ?? [],
             $this->queue->activeParishes($userId, $reviewer),
-            ['action' => self::SAVE_ACTION, 'candidate_id' => $id],
+            ['action' => self::SAVE_ACTION, 'candidate_id' => $id, CandidateEditForm::RETURN_FIELD => $this->currentUrl()],
             self::SAVE_ACTION,
             self::SAVE_NONCE,
             CandidateReview::canEdit($row),
@@ -346,11 +405,15 @@ final class FrontEndApprovalQueue
     /** The page the queue was rendered on, without this queue's own outcome arguments. */
     private function currentUrl(): string
     {
-        $referer = wp_get_referer();
+        $own = ['adct_pi_edit', 'changed', 'skipped', 'manual', 'saved', 'decision', 'revert_requested', 'revert_failed'];
+        // Shown: its own address, whatever page led here. Posted: the page it was sent from (see ParishPortal::url()).
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+            return remove_query_arg($own);
+        }
+        $carried = CandidateReview::postText(CandidateEditForm::RETURN_FIELD);
+        $referer = CandidateEditForm::isLocalPath($carried) ? $carried : wp_get_referer();
 
-        return is_string($referer) && $referer !== ''
-            ? remove_query_arg(['adct_pi_edit', 'changed', 'skipped', 'manual', 'saved', 'decision', 'revert_requested', 'revert_failed'], $referer)
-            : home_url('/');
+        return is_string($referer) && $referer !== '' ? remove_query_arg($own, $referer) : home_url('/');
     }
 
     private function renderNotice(): string

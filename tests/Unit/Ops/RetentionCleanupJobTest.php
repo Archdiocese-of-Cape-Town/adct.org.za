@@ -125,6 +125,23 @@ final class RetentionCleanupJobTest extends TestCase
         self::assertSame([3, 4], $this->database->cleared());
     }
 
+    /** ADR 0037: a poster uploaded on My events has no message, so its own age and its event's state decide. */
+    public function testAnUploadedPosterGoesOnceItIsOldAndItsEventIsDecided(): void
+    {
+        $this->database->uploads = [
+            20 => ['storage_path' => self::file('c', 'jpg'), 'created_at' => self::OLD, 'status' => 'published'],
+            21 => ['storage_path' => self::file('d', 'jpg'), 'created_at' => self::OLD, 'status' => 'awaiting_approval'],
+            22 => ['storage_path' => self::file('e', 'jpg'), 'created_at' => '2026-08-25 23:00:01', 'status' => 'rejected'],
+        ];
+
+        self::assertNull($this->job(RetentionSettings::fromValues('0', '30', '0', '30'))->processNext(null));
+        self::assertSame([], $this->storage->deleted, 'Off unless raw-data cleanup is on.');
+
+        self::assertTrue($this->job(RetentionSettings::fromValues('1', '30', '0', '30'))->processNext(null)?->isComplete());
+        self::assertSame([self::file('c', 'jpg')], $this->storage->deleted);
+        self::assertSame('', $this->database->uploads[20]['storage_path']);
+    }
+
     public function testRawCleanupBatchesAndResumesFromItsCheckpoint(): void
     {
         foreach ([1, 2, 3] as $id) {
@@ -417,6 +434,8 @@ final class RetentionTestDatabase extends DatabaseConnection
     public array $attachments = [];
     /** @var array<int, list<string>> */
     public array $candidates = [];
+    /** @var array<int, array{storage_path: string, created_at: string, status: string}> posters uploaded on My events */
+    public array $uploads = [];
     /** @var array<int, string> id => expires_at */
     public array $tokens = [];
     /** @var array<int, string> id => created_at */
@@ -511,6 +530,10 @@ final class RetentionTestDatabase extends DatabaseConnection
                 }
 
                 return $changed;
+            case str_starts_with($query, "UPDATE `wp_adct_pi_attachments` SET storage_path = '', updated_at = %s WHERE id = %d AND message_id = 0"):
+                $this->uploads[$arguments[1]]['storage_path'] = '';
+
+                return 1;
             case preg_match('/^DELETE FROM `wp_adct_pi_(action_tokens|audit_log)` WHERE id IN \(/', $query, $m) === 1:
                 $table = $m[1] === 'action_tokens' ? 'tokens' : 'audit';
                 $before = count($this->{$table});
@@ -563,6 +586,17 @@ final class RetentionTestDatabase extends DatabaseConnection
                 static fn (array $row): array => ['storage_path' => $row['storage_path']],
                 array_filter($this->attachments, static fn (array $row): bool => $row['message_id'] === $arguments[0])
             ));
+        }
+
+        if (preg_match('/^SELECT a\.(id|storage_path) FROM `wp_adct_pi_attachments` a WHERE a\.message_id = 0/', $query, $m) === 1) {
+            $last = array_pop($arguments);
+            $cutoff = array_shift($arguments);
+            $rows = array_filter($this->uploads, static fn (array $u): bool => $u['storage_path'] !== ''
+                && $u['created_at'] <= $cutoff && ! in_array($u['status'], $arguments, true));
+
+            return $m[1] === 'id'
+                ? array_map(static fn (int $id): array => ['id' => $id], array_slice(array_keys($rows), 0, $last))
+                : (isset($rows[$last]) ? [['storage_path' => $rows[$last]['storage_path']]] : []);
         }
 
         throw new RuntimeException('Unexpected select: ' . $query);

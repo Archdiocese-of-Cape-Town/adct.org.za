@@ -215,6 +215,16 @@ final class CandidateEditValidatorTest extends TestCase
         self::assertSame(['event_time', 'event_end_time'], $result->changedFields);
     }
 
+    /** The form says "Leave a time blank for an all-day event"; it used to be published as starting at 00:00. */
+    public function testABlankTimeIsAnAllDayEventWithoutTickingTheBox(): void
+    {
+        $blank = $this->validator()->validate([], [], $this->form(['all_day' => '', 'event_time' => '', 'event_end_time' => '']));
+        self::assertTrue($blank->values['all_day']);
+
+        $timed = $this->validator()->validate([], [], $this->form(['all_day' => '', 'event_time' => '09:00', 'event_end_time' => '']));
+        self::assertFalse($timed->values['all_day']);
+    }
+
     public function testExceptionDatesAcceptADayFirstDateAndStoreALocalDateTime(): void
     {
         $result = $this->validator()->validate($this->storedFields(), [], $this->form([

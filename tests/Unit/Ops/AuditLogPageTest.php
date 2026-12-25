@@ -92,6 +92,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Ops {
 
                 protected function tearDown(): void
                 {
+                    $_GET = [];
                     unset($GLOBALS['adct_test_wp_caps']);
                     unset($GLOBALS['audit_page_logs'], $GLOBALS['audit_page_died']);
                 }

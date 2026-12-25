@@ -62,6 +62,7 @@ action admin_post_adct_pi_directory_export 10 1 parishesPage()->handleExport
 action admin_post_adct_pi_directory_import_confirm 10 1 parishesPage()->handleImportConfirm
 action admin_post_adct_pi_directory_import_preview 10 1 parishesPage()->handleImportPreview
 action admin_post_adct_pi_front_approve_queue 10 1 frontEndApprovalQueue()->handleBulk
+action admin_post_adct_pi_front_queue_poster 10 1 frontEndApprovalQueue()->handlePoster
 action admin_post_adct_pi_front_queue_revert 10 1 frontEndApprovalQueue()->handleRevertRequest
 action admin_post_adct_pi_front_queue_save 10 1 frontEndApprovalQueue()->handleSave
 action admin_post_adct_pi_health_check_now 10 1 healthPage()->handleCheckNow

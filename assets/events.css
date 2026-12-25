@@ -71,3 +71,34 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
+
+/* The My events and approval forms on a phone: labels above their fields, nothing wider than the screen. */
+.adct-my-events .form-table :is(input, select, textarea),
+.adct-approval-queue .form-table :is(input, select, textarea) {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+@media (max-width: 600px) {
+    .adct-my-events .form-table :is(tbody, tr, th, td),
+    .adct-approval-queue .form-table :is(tbody, tr, th, td) {
+        display: block;
+        padding-inline: 0;
+        text-align: start;
+    }
+
+    .adct-my-events .form-table,
+    .adct-approval-queue .form-table {
+        display: block;
+    }
+
+    /* The lists are wider than a phone, so they scroll inside themselves. */
+    .adct-my-events-table,
+    .adct-queue-table {
+        display: block;
+        overflow-x: auto;
+    }
+}
+
+.adct-event__poster { margin: 1rem 0; }
+.adct-event__poster img { display: block; max-width: 100%; height: auto; }

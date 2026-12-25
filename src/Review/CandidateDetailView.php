@@ -131,7 +131,7 @@ final class CandidateDetailView
         <h2>Source email and attachments</h2>
         <p class="description">This is what the parish sent. Check the notice against the details before approving: the parser can only read what it was given.</p>
         <?php if ($message === null) : ?>
-            <p>This candidate is not linked to a stored email. It may have been entered by hand.</p>
+            <p>This candidate is not linked to a stored email. It was sent from the My events page or entered by hand.</p>
         <?php else : ?>
             <?php
             $name = trim((string) ($message['sender_name'] ?? ''));
@@ -156,7 +156,7 @@ final class CandidateDetailView
         <?php endif; ?>
         <h3>Attachments (<?php echo esc_html((string) count($attachments)); ?>)</h3>
         <?php if ($attachments === []) : ?>
-            <p>This email had no attachments.</p>
+            <p><?php echo esc_html($message === null ? 'No poster was uploaded with this event.' : 'This email had no attachments.'); ?></p>
         <?php else : ?>
             <table class="widefat striped">
                 <thead><tr><th scope="col">File</th><th scope="col">Type</th><th scope="col">Size</th><th scope="col">Extracted by</th><th scope="col">Actions</th></tr></thead>

@@ -15,7 +15,7 @@ final class SchemaDefinitions
      * 17 adds sources.trusted, event_candidates.source_id and the source_items table (ADR 0031).
      * 18 adds the provider_usage table (AI and OCR usage report, ADR 0032).
      */
-    public const VERSION = 19;
+    public const VERSION = 20;
 
     /**
      * @return array<string, string> Map of table suffixes to dbDelta SQL templates.
@@ -193,6 +193,7 @@ SQL,
 CREATE TABLE {table_prefix}adct_pi_attachments (
     id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
     message_id bigint(20) unsigned NOT NULL,
+    candidate_id bigint(20) unsigned NULL,
     filename varchar(191) NOT NULL,
     mime_type varchar(100) NOT NULL DEFAULT 'application/octet-stream',
     size_bytes bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -205,6 +206,7 @@ CREATE TABLE {table_prefix}adct_pi_attachments (
     updated_at datetime NOT NULL,
     PRIMARY KEY  (id),
     KEY message_id (message_id),
+    KEY candidate_id (candidate_id),
     KEY content_hash (content_hash)
 ) {charset_collate};
 SQL,

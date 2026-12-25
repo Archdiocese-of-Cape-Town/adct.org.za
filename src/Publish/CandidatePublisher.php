@@ -25,6 +25,7 @@ final class CandidatePublisher
     /**
      * @param PublicationAuthorityInterface|null $authority ADR 0023 / #200: null refuses every contact change.
      * @param ParishContactRepository|null $contacts the live directory a contact change is re-checked against.
+     * @param \Closure(int, int): void|null $published ADR 0037: told the candidate and event IDs after the commit; must not throw.
      * @param SourceRepository|null $sources the live registry a trusted feed's change is re-checked against (ADR 0031).
      */
     public function __construct(
@@ -32,7 +33,8 @@ final class CandidatePublisher
         private EventValidator $validator,
         private ?PublicationAuthorityInterface $authority = null,
         private ?ParishContactRepository $contacts = null,
-        private ?SourceRepository $sources = null
+        private ?SourceRepository $sources = null,
+        private ?\Closure $published = null
     ) {
     }
 
@@ -42,7 +44,12 @@ final class CandidatePublisher
             throw new \InvalidArgumentException('A candidate ID must be positive.');
         }
 
-        return $this->store->publish($candidateId, fn (array $row, ?array $live = null): Publication => $this->prepare($candidateId, $row, $live));
+        $eventId = $this->store->publish($candidateId, fn (array $row, ?array $live = null): Publication => $this->prepare($candidateId, $row, $live));
+        if ($this->published !== null) {
+            ($this->published)($candidateId, $eventId);
+        }
+
+        return $eventId;
     }
 
     /**

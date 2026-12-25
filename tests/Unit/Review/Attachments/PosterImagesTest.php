@@ -48,6 +48,19 @@ final class PosterImagesTest extends TestCase
         self::assertNull($posters->forBinding($this->binding(5)));
     }
 
+    /** ADR 0037: a poster uploaded on My events names its candidate; only that candidate's own link reaches it. */
+    public function testAPortalCandidatesUploadedPosterIsReachedThroughItsOwnTokenOnly(): void
+    {
+        $uploaded = ['candidate_id' => '5'] + $this->row(31, 0, self::STORAGE_A);
+        $posters = $this->posters([5 => [$uploaded]], [5 => ['message_id' => null], 6 => ['message_id' => null]]);
+
+        self::assertSame(31, $posters->forBinding($this->binding(5))?->attachmentId);
+        self::assertTrue($posters->forCandidate(5)[0]->goesLiveWithItsEvent());
+        self::assertNull($posters->forBinding($this->binding(6)));
+        self::assertSame([], $posters->forCandidate(0));
+        self::assertFalse($this->posters([42 => [$this->row(11, 42, self::STORAGE_A)]], [])->findById(11)?->goesLiveWithItsEvent(), 'An emailed poster needs its own decision.');
+    }
+
     public function testAMessageWithNoReadableImageHasNoPoster(): void
     {
         $posters = $this->posters([42 => [$this->row(11, 42, self::STORAGE_A, 'image/png')]], [5 => ['message_id' => 42]]);

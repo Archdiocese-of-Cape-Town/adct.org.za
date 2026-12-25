@@ -219,7 +219,12 @@ final class SourceMaterialCheck
             // untouched by it and still renderable afterwards.
             $bulletinFile = get_attached_file($bulletin->mediaId);
 
-            self::runRetentionSweep($wpdb, $storage);
+            // Promotion copies: until the sweep, the parish's own file is still there to publish again.
+            if (! is_file($storage->resolveAttachmentPath($bulletinPath))) {
+                $fail('Promotion destroyed the stored original.');
+            }
+
+            self::runRetentionSweep($wpdb, $storage, $attachmentIds['bulletin']);
 
             if (! is_file((string) $bulletinFile)) {
                 $fail('Retention deleted the promoted copy in the media library.');
@@ -611,7 +616,7 @@ final class SourceMaterialCheck
      * precisely what lets the private original be reclaimed without breaking the
      * public event.
      */
-    private static function runRetentionSweep($wpdb, PrivateStorage $storage): void
+    private static function runRetentionSweep($wpdb, PrivateStorage $storage, int $promotedAttachmentId): void
     {
         $messages = $wpdb->prefix . 'adct_pi_inbound_messages';
         $attachments = $wpdb->prefix . 'adct_pi_attachments';
@@ -641,6 +646,8 @@ final class SourceMaterialCheck
             'updated_at' => $now,
         ]);
         $expiredAttachmentId = (int) $wpdb->insert_id;
+        // The promoted bulletin arrived on this expired message too.
+        $wpdb->update($attachments, ['message_id' => $messageId], ['id' => $promotedAttachmentId]);
 
         $store = new RetentionStore(new DatabaseConnection($wpdb), $storage);
 

@@ -22,7 +22,8 @@ use Throwable;
 
 /**
  * The daily opt-in cleanup, in bounded batches: expired action tokens (30 days after expiry), audit rows
- * older than 24 months, private message files past their floor, then receipt-owned Processed-folder mail.
+ * older than 24 months, private message files past their floor (with posters uploaded on
+ * My events), then receipt-owned Processed-folder mail.
  * This is the only scheduled retention and mailbox-deletion path.
  */
 final class RetentionCleanupJob extends Job
@@ -30,6 +31,8 @@ final class RetentionCleanupJob extends Job
     private const PHASES = ['tokens', 'audit', 'raw', 'processed', 'done'];
     private const ACTION_TOKEN_RETENTION_DAYS = 30;
     private const AUDIT_LOG_RETENTION_MONTHS = 24;
+    /** Posters uploaded on My events removed per daily run; the rest wait for the next one. */
+    private const UPLOAD_LIMIT = 100;
 
     private Closure $settings;
     private Closure $passwordResolver;
@@ -120,19 +123,29 @@ final class RetentionCleanupJob extends Job
 
     private function pruneRawMessages(DateTimeImmutable $now, RetentionSettings $settings, int $lastId): ?int
     {
+        $floor = $now->format('Y-m-d H:i:s');
+        $receivedCutoff = $now->modify('-' . $settings->rawRetentionDays() . ' days')->format('Y-m-d H:i:s');
+
         if ($lastId === 0) {
             $this->store->retryPendingDeletes();
         }
 
-        $floor = $now->format('Y-m-d H:i:s');
-        $receivedCutoff = $now->modify('-' . $settings->rawRetentionDays() . ' days')->format('Y-m-d H:i:s');
         $ids = $this->store->expiredMessageIds($lastId, $floor, $receivedCutoff, $this->batchSize);
 
         foreach ($ids as $id) {
             $this->store->removeMessageFiles($id, $floor, $receivedCutoff);
         }
 
-        return count($ids) === $this->batchSize ? max($ids) : null;
+        if (count($ids) === $this->batchSize) {
+            return max($ids);
+        }
+
+        // ADR 0037: a poster uploaded on My events has no message; the same switch and age apply to it.
+        foreach ($this->store->expiredUploadIds($receivedCutoff, self::UPLOAD_LIMIT) as $id) {
+            $this->store->removeUploadedFile($id, $floor, $receivedCutoff);
+        }
+
+        return null;
     }
 
     /**

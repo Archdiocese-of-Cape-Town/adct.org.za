@@ -552,7 +552,7 @@ final class ReviewQueuePage extends AdminScreen
         $this->view->render(
             $row,
             $messageId > 0 ? $this->messages?->findById($messageId) : null,
-            $messageId > 0 && $this->attachments !== null ? $this->attachments->findByMessageId($messageId) : [],
+            $this->attachmentsOf($id, $messageId),
             $this->queue->activeParishes($userId, $reviewer),
             $tab,
             $search,
@@ -562,7 +562,7 @@ final class ReviewQueuePage extends AdminScreen
             $attempt,
             $this->isDownloadable(...),
             $this->renderFieldConfidence(...),
-            $this->posterPanel($messageId),
+            $this->posterPanel($id, $messageId),
             $editable && $messageId > 0,
             // A duplicate can be resolved but not edited (#218); an unreadable row is never offered a resolve.
             ! $unreadable && CandidateReview::canResolveMatch($row) && $this->policy->requiresMatchResolution($row),
@@ -707,16 +707,18 @@ final class ReviewQueuePage extends AdminScreen
     }
 
     /**
-     * The first browser-readable poster on the message, previewed beside the form with the OCR control and a
+     * The first browser-readable poster on the message (or uploaded on My events), previewed beside the form with the OCR control and a
      * full-size link; '' when there is nothing safe to show. Every attachment is still listed below.
      */
-    private function posterPanel(int $messageId): string
+    private function posterPanel(int $candidateId, int $messageId): string
     {
-        if ($messageId < 1 || $this->attachments === null || $this->ocr === null || $this->imageEndpoint === null) {
+        if ($this->attachments === null || $this->ocr === null || $this->imageEndpoint === null) {
             return '';
         }
         try {
-            $rows = $this->attachments->findStoredImagesForMessage($messageId);
+            $rows = $messageId > 0
+                ? $this->attachments->findStoredImagesForMessage($messageId)
+                : $this->attachments->findUploadedForCandidate($candidateId);
         } catch (Throwable $failure) {
             error_log('[ADCT Parish Intake] Could not look for a poster preview (' . get_class($failure) . ').');
 
@@ -732,9 +734,10 @@ final class ReviewQueuePage extends AdminScreen
             return sprintf(
                 '<div class="adct-pi-card"><h2>Poster</h2><p class="description">Check the details against the poster before approving. '
                 . 'You can also read the words off it in your own browser and correct them here. '
-                . '<a href="%1$s" target="_blank" rel="noopener">Open the poster at full size</a> if the words here are too small.</p>%2$s</div>',
+                . '<a href="%1$s" target="_blank" rel="noopener">Open the poster at full size</a> if the words here are too small.%3$s</p>%2$s</div>',
                 esc_url($imageUrl),
-                $this->ocr->render($imageUrl, 'adct-pi-field-description', __('Read the text on this poster', 'adct-parish-intake'))
+                $this->ocr->render($imageUrl, 'adct-pi-field-description', __('Read the text on this poster', 'adct-parish-intake')),
+                $poster->goesLiveWithItsEvent() ? ' ' . esc_html__('Approving the event also puts this poster on its page.', 'adct-parish-intake') : ''
             );
         }
 
@@ -839,6 +842,26 @@ final class ReviewQueuePage extends AdminScreen
         return $path === null ? null : ['path' => $path, 'mime_type' => 'message/rfc822', 'filename' => 'message-' . $messageId . '.eml'];
     }
 
+    /** @return list<array<string, mixed>> the email's attachments, or the poster uploaded on My events (ADR 0037) */
+    private function attachmentsOf(int $candidateId, int $messageId): array
+    {
+        if ($this->attachments === null) {
+            return [];
+        }
+
+        return $messageId > 0 ? $this->attachments->findByMessageId($messageId) : $this->attachments->findUploadedForCandidate($candidateId);
+    }
+
+    /** @param array<string, mixed> $attachment on the candidate's own email, or uploaded with this very candidate */
+    private function belongsTo(array $attachment, int $candidateId): bool
+    {
+        $messageId = (int) ($attachment['message_id'] ?? 0);
+
+        return $messageId > 0
+            ? $this->queue->findMessageOf($candidateId) === $messageId
+            : $candidateId > 0 && (int) ($attachment['candidate_id'] ?? 0) === $candidateId;
+    }
+
     /**
      * The stored file for an attachment, only when it is on the candidate's message.
      *
@@ -847,7 +870,7 @@ final class ReviewQueuePage extends AdminScreen
     private function attachmentFor(int $attachmentId, int $candidateId): ?array
     {
         $attachment = $attachmentId > 0 ? $this->attachments?->find($attachmentId) : null;
-        if ($attachment === null || $this->queue->findMessageOf($candidateId) !== (int) ($attachment['message_id'] ?? 0)) {
+        if ($attachment === null || ! $this->belongsTo($attachment, $candidateId)) {
             return null;
         }
         $path = self::nonEmpty($attachment['storage_path'] ?? null);
@@ -872,7 +895,7 @@ final class ReviewQueuePage extends AdminScreen
             error_log('[ADCT Parish Intake] Could not read attachment ' . $attachmentId . ' (' . get_class($failure) . ').');
             $attachment = null;
         }
-        if ($attachment === null || $this->queue->findMessageOf($candidateId) !== (int) ($attachment['message_id'] ?? 0)) {
+        if ($attachment === null || ! $this->belongsTo($attachment, $candidateId)) {
             CandidateReview::fail('That file is not attached to this email.', 404);
         }
 

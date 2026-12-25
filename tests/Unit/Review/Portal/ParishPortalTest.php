@@ -7,6 +7,7 @@ namespace ADCT\ParishIntake\Tests\Unit\Review\Portal;
 require_once __DIR__ . '/PortalTestDoubles.php';
 
 use ADCT\ParishIntake\Core\Events\EventValidator;
+use ADCT\ParishIntake\Core\Ingestion\PreparedEmailAttachment;
 use ADCT\ParishIntake\Core\Review\CandidateEditValidator;
 use ADCT\ParishIntake\Directory\ParishContactRepository;
 use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
@@ -23,10 +24,12 @@ use ADCT\ParishIntake\Publish\PublicationAuthorityInterface;
 use ADCT\ParishIntake\Publish\PublicationStore;
 use ADCT\ParishIntake\Publish\ReviewRequiredPublicationAuthority;
 use ADCT\ParishIntake\Publish\VerifiedContactPublicationAuthority;
+use ADCT\ParishIntake\Review\CandidateEditForm;
 use ADCT\ParishIntake\Review\CandidateReview;
 use ADCT\ParishIntake\Review\Login\MagicLinkLoginRequestPage;
 use ADCT\ParishIntake\Review\Portal\ParishPortal;
 use ADCT\ParishIntake\Review\Portal\PortalRepository;
+use ADCT\ParishIntake\Review\Portal\PosterUpload;
 use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
@@ -262,6 +265,113 @@ final class ParishPortalTest extends TestCase
         self::assertNull(CandidateReview::kindSentence(['match_kind' => 'new', 'source' => 'email']));
     }
 
+    /** ADR 0037: a poster goes with a new event only; an edit goes live unseen, so it takes none. */
+    public function testOnlyTheNewEventFormOffersAPoster(): void
+    {
+        $posters = new PortalPosterFake();
+        foreach (['new' => true, 'duplicate' => true, 'edit' => false] as $view => $offered) {
+            $_GET = [ParishPortal::VIEW => $view, 'event' => '5'];
+            $html = $this->portal(posters: $posters)->render();
+            self::assertSame($offered, str_contains($html, 'type="file" name="poster"'), $view);
+            self::assertSame($offered, str_contains($html, 'enctype="multipart/form-data"'), $view);
+        }
+
+        $posters->result = PortalPosterFake::poster();
+        $_POST = ['event_id' => '5', 'title' => 'Fixture retreat (moved)'] + $this->post(ParishPortal::SUBMIT_ACTION);
+        $this->redirected(fn () => $this->portal(posters: $posters)->handleSubmit());
+        self::assertNull($this->portal->submitted[0]['poster'], 'A poster posted with an edit is ignored.');
+        self::assertSame([], $posters->stored);
+    }
+
+    public function testANewEventIsSavedWithItsPoster(): void
+    {
+        $posters = new PortalPosterFake();
+        $posters->result = PortalPosterFake::poster();
+        $_POST = $this->post(ParishPortal::SUBMIT_ACTION);
+
+        self::assertStringContainsString('adct_pi_portal_done=submitted', $this->redirected(fn () => $this->portal(posters: $posters)->handleSubmit()));
+        self::assertSame(['storage_path' => 'stored-1'], $this->portal->submitted[0]['poster']);
+        self::assertSame([], $posters->discarded);
+    }
+
+    public function testABadPosterOrABadFormStoresNoFile(): void
+    {
+        $posters = new PortalPosterFake();
+        $posters->result = 'The poster must be a picture.';
+        $_POST = $this->post(ParishPortal::SUBMIT_ACTION);
+        $form = $this->echoed(fn () => $this->portal(posters: $posters)->handleSubmit());
+        self::assertStringContainsString('The poster must be a picture.', $form);
+        self::assertStringContainsString('value="Fixture retreat"', $form, 'What was typed is kept.');
+
+        $posters->result = PortalPosterFake::poster();
+        $_POST = ['event_date' => 'someday'] + $_POST;
+        self::assertStringContainsString('Please choose the poster again', $this->echoed(fn () => $this->portal(posters: $posters)->handleSubmit()));
+
+        $_POST = $this->post(ParishPortal::SUBMIT_ACTION);
+        $this->limits->allowed = false;
+        self::assertSame(429, $this->stopStatus(fn () => $this->portal(posters: $posters)->handleSubmit()));
+        self::assertSame([], $posters->stored);
+        self::assertSame([], $this->portal->submitted);
+    }
+
+    public function testAPosterIsRemovedAgainWhenTheEventCannotBeSaved(): void
+    {
+        $posters = new PortalPosterFake();
+        $posters->result = PortalPosterFake::poster();
+        $this->portal->refusal = new \RuntimeException('down');
+        $_POST = $this->post(ParishPortal::SUBMIT_ACTION);
+
+        self::assertSame(500, $this->stopStatus(fn () => $this->portal(posters: $posters)->handleSubmit()));
+        self::assertSame(['stored-1'], $posters->discarded);
+    }
+
+    /** PHP hands over no fields at all when the request is over post_max_size. */
+    public function testARequestTooLargeForTheServerSaysSo(): void
+    {
+        $_SERVER['CONTENT_LENGTH'] = '99000000';
+        try {
+            self::assertSame(413, $this->stopStatus(fn () => $this->portal(posters: new PortalPosterFake())->handleSubmit()));
+        } finally {
+            unset($_SERVER['CONTENT_LENGTH']);
+        }
+    }
+
+    /** Found in a trial: arriving from another page made every link on My events point at that page. */
+    public function testLinksPointAtTheShownPageAndACorrectedFormReturnsToIt(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        try {
+            $_GET = [ParishPortal::VIEW => 'new'];
+            // The double's default for "the current page" has no query; its referrer is another view.
+            self::assertStringContainsString('name="adct_pi_return" value="https://example.test/my-events/"', $this->portal()->render());
+
+            $_SERVER['REQUEST_METHOD'] = 'POST';
+            $_POST = ['adct_pi_return' => '/parish/events/'] + $this->post(ParishPortal::SUBMIT_ACTION);
+            self::assertStringContainsString('/parish/events/?adct_pi_portal_done=submitted', $this->redirected(fn () => $this->portal()->handleSubmit()));
+            foreach (['//evil.test/', 'https://evil.test/'] as $elsewhere) {
+                $_POST['adct_pi_return'] = $elsewhere;
+                self::assertStringNotContainsString('evil', $this->redirected(fn () => $this->portal()->handleSubmit()));
+            }
+        } finally {
+            unset($_SERVER['REQUEST_METHOD']);
+        }
+        self::assertFalse(CandidateEditForm::isLocalPath('/\\evil.test'), 'Browsers read a backslash as a slash.');
+    }
+
+    /** The clock reads 1 October 2026. Most likely a typing slip, such as last year's date. */
+    public function testANewOneOffEventInThePastIsSentBack(): void
+    {
+        $_POST = ['event_date' => '30/09/2026'] + $this->post(ParishPortal::SUBMIT_ACTION);
+        self::assertStringContainsString('That date has already passed.', $this->echoed(fn () => $this->portal()->handleSubmit()));
+        self::assertSame([], $this->portal->submitted);
+
+        foreach ([['event_date' => '01/10/2026'], ['event_date' => '30/09/2026', 'event_end_date' => '02/10/2026', 'event_end_time' => '10:00'],
+            ['event_date' => '30/09/2026', 'recurrence_preset' => 'weekly', 'recurrence_weekday' => 'WE']] as $form) {
+            $_POST = $form + $this->post(ParishPortal::SUBMIT_ACTION);
+            self::assertStringContainsString('done=submitted', $this->redirected(fn () => $this->portal()->handleSubmit()));
+        }
+    }
+
     public function testTheShortcodeAndBlockAreRegistered(): void
     {
         $this->portal()->register();
@@ -273,7 +383,7 @@ final class ParishPortalTest extends TestCase
     /**
      * @param list<array<string, mixed>> $contacts
      */
-    private function portal(?PublicationAuthorityInterface $authority = null, array $contacts = []): ParishPortal
+    private function portal(?PublicationAuthorityInterface $authority = null, array $contacts = [], ?PosterUpload $posters = null): ParishPortal
     {
         $clock = new PortalTestClock();
         $authority ??= new ReviewRequiredPublicationAuthority();
@@ -292,7 +402,9 @@ final class ParishPortalTest extends TestCase
             new CandidatePublisher($this->published, new EventValidator(new DateTimeZone('Africa/Johannesburg')), $authority),
             $authority,
             new PortalContacts($contacts),
-            new MagicLinkLoginRequestPage(new ActionTokenService(new ActionTokenStore(new PortalRecordingDatabase()), $clock), $limiter, $mailer)
+            new MagicLinkLoginRequestPage(new ActionTokenService(new ActionTokenStore(new PortalRecordingDatabase()), $clock), $limiter, $mailer),
+            $posters,
+            $clock
         );
     }
 
@@ -384,14 +496,54 @@ final class PortalFake extends PortalRepository
         return false;
     }
 
-    public function submit(int $parishId, array $fields, array $recurrence, string $kind, ?int $eventId, string $email, bool $contactChange = false, array $details = []): int
+    public function submit(int $parishId, array $fields, array $recurrence, string $kind, ?int $eventId, string $email, bool $contactChange = false, array $details = [], ?array $poster = null): int
     {
         if ($this->refusal !== null) {
             throw $this->refusal;
         }
-        $this->submitted[] = ['parish_id' => $parishId, 'fields' => $fields, 'kind' => $kind, 'event_id' => $eventId, 'email' => $email, 'instant' => $contactChange, 'details' => $details];
+        $this->submitted[] = ['parish_id' => $parishId, 'fields' => $fields, 'kind' => $kind, 'event_id' => $eventId, 'email' => $email, 'instant' => $contactChange, 'details' => $details, 'poster' => $poster];
 
         return 42;
+    }
+}
+
+final class PortalPosterFake extends PosterUpload
+{
+    public PreparedEmailAttachment|string|null $result = null;
+    /** @var list<string> */
+    public array $stored = [];
+    /** @var list<string> */
+    public array $discarded = [];
+
+    public function __construct()
+    {
+    }
+
+    public static function poster(): PreparedEmailAttachment
+    {
+        return new PreparedEmailAttachment('poster.png', 'image/png', 3, str_repeat('a', 64), 'pending', 'png', 'png');
+    }
+
+    public function maxBytes(): int
+    {
+        return 5 * 1024 * 1024;
+    }
+
+    public function read(): PreparedEmailAttachment|string|null
+    {
+        return $this->result;
+    }
+
+    public function store(PreparedEmailAttachment $poster): array
+    {
+        $this->stored[] = 'stored-' . (count($this->stored) + 1);
+
+        return ['storage_path' => end($this->stored)];
+    }
+
+    public function discard(array $row): void
+    {
+        $this->discarded[] = $row['storage_path'];
     }
 }
 
