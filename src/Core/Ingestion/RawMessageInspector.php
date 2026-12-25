@@ -46,6 +46,7 @@ final class RawMessageInspector
         $mimeMessage = (new $parserClass())->parse($rawMessage, false);
         $attachments = [];
         $headers = [];
+        $html = $this->html($mimeMessage);
 
         foreach (self::INSPECTED_HEADERS as $name) {
             $headers[$name] = $this->headerValues($mimeMessage, $name);
@@ -68,9 +69,13 @@ final class RawMessageInspector
             $attachments[] = new RawEmailAttachment(
                 $filename !== '' ? $filename : 'attachment-' . ((int) $index + 1),
                 $mimeType !== '' ? $mimeType : 'application/octet-stream',
-                $content
+                $content,
+                $this->isPasted($part, $html)
             );
         }
+
+        // Files somebody attached come before pictures in the text, because the first picture is offered as the poster.
+        usort($attachments, static fn (RawEmailAttachment $a, RawEmailAttachment $b): int => $a->pasted <=> $b->pasted);
 
         [$senderName, $senderEmail] = $this->sender($mimeMessage);
         $contentTypes = $this->contentTypes($mimeMessage);
@@ -165,6 +170,30 @@ final class RawMessageInspector
         }
 
         return [null, null];
+    }
+
+    /** Not marked as an attachment, or marked as one but shown in the text by its Content-ID, as Outlook does. */
+    private function isPasted(mixed $part, string $html): bool
+    {
+        if (strtolower(trim((string) $part->getContentDisposition(''))) !== 'attachment') {
+            return true;
+        }
+
+        $contentId = trim((string) $part->getContentId(), " \t<>");
+
+        return $contentId !== '' && str_contains($html, 'cid:' . $contentId);
+    }
+
+    /** Every HTML part, with percent-encoded Content-IDs decoded. */
+    private function html(mixed $mimeMessage): string
+    {
+        $html = '';
+
+        for ($index = 0, $count = $mimeMessage->getHtmlPartCount(); $index < $count; ++$index) {
+            $html .= rawurldecode((string) $mimeMessage->getHtmlContent($index));
+        }
+
+        return $html;
     }
 
     private function body(mixed $mimeMessage): string

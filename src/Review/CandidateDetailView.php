@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ADCT\ParishIntake\Review;
 
 use ADCT\ParishIntake\Publish\SourceAttachment;
+use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Core\Review\CandidateEditResult;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
@@ -379,6 +380,9 @@ final class CandidateDetailView
                 <?php if (! $stored) : ?>
                     <span class="description">No longer stored; only its extracted text was kept.</span>
                 <?php else : ?>
+                    <?php if (($attachment['status'] ?? '') === AttachmentStoragePolicy::STATUS_LIKELY_LOGO) : ?>
+                        <span class="description">Looks like a logo, so it is not shown as the poster.</span>
+                    <?php endif; ?>
                     <?php self::formButton('adct-pi-attachment-form', $id, 'button', 'Download'); ?>
                     <?php if ($canStartManual && str_starts_with($mimeType, 'image/')) : ?>
                         <?php self::formButton('adct-pi-create-manual-form', $id, 'button button-secondary', 'Create event from this poster'); ?>

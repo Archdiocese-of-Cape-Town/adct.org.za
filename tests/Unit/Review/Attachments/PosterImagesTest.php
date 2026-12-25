@@ -69,6 +69,16 @@ final class PosterImagesTest extends TestCase
         self::assertNull($posters->forBinding($this->binding(5)));
     }
 
+    public function testALikelyLogoIsNeverOfferedAsThePoster(): void
+    {
+        $logo = $this->row(11, 42, self::STORAGE_A, 'image/jpeg', 'likely_logo');
+        $candidates = [5 => ['message_id' => 42]];
+
+        $posters = $this->posters([42 => [$logo, $this->row(12, 42, self::STORAGE_A)]], $candidates);
+        self::assertSame(12, $posters->forBinding($this->binding(5))?->attachmentId);
+        self::assertNull($this->posters([42 => [$logo]], $candidates)->forBinding($this->binding(5)));
+    }
+
     public function testFindByIdOnlyReturnsAStoredBrowserReadableImage(): void
     {
         $posters = $this->posters([42 => [

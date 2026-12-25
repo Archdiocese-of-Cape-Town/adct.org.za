@@ -495,7 +495,7 @@ final class MailboxPollingJob extends Job
             $inspected = $this->inspector->inspect($rawMessage->raw, $rawMessage->internalDate);
             $preparedAttachments = array_map(
                 fn (RawEmailAttachment $attachment): PreparedEmailAttachment =>
-                    $this->attachmentPolicy->prepare($attachment),
+                    $this->attachmentPolicy->prepareEmailed($attachment),
                 $inspected->attachments
             );
             $attachmentHashes = array_map(
@@ -569,11 +569,7 @@ final class MailboxPollingJob extends Job
             foreach ($preparedAttachments as $prepared) {
                 $storagePath = '';
 
-                if ($prepared->status === AttachmentStoragePolicy::STATUS_PENDING) {
-                    if ($prepared->extension === null) {
-                        throw new RuntimeException('An allowed attachment has no storage extension.');
-                    }
-
+                if ($prepared->extension !== null) {
                     $storagePath = $this->storage->storeAttachment($prepared->content, $prepared->extension);
                     $createdFiles[] = $storagePath;
                 }
