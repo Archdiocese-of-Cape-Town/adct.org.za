@@ -249,10 +249,21 @@ class SourceMaterialStore
     /** @return array{id: int, file: string} */
     private function sideload(string $name, string $sourceFile, int $size, string $mimeType): array
     {
+        // WordPress deletes the file it sideloads, so it gets a second copy: the original must outlive a removal (ADR 0025).
+        $working = tempnam(dirname($sourceFile), 'adct');
+        if ($working === false || ! copy($sourceFile, $working)) {
+            throw new RuntimeException('The stored file could not be read.');
+        }
         // By reference in WordPress, so a variable, never an array literal.
-        $upload = ['name' => $name, 'tmp_name' => $sourceFile, 'size' => $size, 'type' => $mimeType, 'error' => 0];
+        $upload = ['name' => $name, 'tmp_name' => $working, 'size' => $size, 'type' => $mimeType, 'error' => 0];
         // An explicit type so WordPress does not sniff a name, and no form: this is never a browser upload.
-        $result = wp_handle_sideload($upload, ['test_type' => $mimeType, 'test_form' => false, 'test_size' => self::MAX_UPLOAD_BYTES]);
+        try {
+            $result = wp_handle_sideload($upload, ['test_type' => $mimeType, 'test_form' => false, 'test_size' => self::MAX_UPLOAD_BYTES]);
+        } finally {
+            if (is_file($working)) {
+                unlink($working);
+            }
+        }
         if (isset($result['error'])) {
             throw new RuntimeException('The media library refused the copy: ' . (string) $result['error']);
         }

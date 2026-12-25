@@ -141,6 +141,17 @@ namespace ADCT\ParishIntake\Review\Portal {
             $GLOBALS['adct_portal_shortcodes'][$tag] = $callback;
         }
 
+        function wp_max_upload_size(): int
+        {
+            return $GLOBALS['adct_portal_max_upload'] ?? 0;
+        }
+
+        /** Test files are not real uploads; only a path a test registered counts as one. */
+        function is_uploaded_file(string $path): bool
+        {
+            return in_array($path, $GLOBALS['adct_portal_uploads'] ?? [], true);
+        }
+
         function error_log(string $message): bool
         {
             $GLOBALS['adct_portal_errors'][] = $message;

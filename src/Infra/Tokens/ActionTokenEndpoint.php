@@ -380,7 +380,7 @@ final class ActionTokenEndpoint
             . '<button type="submit">' . esc_html($preview->submitLabel) . '</button>'
             . '</form>';
 
-        $ocr = $this->renderOcrControl($token);
+        $ocr = $this->renderOcrControl($token, $purpose);
         $body = $this->renderPage($preview->title, $preview->summary, $details . $ocr . $form, $ocr !== '');
 
         // The OCR control's poster, assets and tesseract need sources the bare policy refuses.
@@ -388,11 +388,17 @@ final class ActionTokenEndpoint
     }
 
     /** OCR text only lands in the description box as a suggestion; nothing about the image is stored (ADR 0018). */
-    private function renderOcrControl(string $token): string
+    private function renderOcrControl(string $token, ActionTokenPurpose $purpose): string
     {
         $image = $this->ocr === null ? null : $this->images?->imageForToken($token);
 
-        return $image === null ? '' : $this->ocr->render(
+        if ($image === null) {
+            return '';
+        }
+        $note = $purpose === ActionTokenPurpose::APPROVE_EVENT && $image->goesLiveWithItsEvent()
+            ? '<p>' . esc_html__('Approving the event also puts this poster on its page.', 'adct-parish-intake') . '</p>' : '';
+
+        return $note . $this->ocr->render(
             $this->imageUrlForToken($token, $image->attachmentId),
             'adct_edit_description',
             __('Read the text on the poster this event came from', 'adct-parish-intake')

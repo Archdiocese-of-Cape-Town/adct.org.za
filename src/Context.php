@@ -364,8 +364,15 @@ final class Context
             $this->eventValidator(),
             $this->publicationAuthority(),
             $this->contacts(),
-            $this->sources()
+            $this->sources(),
+            fn (int $candidateId, int $eventId) => $this->uploadedPosterPublisher()->publish($candidateId, $eventId)
         );
+    }
+
+    /** ADR 0037: the poster uploaded with a new My events submission, and nothing else, goes live with its approval. */
+    public function uploadedPosterPublisher(): Publish\UploadedPosterPublisher
+    {
+        return $this->services[__FUNCTION__] ??= new Publish\UploadedPosterPublisher($this->candidates(), $this->attachments(), $this->storage(), $this->auditLog());
     }
 
     public function publicationStore(): Publish\PublicationStore
@@ -455,14 +462,16 @@ final class Context
             $this->candidatePublisher(),
             $this->reviewQueuePolicy(),
             $this->candidateEditValidator(),
-            new Review\RevertRequest($this->approvalRecipients(), $this->actionTokenService(), $this->mailer(), $this->mailQueueRepository(), $this->clock())
+            new Review\RevertRequest($this->approvalRecipients(), $this->actionTokenService(), $this->mailer(), $this->mailQueueRepository(), $this->clock()),
+            $this->posterImages(),
+            $this->storage()
         );
     }
 
     /** E9 / ADR 0028: My events for signed-in parish contacts. */
     public function portalRepository(): Review\Portal\PortalRepository
     {
-        return $this->services[__FUNCTION__] ??= new Review\Portal\PortalRepository($this->database(), new Intake\EventCandidateStore($this->candidates()), $this->auditLog(), $this->clock(), $this->parishActivity());
+        return $this->services[__FUNCTION__] ??= new Review\Portal\PortalRepository($this->database(), new Intake\EventCandidateStore($this->candidates()), $this->auditLog(), $this->clock(), $this->parishActivity(), $this->attachments());
     }
 
     public function parishPortal(): Review\Portal\ParishPortal
@@ -474,7 +483,9 @@ final class Context
             $this->candidatePublisher(),
             $this->publicationAuthority(),
             $this->contacts(),
-            $this->magicLinkLoginRequestPage()
+            $this->magicLinkLoginRequestPage(),
+            new Review\Portal\PosterUpload($this->storage()),
+            $this->clock()
         );
     }
 

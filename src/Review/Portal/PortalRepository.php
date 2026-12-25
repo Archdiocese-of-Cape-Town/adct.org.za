@@ -11,6 +11,7 @@ use ADCT\ParishIntake\Infra\Audit\AuditAction;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
 use ADCT\ParishIntake\Infra\Audit\AuditSubjectType;
 use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Intake\EventCandidateStore;
 use ADCT\ParishIntake\Publish\Events\EventPostType;
 use DateTimeZone;
@@ -29,7 +30,8 @@ class PortalRepository
         private readonly EventCandidateStore $store,
         private readonly AuditLogRepository $audit,
         private readonly ClockInterface $clock,
-        private readonly ?ParishActivity $activity = null
+        private readonly ?ParishActivity $activity = null,
+        private readonly ?AttachmentRepository $attachments = null
     ) {
     }
 
@@ -165,6 +167,7 @@ class PortalRepository
      * @param array<string, mixed> $fields
      * @param array<string, mixed> $recurrence
      * @param array<string, mixed> $details extra audit details
+     * @param array<string, mixed>|null $poster a stored poster's attachment row (PosterUpload::store), saved with the candidate
      */
     public function submit(
         int $parishId,
@@ -174,7 +177,8 @@ class PortalRepository
         ?int $eventId,
         string $email,
         bool $contactChange = false,
-        array $details = []
+        array $details = [],
+        ?array $poster = null
     ): int {
         $this->execute('START TRANSACTION');
         try {
@@ -192,13 +196,20 @@ class PortalRepository
             }
             $now = $this->now();
             $id = $this->store->addSubmission($parishId, $fields, $recurrence, $kind, $eventId, $email, $now, $contactChange);
+            if ($poster !== null) {
+                if ($this->attachments === null) {
+                    throw new RuntimeException('Posters cannot be saved here.');
+                }
+                // ADR 0037: no email, so the row names its candidate instead of a message.
+                $this->attachments->insert(['message_id' => 0, 'candidate_id' => $id, 'created_at' => $now, 'updated_at' => $now] + $poster);
+            }
             // ADR 0028: the signed-in contact's submission is their confirmation.
             $this->audit->write($email, AuditAction::SUBMITTER_CONFIRMED, AuditSubjectType::EVENT_CANDIDATE, $id, [
                 'source' => 'portal',
                 'kind' => $kind,
                 'event_id' => $eventId,
                 'approved_via' => $contactChange ? 'contact_change' : null,
-            ] + $details);
+            ] + $details + ($poster === null ? [] : ['poster' => true]));
             $this->execute('COMMIT');
         } catch (Throwable $failure) {
             try {

@@ -16,6 +16,7 @@ class AttachmentRepository extends AbstractRepository
 
     protected const FIELD_FORMATS = [
         'message_id' => '%d',
+        'candidate_id' => '%d',
         'filename' => '%s',
         'mime_type' => '%s',
         'size_bytes' => '%d',
@@ -89,7 +90,7 @@ class AttachmentRepository extends AbstractRepository
         }
 
         return $this->fetchRow($this->database->prepare(
-            'SELECT id, message_id, filename, mime_type, size_bytes, storage_path, status'
+            'SELECT id, message_id, candidate_id, filename, mime_type, size_bytes, storage_path, status'
             . ' FROM ' . $this->tableName()
             . ' WHERE id = %d',
             $id
@@ -112,6 +113,26 @@ class AttachmentRepository extends AbstractRepository
         . ' FROM ' . $this->tableName()
         . ' WHERE message_id = %d ORDER BY id ASC',
         $messageId
+        ));
+    }
+
+    /**
+     * The poster uploaded with a My events submission (ADR 0037): such a row has message_id 0 and names its
+     * candidate instead. Emailed attachments never match, even for a candidate parsed from their message.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findUploadedForCandidate(int $candidateId): array
+    {
+        if ($candidateId < 1) {
+            throw new InvalidArgumentException('A candidate ID must be positive.');
+        }
+
+        return $this->fetchRows($this->database->prepare(
+            'SELECT id, message_id, candidate_id, filename, mime_type, size_bytes, storage_path, extraction_method, status'
+            . ' FROM ' . $this->tableName()
+            . ' WHERE candidate_id = %d AND message_id = 0 ORDER BY id ASC',
+            $candidateId
         ));
     }
 

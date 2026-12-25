@@ -28,7 +28,7 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0022](0022-surface-unparsed-date-time-in-the-notes-column.md) | Surface unparsed date/time in the notes column, with no schema change | Accepted; implemented |
 | [0023](0023-injected-publication-authority-policy.md) | Publication authority is an injected policy, defaulting to review | Accepted; default changed by [0036](0036-verified-contacts-publish-changes-directly.md) |
 | [0024](0024-runtime-resolution-of-prefixed-dependency-classes.md) | Resolve prefixed dependency classes by name at runtime; release checks must exercise behaviour | Accepted; implemented |
-| [0025](0025-promotion-is-explicit-and-the-media-library-copy-is-the-source-material.md) | Promotion is explicit and human; the media-library copy is the source material | Accepted; implemented |
+| [0025](0025-promotion-is-explicit-and-the-media-library-copy-is-the-source-material.md) | Promotion is explicit and human; the media-library copy is the source material | Accepted; implemented; amended by [0037](0037-posters-uploaded-on-my-events.md) for posters uploaded on My events |
 | [0026](0026-one-baseline-schema-before-first-release.md) | One baseline schema until the first release; no pre-release migration chain | Accepted |
 | [0027](0027-imap-client-library.md) | IMAP client library: directorytree/imapengine, with measured cost and Strauss mitigations | Accepted; legacy client removed |
 | [0028](0028-parish-portal-sessions-and-submissions.md) | Parish portal sessions and submissions (My events); amends 0007 | Accepted; implemented (E9 part A) |
@@ -40,6 +40,7 @@ Short records of important decisions: what was decided, why, and what follows fr
 | [0034](0034-bounded-calendar-feeds.md) | Bounded reading of untrusted calendar feeds: only simple rules walked, a parse time budget, a poll that dies blocks nothing, https checked on save, "still ahead" from the last occurrence | Accepted; implemented (review fixes) |
 | [0035](0035-outbound-fetch-address-checks.md) | Outbound feed fetches check every resolved A/AAAA address and pin cURL to it | Accepted; implemented (review fix) |
 | [0036](0036-verified-contacts-publish-changes-directly.md) | A verified contact's change to a published event goes live at once | Accepted; implemented (#200) |
+| [0037](0037-posters-uploaded-on-my-events.md) | A poster uploaded on My events goes live when its event is approved; amends 0025 | Accepted; implemented |
 
 Template:
 

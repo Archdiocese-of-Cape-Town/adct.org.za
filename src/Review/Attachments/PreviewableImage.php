@@ -31,14 +31,15 @@ final class PreviewableImage
 
     public function __construct(
         public readonly int $attachmentId,
+        /** 0 for a poster uploaded on My events, which has no email (ADR 0037). */
         public readonly int $messageId,
         public readonly string $filename,
         public readonly string $storageName,
         string $mimeType,
         public readonly int $sizeBytes
     ) {
-        if ($attachmentId < 1 || $messageId < 1) {
-            throw new InvalidArgumentException('The previewable image identifiers must be positive.');
+        if ($attachmentId < 1 || $messageId < 0) {
+            throw new InvalidArgumentException('The previewable image identifiers are invalid.');
         }
         if (preg_match(self::STORAGE_NAME_PATTERN, $storageName) !== 1) {
             throw new InvalidArgumentException('The previewable image storage name is invalid.');
@@ -62,7 +63,7 @@ final class PreviewableImage
         try {
             return new self(
                 (int) ($row['id'] ?? 0),
-                (int) ($row['message_id'] ?? 0),
+                (int) ($row['message_id'] ?? -1),
                 (string) ($row['filename'] ?? ''),
                 (string) ($row['storage_path'] ?? ''),
                 (string) ($row['mime_type'] ?? ''),
@@ -71,6 +72,12 @@ final class PreviewableImage
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /** Uploaded on My events with its event, so approving the event publishes it too (ADR 0037). */
+    public function goesLiveWithItsEvent(): bool
+    {
+        return $this->messageId === 0;
     }
 
     /** Streams the file inline, uncached (posters can carry personal details), as an image that can never run script. */

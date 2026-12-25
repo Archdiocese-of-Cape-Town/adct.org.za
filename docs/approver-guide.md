@@ -155,6 +155,14 @@ an AI service filled in the date. A line under the title says what is asked:
   in calendars. Rejecting leaves it as it is.
 - *Sent from My events by* the address of the person who sent it.
 
+A new event from **My events** can come with a **poster**. You see it on the
+approval page your email opens, and in the approval queue under **View the
+poster** and **Edit before deciding**. Approving the event also puts that
+poster on its page. If the event is right but the poster is not, reject it and
+say so in the reason, or approve it and ask the archdiocese to remove the
+poster. A poster that came by email is not published this way; the archdiocese
+adds it separately.
+
 Only new events get an approval email. Changes and cancellations that need
 your approval are in the queue, and later in the reminder email, which for these offers only
 **Reject** (Approve and Edit work for new events only), so open the queue to

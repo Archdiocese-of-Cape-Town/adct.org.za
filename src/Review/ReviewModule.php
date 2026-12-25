@@ -38,6 +38,7 @@ final class ReviewModule extends Module
         self::hook('admin_post_' . FrontEndApprovalQueue::BULK_ACTION, $queue, 'handleBulk');
         self::hook('admin_post_' . FrontEndApprovalQueue::SAVE_ACTION, $queue, 'handleSave');
         self::hook('admin_post_' . FrontEndApprovalQueue::REVERT_ACTION, $queue, 'handleRevertRequest');
+        self::hook('admin_post_' . FrontEndApprovalQueue::POSTER_ACTION, $queue, 'handlePoster');
         self::hook('init', $login, 'register', 11);
         self::hook('admin_post_' . MagicLinkLoginRequestPage::ACTION, $login, 'handleRequest');
         // Signed-out deans are the point: admin-post.php runs only the nopriv hook for them.

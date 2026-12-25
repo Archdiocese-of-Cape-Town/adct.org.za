@@ -8,6 +8,7 @@ require_once __DIR__ . '/PortalTestDoubles.php';
 
 use ADCT\ParishIntake\Directory\ParishActivity;
 use ADCT\ParishIntake\Infra\Audit\AuditLogRepository;
+use ADCT\ParishIntake\Intake\AttachmentRepository;
 use ADCT\ParishIntake\Intake\EventCandidateRepository;
 use ADCT\ParishIntake\Intake\EventCandidateStore;
 use ADCT\ParishIntake\Review\Portal\PortalRepository;
@@ -31,7 +32,9 @@ final class PortalRepositoryTest extends TestCase
             $this->database,
             new EventCandidateStore(new EventCandidateRepository($this->database)),
             new AuditLogRepository($this->database, $clock),
-            $clock
+            $clock,
+            null,
+            new AttachmentRepository($this->database)
         );
     }
 
@@ -118,6 +121,29 @@ final class PortalRepositoryTest extends TestCase
         $audit = $this->matching('adct_pi_audit_log');
         self::assertStringContainsString("'submitter_confirmed'", $audit);
         self::assertStringContainsString('"source":"portal"', $audit);
+    }
+
+    /** ADR 0037: the poster's row names the candidate and is part of the same transaction. */
+    public function testAPosterIsSavedWithItsCandidateOrNotAtAll(): void
+    {
+        $poster = ['filename' => 'fete.png', 'mime_type' => 'image/png', 'size_bytes' => 3, 'storage_path' => 'stored.png', 'status' => 'pending'];
+        $fields = ['title' => 'Fixture retreat', 'event_date' => '2026-10-12'];
+        $this->portal->submit(4, $fields, [], 'new', null, 'office@example.test', false, [], $poster);
+
+        $insert = $this->matching('INSERT INTO wp_adct_pi_attachments');
+        self::assertStringContainsString('candidate_id', $insert);
+        self::assertStringContainsString("0, 42, ", $insert, 'No message; the candidate just saved.');
+        self::assertStringContainsString('"poster":true', $this->matching('adct_pi_audit_log'));
+        self::assertSame('COMMIT', end($this->database->queries));
+
+        $this->database->queries = [];
+        $this->database->failOn = 'INSERT INTO wp_adct_pi_attachments';
+        try {
+            $this->portal->submit(4, $fields, [], 'new', null, 'office@example.test', false, [], $poster);
+            self::fail('A poster that cannot be recorded must fail the submission.');
+        } catch (\RuntimeException) {
+        }
+        self::assertSame('ROLLBACK', end($this->database->queries));
     }
 
     public function testASubmissionMarksTheParishHeardFromAfterCommittingAndAFailureThereKeepsIt(): void

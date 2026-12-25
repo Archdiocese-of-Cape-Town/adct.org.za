@@ -6,6 +6,7 @@ namespace ADCT\ParishIntake\Review;
 
 use ADCT\ParishIntake\Core\Review\AiFilledFields;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
+use ADCT\ParishIntake\Review\Portal\PosterUpload;
 
 /**
  * The candidate edit form, shared by the reviewer's detail screen and the dean's front-end editor.
@@ -13,6 +14,9 @@ use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
  */
 final class CandidateEditForm
 {
+    /** The page a front-end form belongs to, kept when the form is shown again on admin-post.php after an error. */
+    public const RETURN_FIELD = 'adct_pi_return';
+
     /** @var list<string> rows marked as filled in by AI during the current render */
     private array $aiRows = [];
 
@@ -61,6 +65,7 @@ final class CandidateEditForm
      * @param array<string, string|int> $hidden hidden fields, `action` included
      * @param string|null $unparsedDateSentence #167: asked as an acknowledgement on an approvable row
      * @param string|null $submitOnly ADR 0028 portal: one submit button with this label; no featured, status or decision controls
+     * @param string|null $posterHelp ADR 0037 portal: offers a poster file under this help text; null offers none
      * @param list<string> $aiFields ADR 0032: field keys the AI filled in, marked on their rows
      */
     public function render(
@@ -75,7 +80,8 @@ final class CandidateEditForm
         ?string $unparsedDateSentence = null,
         string $rejectLabel = 'Reject',
         ?string $submitOnly = null,
-        array $aiFields = []
+        array $aiFields = [],
+        ?string $posterHelp = null
     ): void {
         // The AI's venue is text; the form chooses a directory venue, so that row carries the mark.
         $this->aiRows = str_replace('venue', 'venue_id', $aiFields);
@@ -95,7 +101,8 @@ final class CandidateEditForm
         <?php if ($aiFields !== []) : ?>
             <div class="notice notice-warning inline adct-pi-ai-filled"><p><?php echo esc_html((string) AiFilledFields::sentenceFor($aiFields)); ?> A value you change here is no longer marked.</p></div>
         <?php endif; ?>
-        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="adct-pi-edit-form">
+        <?php // With a file, the action is in the URL too: PHP drops every posted field when the request is over its size limit. ?>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php') . ($posterHelp === null ? '' : '?action=' . rawurlencode((string) ($hidden['action'] ?? '')))); ?>" class="adct-pi-edit-form"<?php echo $posterHelp === null ? '' : ' enctype="multipart/form-data"'; ?>>
             <?php foreach ($hidden as $name => $value) : ?>
                 <input type="hidden" name="<?php echo esc_attr((string) $name); ?>" value="<?php echo esc_attr((string) $value); ?>" />
             <?php endforeach; ?>
@@ -126,6 +133,12 @@ final class CandidateEditForm
                         maxlength="50" <?php echo $readonly . ' ' . self::invalid('event_type', $errors); ?> />
                 <?php $this->closeRow('event_type', $errors); ?>
                 <?php $this->textarea('description', 'Description', self::str($inputs, 'description'), 5, 60, $errors, $readonly); ?>
+                <?php if ($posterHelp !== null) : ?>
+                    <?php $this->openRow(PosterUpload::FIELD, __('Poster', 'adct-parish-intake'), $errors); ?>
+                        <input type="file" name="<?php echo esc_attr(PosterUpload::FIELD); ?>" id="adct-pi-field-<?php echo esc_attr(PosterUpload::FIELD); ?>"
+                            accept="<?php echo esc_attr(PosterUpload::ACCEPT); ?>" <?php echo self::invalid(PosterUpload::FIELD, $errors); ?> />
+                    <?php $this->closeRow(PosterUpload::FIELD, $errors, $posterHelp); ?>
+                <?php endif; ?>
                 <?php foreach (self::CONTACT_ROWS as $name => [$label, $type, $attributes]) : ?>
                     <?php $this->openRow($name, $label, $errors); ?>
                         <input type="<?php echo esc_attr($type); ?>" name="<?php echo esc_attr($name); ?>" id="adct-pi-field-<?php echo esc_attr($name); ?>"
@@ -163,6 +176,12 @@ final class CandidateEditForm
             <?php endif; ?>
         </form>
         <?php
+    }
+
+    /** A path on this site, never another host. */
+    public static function isLocalPath(string $url): bool
+    {
+        return preg_match('#\A/(?![/\\\\])[^\s\\\\]*\z#', $url) === 1;
     }
 
     /** #167: asked afresh on every approval of a row whose date could not be read; never pre-ticked. */

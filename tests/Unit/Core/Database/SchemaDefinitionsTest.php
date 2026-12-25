@@ -35,7 +35,7 @@ final class SchemaDefinitionsTest extends TestCase
 
     public function testSchemaVersionIsTheFoldedBaseline(): void
     {
-        self::assertSame(19, SchemaDefinitions::VERSION);
+        self::assertSame(20, SchemaDefinitions::VERSION);
     }
 
     public function testDataModelAnnouncesTheCurrentSchemaVersion(): void

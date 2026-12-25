@@ -568,12 +568,19 @@ final class EventEditor
     {
         $candidateId = absint((string) get_post_meta($eventId, 'source_candidate_id', true));
         $messageId = $candidateId > 0 && $this->candidates !== null ? $this->candidates->sourceMessageIdForCandidate($candidateId) : null;
-        if ($this->attachments === null || $messageId === null) {
+        if ($this->attachments === null || $this->candidates === null || $candidateId < 1) {
             return [[], []];
         }
+        // ADR 0037: an event submitted on My events has no email; its poster names the candidate instead.
+        $files = $messageId !== null
+            ? $this->attachments->findPromotableForMessage($messageId)
+            : array_filter(
+                $this->attachments->findUploadedForCandidate($candidateId),
+                static fn (array $file): bool => trim((string) ($file['storage_path'] ?? '')) !== ''
+            );
         $offer = [];
         $unavailable = [];
-        foreach ($this->attachments->findPromotableForMessage($messageId) as $attachment) {
+        foreach ($files as $attachment) {
             $id = (int) ($attachment['id'] ?? 0);
             $filename = (string) ($attachment['filename'] ?? '');
             if ($id < 1 || $filename === '' || in_array($id, $alreadyPublished, true)) {

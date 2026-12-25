@@ -44,7 +44,26 @@ class PosterImages
         return array_values(array_filter(array_map(PreviewableImage::fromRow(...), $rows)));
     }
 
-    /** The message a candidate was parsed from; null for manual and portal entries, which have no poster. */
+    /** @return list<PreviewableImage> The candidate's poster images: from its email, or uploaded with it on My events. */
+    public function forCandidate(int $candidateId): array
+    {
+        if ($candidateId < 1) {
+            return [];
+        }
+        try {
+            $messageId = $this->sourceMessageIdForCandidate($candidateId);
+            if ($messageId !== null) {
+                return $this->forMessage($messageId);
+            }
+            $rows = $this->attachments->findUploadedForCandidate($candidateId);
+        } catch (Throwable) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map(PreviewableImage::fromRow(...), $rows)));
+    }
+
+    /** The message a candidate was parsed from; null for manual and portal entries. */
     public function sourceMessageIdForCandidate(int $candidateId): ?int
     {
         $messageId = $candidateId < 1 ? 0 : (int) ($this->candidates->findById($candidateId)['message_id'] ?? 0);
@@ -58,8 +77,6 @@ class PosterImages
      */
     public function forBinding(ActionTokenBinding $binding): ?PreviewableImage
     {
-        $messageId = $binding->subjectType === 'event_candidate' ? $this->sourceMessageIdForCandidate($binding->subjectId) : null;
-
-        return $messageId === null ? null : ($this->forMessage($messageId)[0] ?? null);
+        return $binding->subjectType === 'event_candidate' ? ($this->forCandidate($binding->subjectId)[0] ?? null) : null;
     }
 }

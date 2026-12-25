@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use ADCT\ParishIntake\Core\Ingestion\PreparedEmailAttachment;
 use ADCT\ParishIntake\Core\Review\CandidateFieldSet;
 use ADCT\ParishIntake\Core\Support\SystemClock;
 use ADCT\ParishIntake\Infra\Tokens\ActionTokenBinding;
@@ -14,6 +15,7 @@ use ADCT\ParishIntake\Infra\Database\DatabaseConnection;
 use ADCT\ParishIntake\Plugin;
 use ADCT\ParishIntake\Review\Login\LoginHandler;
 use ADCT\ParishIntake\Review\Portal\ParishPortal;
+use ADCT\ParishIntake\Review\Portal\PosterUpload;
 
 /**
  * E9 exit criterion (ADR 0028): a contact logs in by link, sees their event, edits it, and the change reaches
@@ -41,6 +43,7 @@ final class ParishPortalCheck
         };
         $users = [];
         $posts = [];
+        $files = [];
         $parish = 0;
         $originalUser = get_current_user_id();
         try {
@@ -121,6 +124,38 @@ final class ParishPortalCheck
                 'the instant change must be recorded as the contact\'s own, with a change row waiting to notify the approvers.');
             $check(self::queued($queue, $reviewer, $suffix, 'update', $eventId) === null, 'a published contact change must not wait in the approval queue.');
 
+            // 3b. ADR 0037: a poster uploaded with a new event stays private until a person approves that event.
+            $storage = $context->storage();
+            $posters = new PosterUpload($storage);
+            $png = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true);
+            $row = $posters->store(new PreparedEmailAttachment('Fictional poster.png', 'image/png', strlen($png), hash('sha256', $png), 'pending', 'png', $png));
+            $files[] = (string) $row['storage_path'];
+            $new = $context->portalRepository()->submit($parish, [
+                'title' => self::TITLE . $suffix . ' (poster)', 'event_date' => $tomorrow->format('Y-m-d'), 'event_time' => '11:00',
+                'description' => 'Fictional description.', 'parish_id' => $parish,
+            ], [], 'new', null, $user->user_email, false, [], $row);
+            $shown = $context->posterImages()->forCandidate($new);
+            $check(count($shown) === 1 && $shown[0]->goesLiveWithItsEvent(), 'the uploaded poster must be shown to whoever decides the event.');
+            $changed = $wpdb->update($prefix . 'event_candidates', [
+                'approved_by' => $reviewer->user_email, 'approved_at' => $stamp, 'approved_via' => 'reviewer',
+            ], ['id' => $new]);
+            $check($changed === 1, 'the poster fixture must be approvable.');
+            $withPoster = $context->candidatePublisher()->publish($new);
+            $posts[] = $withPoster;
+            $media = (int) get_post_thumbnail_id($withPoster);
+            if ($media > 0) {
+                $posts[] = $media;
+            }
+            $check($media > 0 && is_file((string) get_attached_file($media)), 'approving the event must publish its poster.');
+            $check(is_file($storage->resolveAttachmentPath((string) $row['storage_path'])), 'the stored original must outlive the published copy.');
+            $check((string) $wpdb->get_var($wpdb->prepare(
+                "SELECT actor FROM {$prefix}audit_log WHERE action = 'source_material_promoted' AND subject_id = %d",
+                $withPoster
+            )) === $reviewer->user_email, 'the audit trail must name the approver of the poster.');
+            $context->sourceMaterialStore()->remove($withPoster, $media);
+            $context->candidatePublisher()->publish($new);
+            $check(get_post_thumbnail_id($withPoster) === 0, 'using the approval link again must not put back a poster staff removed.');
+
             // 4. Cancel likewise: live at once, shown as cancelled.
             $_POST = ['event_id' => (string) $eventId, 'reason' => 'Fictional reason', ParishPortal::NONCE => wp_create_nonce(ParishPortal::CANCEL_ACTION)];
             $check(str_contains(self::redirected(static fn () => $portal->handleCancel(), $fail), 'adct_pi_portal_done=published'),
@@ -161,8 +196,12 @@ final class ParishPortalCheck
                 $wpdb->delete($prefix . 'event_changes', ['event_id' => $postId]);
                 wp_delete_post($postId, true);
             }
+            foreach ($files as $file) {
+                $context->storage()->delete($file);
+            }
             $ids = $wpdb->get_col($wpdb->prepare("SELECT id FROM {$prefix}event_candidates WHERE parish_id = %d", $parish));
             foreach ($ids as $id) {
+                $wpdb->delete($prefix . 'attachments', ['message_id' => 0, 'candidate_id' => (int) $id]);
                 $wpdb->delete($prefix . 'audit_log', ['subject_type' => 'event_candidate', 'subject_id' => (int) $id]);
                 $wpdb->delete($prefix . 'event_candidates', ['id' => (int) $id]);
             }

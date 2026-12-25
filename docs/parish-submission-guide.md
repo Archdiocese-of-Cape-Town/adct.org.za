@@ -132,7 +132,7 @@ events still waiting for approval.
 
 | You want to | Do this | What happens |
 |---|---|---|
-| Add an event | **Submit a new event**, fill in the form, **Send for approval** | A dean or the archdiocese approves it, then it is published. |
+| Add an event | **Submit a new event**, fill in the form, choose a **Poster** if you have one, **Send for approval** | A dean or the archdiocese approves it, then it is published with its poster. |
 | Change an event | **Edit** beside it, change the details, **Save change** | The change is on the events page straight away. The archdiocese and your dean are told and can undo it. |
 | Cancel an event | **Cancel** beside it, add a reason if you like, **Cancel this event** | The event shows as cancelled on the events page and in calendars straight away. |
 | Add a similar event | **Duplicate** beside it | The form opens filled in from that event. Change the date and send it. |
@@ -140,7 +140,13 @@ events still waiting for approval.
 Things to know:
 
 - There is no preview email. Sending the form is your confirmation.
-- Dates are day first: `12/10/2026` is 12 October.
+- Dates are day first: `12/10/2026` is 12 October. A new event that is already
+  over is sent back, so check the year.
+- The poster is a JPG, PNG or WebP picture; the form shows the largest size it
+  takes. Save a PDF or Word poster as a picture first. Type the details in the
+  form as well: nothing is read from the picture.
+- You can add a poster to a new event only. To add or change the poster of an
+  event that is already published, email it or ask the archdiocese.
 - An event can have only one change waiting at a time. **Edit** and
   **Cancel** come back once the waiting change has been decided.
 - You can send up to 10 events or changes an hour.

@@ -130,6 +130,59 @@ final class RetentionStore
         return true;
     }
 
+    /**
+     * Up to $limit posters uploaded on My events that are past the configured age and whose event
+     * nobody can still decide (ADR 0037). An emailed attachment goes with its message instead.
+     *
+     * @return list<int>
+     */
+    public function expiredUploadIds(string $createdCutoff, int $limit): array
+    {
+        return $this->ids($this->database->prepare(
+            'SELECT a.id FROM ' . $this->table('attachments') . ' a WHERE ' . $this->expiredUpload() . ' ORDER BY a.id ASC LIMIT %d',
+            ...[...self::expiredUploadArguments($createdCutoff), $limit]
+        ));
+    }
+
+    /** Clears one uploaded poster's pointer, then its file; false when it no longer qualifies. */
+    public function removeUploadedFile(int $id, string $now, string $createdCutoff): bool
+    {
+        $rows = $this->read($this->database->prepare(
+            'SELECT a.storage_path FROM ' . $this->table('attachments') . ' a WHERE ' . $this->expiredUpload() . ' AND a.id = %d',
+            ...[...self::expiredUploadArguments($createdCutoff), $id]
+        ));
+        if ($rows === []) {
+            return false;
+        }
+        $file = (string) $rows[0]['storage_path'];
+        if ($this->write($this->database->prepare(
+            'UPDATE ' . $this->table('attachments') . " SET storage_path = '', updated_at = %s WHERE id = %d AND message_id = 0 AND storage_path = %s",
+            $now,
+            $id,
+            $file
+        )) !== 1) {
+            return false;
+        }
+        $failed = preg_match(self::FILE_NAME, $file) === 1 ? $this->deleteFiles([$file]) : [];
+        if ($failed !== []) {
+            update_option(self::PENDING_OPTION, array_values(array_unique([...$this->pending(), ...$failed])), false);
+        }
+
+        return true;
+    }
+
+    private function expiredUpload(): string
+    {
+        return "a.message_id = 0 AND a.candidate_id IS NOT NULL AND a.storage_path <> '' AND a.created_at <= %s AND NOT EXISTS (SELECT 1 FROM "
+            . $this->table('event_candidates') . ' c WHERE c.id = a.candidate_id AND c.status IN (%s, %s, %s, %s, %s, %s))';
+    }
+
+    /** @return list<string> bound to expiredUpload(): the cutoff, then every status that is not final */
+    private static function expiredUploadArguments(string $createdCutoff): array
+    {
+        return [$createdCutoff, 'draft', 'awaiting_submitter', 'awaiting_approval', 'approved', 'failed', 'duplicate'];
+    }
+
     /** Retries the file deletes that failed after an earlier commit. */
     public function retryPendingDeletes(): void
     {
