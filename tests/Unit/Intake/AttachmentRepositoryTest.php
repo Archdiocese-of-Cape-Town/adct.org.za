@@ -118,6 +118,18 @@ final class AttachmentRepositoryTest extends TestCase
             self::assertSame('parish-retreat.jpg', $rows[0]['filename'] ?? null);
         }
 
+        public function testRecentImagesLeaveOutLikelyLogosBeforeTheLimitApplies(): void
+        {
+            $database = new RecordingAttachmentDatabase();
+
+            (new AttachmentRepository($database))->findRecentImages(5);
+
+            ['query' => $query, 'arguments' => $arguments] = $database->preparedArguments[0];
+            self::assertStringEndsWith('AND status <> %s ORDER BY id DESC LIMIT %d', $query);
+            self::assertSame([AttachmentStoragePolicy::STATUS_LIKELY_LOGO, 5], array_slice($arguments, -2));
+            self::assertSame(substr_count($query, '%s') + substr_count($query, '%d'), count($arguments));
+        }
+
         public function testTheUnreadableImageLimitIsBoundedToo(): void
         {
             $database = new RecordingAttachmentDatabase();

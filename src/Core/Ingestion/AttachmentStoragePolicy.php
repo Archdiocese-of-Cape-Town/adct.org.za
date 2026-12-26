@@ -12,6 +12,12 @@ final class AttachmentStoragePolicy
     public const STATUS_SKIPPED_SIZE = 'skipped_size';
     public const STATUS_SKIPPED_TYPE = 'skipped_type';
     public const STATUS_SKIPPED_SIGNATURE = 'skipped_signature';
+    /** Stored and listed for staff, but never offered as the poster or sent to OCR. */
+    public const STATUS_LIKELY_LOGO = 'likely_logo';
+
+    private const ATTACHED_MIN_SIDE = 200;
+    private const PASTED_MIN_SIDE = 400;
+    private const PASTED_MAX_RATIO = 3;
 
     /**
      * The keys are MIME types accepted for storage and each value is the safe file extension.
@@ -26,6 +32,26 @@ final class AttachmentStoragePolicy
         'image/heic' => 'heic',
         'image/heif' => 'heif',
     ];
+
+    /** As prepare(), for a file that came by email: a stored picture that looks like a logo is marked as one. */
+    public function prepareEmailed(RawEmailAttachment $attachment): PreparedEmailAttachment
+    {
+        $prepared = $this->prepare($attachment);
+
+        if ($prepared->status !== self::STATUS_PENDING || ! $this->looksLikeLogo($prepared, $attachment->pasted)) {
+            return $prepared;
+        }
+
+        return new PreparedEmailAttachment(
+            $prepared->filename,
+            $prepared->mimeType,
+            $prepared->sizeBytes,
+            $prepared->contentHash,
+            self::STATUS_LIKELY_LOGO,
+            $prepared->extension,
+            $prepared->content
+        );
+    }
 
     public function prepare(RawEmailAttachment $attachment): PreparedEmailAttachment
     {
@@ -81,6 +107,28 @@ final class AttachmentStoragePolicy
             $extension,
             $attachment->content
         );
+    }
+
+    /** Logos, icons and signature banners. Stricter for pictures pasted into the text, where signatures live. */
+    private function looksLikeLogo(PreparedEmailAttachment $picture, bool $pasted): bool
+    {
+        if (! str_starts_with($picture->mimeType, 'image/')) {
+            return false;
+        }
+
+        // Suppressed: a damaged picture raises a notice, and its unknown size must not hide it from people.
+        $size = @getimagesizefromstring($picture->content);
+
+        if ($size === false || $size[0] < 1 || $size[1] < 1) {
+            return false;
+        }
+
+        $short = min($size[0], $size[1]);
+        $long = max($size[0], $size[1]);
+
+        return $pasted
+            ? $short < self::PASTED_MIN_SIDE || $long > self::PASTED_MAX_RATIO * $short
+            : $short < self::ATTACHED_MIN_SIDE;
     }
 
     private function normalizeMimeType(string $mimeType): string

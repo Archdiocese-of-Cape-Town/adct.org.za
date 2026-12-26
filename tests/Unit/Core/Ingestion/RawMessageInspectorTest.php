@@ -138,6 +138,52 @@ final class RawMessageInspectorTest extends TestCase
         ];
     }
 
+    public function testAttachedFilesComeBeforePicturesShownInTheText(): void
+    {
+        $attachments = (new RawMessageInspector())->inspect($this->messageWithPictures([
+            // Outlook marks a signature logo as an attachment, but the text shows it by its Content-ID.
+            ['outlook-logo.png', 'attachment', '<logo@example.test>'],
+            ['phone-photo.png', 'inline', null],
+            ['unmarked.png', null, null],
+            // Gmail gives every real attachment a Content-ID too; the text does not show this one.
+            ['poster.png', 'attachment', '<f_123>'],
+        ]), new DateTimeImmutable('2026-09-25T04:00:00+00:00'))->attachments;
+
+        self::assertSame(
+            ['poster.png' => false, 'outlook-logo.png' => true, 'phone-photo.png' => true, 'unmarked.png' => true],
+            array_column($attachments, 'pasted', 'filename')
+        );
+        self::assertSame('content of poster.png', $attachments[0]->content);
+    }
+
+    /** @param list<array{string, ?string, ?string}> $pictures File name, disposition and Content-ID. */
+    private function messageWithPictures(array $pictures): string
+    {
+        $lines = [
+            'From: Example Parish Office <office@example.test>',
+            'Subject: Example parish notice',
+            'MIME-Version: 1.0',
+            'Content-Type: multipart/mixed; boundary="example"',
+            '',
+            '--example',
+            'Content-Type: text/html; charset=UTF-8',
+            '',
+            '<p>Parish fete</p><img src="cid:logo%40example.test">',
+        ];
+        foreach ($pictures as [$name, $disposition, $contentId]) {
+            array_push($lines, '--example', 'Content-Type: image/png; name="' . $name . '"', 'Content-Transfer-Encoding: base64');
+            if ($disposition !== null) {
+                $lines[] = 'Content-Disposition: ' . $disposition . '; filename="' . $name . '"';
+            }
+            if ($contentId !== null) {
+                $lines[] = 'Content-ID: ' . $contentId;
+            }
+            array_push($lines, '', base64_encode('content of ' . $name));
+        }
+
+        return implode("\r\n", [...$lines, '--example--', '']);
+    }
+
     /**
      * @param list<string> $headers
      */

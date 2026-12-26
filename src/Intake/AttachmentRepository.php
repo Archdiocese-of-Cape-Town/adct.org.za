@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ADCT\ParishIntake\Intake;
 
+use ADCT\ParishIntake\Core\Ingestion\AttachmentStoragePolicy;
 use ADCT\ParishIntake\Core\Ocr\OcrExtractionResult;
 use ADCT\ParishIntake\Core\Pdf\PdfExtractionResult;
 use ADCT\ParishIntake\Infra\Database\AbstractRepository;
@@ -226,7 +227,7 @@ class AttachmentRepository extends AbstractRepository
     }
 
     /**
-     * Recent browser-readable images, for client-side OCR on the Manual parser screen (ADR 0018).
+     * Recent browser-readable images other than likely logos, for client-side OCR on the Manual parser screen (ADR 0018).
      *
      * @return list<array<string, mixed>>
      */
@@ -236,11 +237,12 @@ class AttachmentRepository extends AbstractRepository
             'SELECT id, message_id, filename, mime_type, size_bytes, storage_path, updated_at FROM '
             . $this->tableName()
             . ' WHERE mime_type IN (%s, %s, %s) AND storage_path IS NOT NULL AND storage_path <> %s'
-            . ' ORDER BY id DESC LIMIT %d',
+            . ' AND status <> %s ORDER BY id DESC LIMIT %d',
             'image/jpeg',
             'image/png',
             'image/webp',
             '',
+            AttachmentStoragePolicy::STATUS_LIKELY_LOGO,
             max(1, min(50, $limit))
         ));
     }

@@ -57,6 +57,37 @@ final class MailboxPollingJobTest extends TestCase
         self::assertSame([1001, 1002], array_column($fixture['processedMessages']->records, 'uid'));
     }
 
+    public function testASignatureLogoIsKeptButMarkedAndComesAfterTheAttachedPoster(): void
+    {
+        $png = static function (int $width, int $height): string {
+            $header = 'IHDR' . pack('NN', $width, $height) . "\x08\x02\x00\x00\x00";
+
+            return base64_encode("\x89PNG\r\n\x1A\n" . pack('N', 13) . $header . pack('N', crc32($header)));
+        };
+        $server = new PollingMailboxServer();
+        $server->inbox[1] = implode("\r\n", [
+            'From: Example Notices <notices@example.test>', 'Message-ID: <logo@example.test>', 'Subject: Example event notice',
+            'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="example"', '',
+            '--example', 'Content-Type: text/plain', '', 'Poster attached.',
+            '--example', 'Content-Type: image/png; name="crest.png"', 'Content-Disposition: inline; filename="crest.png"',
+            'Content-Transfer-Encoding: base64', '', $png(240, 120),
+            '--example', 'Content-Type: image/png; name="poster.png"', 'Content-Disposition: attachment; filename="poster.png"',
+            'Content-Transfer-Encoding: base64', '', $png(800, 1200),
+            '--example--', '',
+        ]);
+        $fixture = $this->fixture($server);
+
+        $this->finish($fixture['job']);
+
+        $attachments = $fixture['messages']->records[0]->attachments;
+        self::assertSame(['poster.png' => 'pending', 'crest.png' => 'likely_logo'], array_column($attachments, 'status', 'filename'));
+        self::assertSame(
+            base64_decode($png(240, 120), true),
+            $fixture['storage']->files[$attachments[1]->storagePath] ?? null,
+            'Staff can still open a picture that was wrongly taken for a logo.'
+        );
+    }
+
     public function testTheSameBodyUnderANewSubjectIsStoredAsAnotherMessage(): void
     {
         $server = new PollingMailboxServer();

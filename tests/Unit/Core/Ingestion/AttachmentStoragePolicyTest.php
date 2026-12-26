@@ -79,4 +79,60 @@ final class AttachmentStoragePolicyTest extends TestCase
         self::assertSame('poster.pdf', $prepared->filename);
         self::assertSame('application/pdf', $prepared->mimeType);
     }
+
+    #[DataProvider('emailedPictureProvider')]
+    public function testAnEmailedPictureThatLooksLikeALogoIsMarkedButStillStored(int $width, int $height, bool $pasted, bool $logo): void
+    {
+        $attachment = new RawEmailAttachment('picture.png', 'image/png', self::png($width, $height), $pasted);
+        $prepared = (new AttachmentStoragePolicy())->prepareEmailed($attachment);
+
+        self::assertSame($logo ? AttachmentStoragePolicy::STATUS_LIKELY_LOGO : AttachmentStoragePolicy::STATUS_PENDING, $prepared->status);
+        self::assertSame('png', $prepared->extension, 'The file is kept either way.');
+        self::assertSame(
+            AttachmentStoragePolicy::STATUS_PENDING,
+            (new AttachmentStoragePolicy())->prepare($attachment)->status,
+            'A poster uploaded on My events was chosen by a person, so its size does not matter.'
+        );
+    }
+
+    public static function emailedPictureProvider(): array
+    {
+        return [
+            'attached icon' => [199, 900, false, true],
+            'small attached poster' => [200, 300, false, false],
+            'attached banner' => [1600, 300, false, false],
+            'pasted signature logo' => [399, 399, true, true],
+            'pasted signature banner' => [1300, 420, true, true],
+            'pasted poster' => [400, 1200, true, false],
+        ];
+    }
+
+    public function testAnEmailedFileWhoseSizeIsUnknownIsNotTakenForALogo(): void
+    {
+        $policy = new AttachmentStoragePolicy();
+
+        foreach ([['image/jpeg', "\xFF\xD8\xFFdamaged"], ['image/heic', "\x00\x00\x00\x18ftypheicexample"], ['application/pdf', "%PDF-1.7\n"]] as [$type, $bytes]) {
+            self::assertSame(
+                AttachmentStoragePolicy::STATUS_PENDING,
+                $policy->prepareEmailed(new RawEmailAttachment('file', $type, $bytes, true))->status,
+                $type
+            );
+        }
+    }
+
+    public function testARefusedEmailedFileKeepsItsReason(): void
+    {
+        $prepared = (new AttachmentStoragePolicy())->prepareEmailed(new RawEmailAttachment('logo.gif', 'image/gif', 'GIF89a', true));
+
+        self::assertSame(AttachmentStoragePolicy::STATUS_SKIPPED_TYPE, $prepared->status);
+        self::assertNull($prepared->extension);
+    }
+
+    /** The start of a PNG, which is all that says how big it is. */
+    private static function png(int $width, int $height): string
+    {
+        $header = 'IHDR' . pack('NN', $width, $height) . "\x08\x02\x00\x00\x00";
+
+        return "\x89PNG\r\n\x1A\n" . pack('N', 13) . $header . pack('N', crc32($header));
+    }
 }

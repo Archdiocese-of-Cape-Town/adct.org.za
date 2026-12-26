@@ -19,11 +19,12 @@ final class PreviewableImage
     /** Only the random 64-hex names this plugin writes, so a crafted row cannot point anywhere else. */
     private const STORAGE_NAME_PATTERN = '/\A[a-f0-9]{64}\.(?:jpg|png|webp)\z/';
     private const MIME_TYPES = ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
-    /** Images an operator already sees listed as manual work; they have no stored file. */
+    /** Not posters: refused files, which have no stored copy, and likely logos, which staff can still download. */
     private const SKIPPED = [
         AttachmentStoragePolicy::STATUS_SKIPPED_SIZE,
         AttachmentStoragePolicy::STATUS_SKIPPED_TYPE,
         AttachmentStoragePolicy::STATUS_SKIPPED_SIGNATURE,
+        AttachmentStoragePolicy::STATUS_LIKELY_LOGO,
     ];
     private const CONTENT_SECURITY_POLICY = "default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'";
 

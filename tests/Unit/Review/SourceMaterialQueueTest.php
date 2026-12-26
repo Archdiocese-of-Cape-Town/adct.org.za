@@ -465,6 +465,16 @@ namespace ADCT\ParishIntake\Tests\Unit\Review {
             self::assertStringNotContainsString('value="poster"', $markup);
         }
 
+        public function testALikelyLogoSaysWhyItIsNotThePosterAndCanStillBeUsed(): void
+        {
+            $markup = $this->renderPanel([$this->row(['status' => 'likely_logo'])], true);
+
+            self::assertStringContainsString('Looks like a logo, so it is not shown as the poster.', $markup);
+            self::assertStringContainsString('Download', $markup);
+            self::assertStringContainsString('value="poster"', $markup);
+            self::assertStringNotContainsString('Looks like a logo', $this->renderPanel([$this->row()], true));
+        }
+
         /**
          * HEIC/HEIF pass intake storage, so they appear in the table — but they
          * must be shown as unavailable rather than offered, because the offer is
